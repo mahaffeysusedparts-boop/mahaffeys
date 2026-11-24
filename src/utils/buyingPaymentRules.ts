@@ -1,7 +1,7 @@
 import type { PaymentEligibility } from '../types/buyingPayments';
 import type { Ticket } from '../types/scrap';
 
-export const BUYING_PAYMENT_RULE_VERSION = 'category-thresholds-v1';
+export const BUYING_PAYMENT_RULE_VERSION = 'category-thresholds-v2';
 
 export function evaluateBuyingPaymentRules(ticket: Ticket): PaymentEligibility {
   const lines = ticket.scrapLines ?? [];
@@ -16,8 +16,7 @@ export function evaluateBuyingPaymentRules(ticket: Ticket): PaymentEligibility {
     result.reasons.push({ code: 'INVALID_AMOUNT', message: 'Add confirmed weighed lines with a positive payout before recording payment.' });
     return result;
   }
-  // Mixed loads use the lower cash threshold for the whole purchase.
-  const cashLimitCents = lines.some(line => line.metalCategory === 'Ferrous') ? 2500 : 10000;
+  const cashLimitCents = lines.some(line => line.metalCategory === 'Ferrous') ? 10000 : 2500;
   const method = cents > cashLimitCents ? 'Check' : 'Cash';
   result.allowedMethods = [method];
   result.selectableMethods = [method];

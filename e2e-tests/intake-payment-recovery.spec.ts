@@ -6,7 +6,7 @@ import type { Ticket } from '../src/types/scrap';
 test('A lost payment response reloads and opens the original paid receipt without reissuing payment', async ({ page }) => {
   const user = { id: 'payment-recovery', fullName: 'Recovery Operator', role: 'scale_operator', status: 'approved' };
   const ownership = ownershipFixture(user);
-  let ticket = { id: 'PAYMENT-RECOVERY', ticketType: 'SCRAP_METAL', customerName: 'Test Seller', createdAt: new Date().toISOString(), status: 'PENDING', notes: '', operatorName: user.fullName, grossTotal: 26, totalDeductions: 0, finalPayout: 26, payoutMethod: 'Cash', buying: { version: 1, revision: 1, stage: 'DRAFT' }, selectedWeighingType: 'PLATFORM', scrapLines: [{ id: 'test-line', metalGradeId: 'grade', metalName: 'Test Ferrous', metalCategory: 'Ferrous', grossWeight: 26, tareWeight: 0, netWeight: 26, billableWeight: 26, deductionPercent: 0, deductionLbs: 0, ratePerLb: 1, lineTotal: 26, loadNumber: 1, weighingMode: 'SINGLE_WEIGHT', sourceCaptureIds: ['test-capture'] }] } as Ticket;
+  let ticket = { id: 'PAYMENT-RECOVERY', ticketType: 'SCRAP_METAL', customerName: 'Test Seller', createdAt: new Date().toISOString(), status: 'PENDING', notes: '', operatorName: user.fullName, grossTotal: 100.01, totalDeductions: 0, finalPayout: 100.01, payoutMethod: 'Cash', buying: { version: 1, revision: 1, stage: 'DRAFT' }, selectedWeighingType: 'PLATFORM', scrapLines: [{ id: 'test-line', metalGradeId: 'grade', metalName: 'Test Ferrous', metalCategory: 'Ferrous', grossWeight: 100.01, tareWeight: 0, netWeight: 100.01, billableWeight: 100.01, deductionPercent: 0, deductionLbs: 0, ratePerLb: 1, lineTotal: 100.01, loadNumber: 1, weighingMode: 'SINGLE_WEIGHT', sourceCaptureIds: ['test-capture'] }] } as Ticket;
   const paymentBodies: string[] = [];
   let issued = 0;
   let paymentChecksUnavailable = true;
@@ -31,7 +31,7 @@ test('A lost payment response reloads and opens the original paid receipt withou
         paymentBodies.push(route.request().postData()!);
         expect(body.reference).toBe('000123');
         if (!issued) {
-          issued++; ticket = { ...ticket, status: 'COMPLETED', payoutMethod: 'Check', checkNumber: body.reference, buying: { ...ticket.buying!, revision: 2, stage: 'PAID', payment: { id: 'exact-payment', amount: 26, method: 'Check', checkReference: body.reference, paidAt: new Date().toISOString(), paidBy: user.fullName } } };
+          issued++; ticket = { ...ticket, status: 'COMPLETED', payoutMethod: 'Check', checkNumber: body.reference, buying: { ...ticket.buying!, revision: 2, stage: 'PAID', payment: { id: 'exact-payment', amount: 100.01, method: 'Check', checkReference: body.reference, paidAt: new Date().toISOString(), paidBy: user.fullName } } };
           await route.abort('failed'); return;
         }
       } else expect(body.action).toBe('ADOPT');

@@ -35,7 +35,7 @@ export function BuyingPaymentFields({ eligibility, error, loading, disabled, val
 
   return <div className="space-y-3 rounded-xl border border-emerald-700 bg-slate-950 p-4">
     <Label className="text-sm font-bold text-emerald-200">Record actual payment</Label>
-    <p className="text-xs text-slate-100">Automatic method: ferrous / mixed cash through $25; non-ferrous cash through $100. Above the threshold, issue a check.</p>
+    <p className="text-xs text-slate-100">Automatic method: ferrous / mixed cash through $100; non-ferrous-only cash through $25. Above the threshold, issue a check.</p>
     <div className="grid grid-cols-2 gap-2">{(['Cash','Check'] as const).map(method => <Button type="button" key={method} aria-pressed={value.method === method} disabled={disabled || loading || !methods.includes(method)} onClick={() => onChange({...value,method})} className={`h-11 rounded-xl ${value.method === method ? 'bg-emerald-700 text-white hover:bg-emerald-600' : 'bg-slate-800 text-slate-100 hover:bg-slate-700'}`}>{method}</Button>)}</div>
     {value.method === 'Check' && <div className="space-y-2 rounded-xl border-2 border-amber-400 bg-amber-950 p-4 shadow-sm">
       <Label htmlFor={`${id}-check`} className="flex items-center gap-2 text-base font-bold text-amber-100"><Hash className="h-5 w-5"/>Record Check Number · Required</Label>

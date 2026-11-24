@@ -5,10 +5,10 @@ import type { Ticket } from '../src/types/scrap';
 
 // Synthetic API responses keep this browser flow independent of live yard data.
 for (const scenario of [
-  { category: 'Ferrous', amount: 25, method: 'Cash' },
-  { category: 'Ferrous', amount: 25.01, method: 'Check' },
-  { category: 'Non-Ferrous', amount: 100, method: 'Cash' },
-  { category: 'Non-Ferrous', amount: 100.01, method: 'Check' },
+  { category: 'Ferrous', amount: 100, method: 'Cash' },
+  { category: 'Ferrous', amount: 100.01, method: 'Check' },
+  { category: 'Non-Ferrous', amount: 25, method: 'Cash' },
+  { category: 'Non-Ferrous', amount: 25.01, method: 'Check' },
 ] as const) {
   test(`${scenario.category} $${scenario.amount} completes with ${scenario.method} and a PAID receipt`, async ({ page }) => {
     const user = { id: 'browser-test-operator', fullName: 'Test Operator', username: 'test-operator', role: 'scale_operator', status: 'approved', createdAt: new Date().toISOString() };
@@ -51,7 +51,7 @@ for (const scenario of [
         ticket = { ...ticket, status: 'COMPLETED', payoutMethod: scenario.method, checkNumber: scenario.method === 'Check' ? command.reference : undefined,
           buying: { ...ticket.buying!, revision: 2, stage: 'PAID', payment: { id: 'browser-payment', amount: scenario.amount,
             method: scenario.method, checkReference: scenario.method === 'Check' ? command.reference : undefined,
-            paidAt: new Date().toISOString(), paidBy: user.fullName, paymentRuleVersion: 'category-thresholds-v1' } } };
+            paidAt: new Date().toISOString(), paidBy: user.fullName, paymentRuleVersion: 'category-thresholds-v2' } } };
         response = ticket;
       }
       await route.fulfill({ json: response });

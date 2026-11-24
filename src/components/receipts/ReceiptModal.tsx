@@ -303,7 +303,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ ticket, open, onOpen
         <div className="text-[8px] text-slate-600 border-t border-slate-300 pt-2 space-y-0.5 leading-tight">
           <p className="font-bold uppercase">{settings.receiptHeader}</p>
           <p>
-            {ticket.buying?.payment?.paymentRuleVersion ? 'Yard payment rules: cash through $25.00 for ferrous / mixed loads and through $100.00 for non-ferrous-only loads; check above those amounts. PAID records cash handover or check issuance, not check clearance or legal-compliance certification.' : 'Payment status reflects recorded payment evidence. This copy does not certify legal compliance or check clearance.'}
+            {ticket.buying?.payment?.paymentRuleVersion ? 'Yard payment rules: cash through $100.00 for ferrous / mixed loads and through $25.00 for non-ferrous-only loads; check above those amounts. PAID records cash handover or check issuance, not check clearance or legal-compliance certification.' : 'Payment status reflects recorded payment evidence. This copy does not certify legal compliance or check clearance.'}
           </p>
         </div>
 

@@ -173,17 +173,17 @@ describe.skipIf(!safe)('real PostgreSQL buying invariants (isolated TEST_DATABAS
     ticket=await execute(command('FINALIZE',{reviewed:true}) as Parameters<typeof buying.executeBuyingCommand>[0],user);
     expect(ticket.buying!.stage).toBe('FINALIZED');expect(ticket.buying!.payment).toBeUndefined();
   });
-  it('chooses Check above the ferrous threshold without policy and records concurrent payment once',async()=>{
+  it('chooses Cash through the ferrous threshold without policy and records concurrent payment once',async()=>{
     const preview=await buying.previewPaymentEligibility(ticket.id,ticket.buying!.revision,user);
-    expect(preview.allowedMethods).toEqual(['Check']);
-    await expect(execute(command('PAY',{method:'Cash',disbursed:true}) as Parameters<typeof buying.executeBuyingCommand>[0],user)).rejects.toThrow();
-    await expect(execute(command('PAY',{method:'Check',reference:'FIRST-001',disbursed:true}) as Parameters<typeof buying.executeBuyingCommand>[0],{...user,role:'yard_employee'})).rejects.toThrow();
-    const responses=await Promise.all([1,2].map(()=>execute(command('PAY',{method:'Check',reference:'FIRST-001',disbursed:true}) as Parameters<typeof buying.executeBuyingCommand>[0],{...user,role:'scale_operator'})));
+    expect(preview.allowedMethods).toEqual(['Cash']);
+    await expect(execute(command('PAY',{method:'Check',reference:'FIRST-001',disbursed:true}) as Parameters<typeof buying.executeBuyingCommand>[0],user)).rejects.toThrow();
+    await expect(execute(command('PAY',{method:'Cash',disbursed:true}) as Parameters<typeof buying.executeBuyingCommand>[0],{...user,role:'yard_employee'})).rejects.toThrow();
+    const responses=await Promise.all([1,2].map(()=>execute(command('PAY',{method:'Cash',disbursed:true}) as Parameters<typeof buying.executeBuyingCommand>[0],{...user,role:'scale_operator'})));
     expect(responses[0].buying!.payment!.id).toBe(responses[1].buying!.payment!.id);
-    expect(responses[0].buying!.payment!.paymentRuleVersion).toBe('category-thresholds-v1');
+    expect(responses[0].buying!.payment!.paymentRuleVersion).toBe('category-thresholds-v2');
     expect(Number((await db.query('SELECT COUNT(*) FROM scrap_buying_payments')).rows[0].count)).toBe(1);
     const drawer=(await db.query("SELECT value FROM app_state WHERE key='mahaffeys_cash_drawer'")).rows[0].value;
-    expect(drawer.filter((row:{type:string})=>row.type==='PAYOUT_DISBURSEMENT')).toHaveLength(0);
+    expect(drawer.filter((row:{type:string})=>row.type==='PAYOUT_DISBURSEMENT')).toHaveLength(1);
     ticket=responses[0];
   });
   it('approved operators atomically complete Check purchases; invalid details roll back and retries preserve the actual number',async()=>{
@@ -191,9 +191,9 @@ describe.skipIf(!safe)('real PostgreSQL buying invariants (isolated TEST_DATABAS
     const create = command('CREATE',{id:'combined-check-test',revision:0,ticket:{customerId:'test-seller',customerName:'TEST SELLER',customerPhone:'5550001234',customerIdNumber:'TEST-ID',vehicleLicensePlate:'TEST-PLATE',complianceCaptures:original.complianceCaptures}});
     ticket=await execute(create as Parameters<typeof buying.executeBuyingCommand>[0],user);
     const at=new Date().toISOString();const captureId=randomUUID();
-    const capture={id:captureId,scaleId:'test-platform',originalWeight:100,originalUnit:'LBS',normalizedLbs:100,actorId:user.id,capturedAt:at,stable:false,source:'MANUAL'};
-    ticket=await execute({...command('SAVE'),ticket:{...ticket,selectedWeighingType:'PLATFORM',pendingPlatformCapture:{capture,capturedLbs:100,tareLbs:0,tareTreatment:'NONE',isManual:true},weightTransactions:[{id:captureId,type:'SINGLE_WEIGHT',weightLbs:100,recordedAt:at,capture}]}} as Parameters<typeof buying.executeBuyingCommand>[0],user);
-    const line={id:randomUUID(),metalGradeId:grade.id,metalName:grade.name,metalCategory:grade.category,...validatedBreakdown(100,0,0,0.5),deductionPercent:0,ratePerLb:0.5,weighingMode:'SINGLE_WEIGHT',sourceCaptureIds:[captureId],tareTreatment:'NONE',loadNumber:1};
+    const capture={id:captureId,scaleId:'test-platform',originalWeight:300,originalUnit:'LBS',normalizedLbs:300,actorId:user.id,capturedAt:at,stable:false,source:'MANUAL'};
+    ticket=await execute({...command('SAVE'),ticket:{...ticket,selectedWeighingType:'PLATFORM',pendingPlatformCapture:{capture,capturedLbs:300,tareLbs:0,tareTreatment:'NONE',isManual:true},weightTransactions:[{id:captureId,type:'SINGLE_WEIGHT',weightLbs:300,recordedAt:at,capture}]}} as Parameters<typeof buying.executeBuyingCommand>[0],user);
+    const line={id:randomUUID(),metalGradeId:grade.id,metalName:grade.name,metalCategory:grade.category,...validatedBreakdown(300,0,0,0.5),deductionPercent:0,ratePerLb:0.5,weighingMode:'SINGLE_WEIGHT',sourceCaptureIds:[captureId],tareTreatment:'NONE',loadNumber:1};
     ticket=await execute({...command('SAVE'),ticket:{...ticket,pendingPlatformCapture:undefined,scrapLines:[line]}} as Parameters<typeof buying.executeBuyingCommand>[0],user);
     const preview=await buying.previewPaymentEligibility(ticket.id,ticket.buying!.revision,{...user,role:'scale_operator'});
     expect(preview.allowedMethods).toContain('Check');
@@ -229,9 +229,9 @@ describe.skipIf(!safe)('real PostgreSQL buying invariants (isolated TEST_DATABAS
       await db.withTransaction(client=>finance.putState(client,'mahaffeys_intake_requirements',flags,user.id));
       ticket=await execute(command('CREATE',{id:`optional-${mask}`,revision:0,ticket:{customerName:`TEST OPTIONAL ${mask}`,customerId:flags.requireSellerId?'test-seller':undefined,customerIdNumber:flags.requireSellerId?'TEST-ID':undefined,vehicleLicensePlate:flags.requireVehiclePlate?'TEST-PLATE':undefined}}) as Parameters<typeof buying.executeBuyingCommand>[0],{...user,role:'scale_operator'});
       const at=new Date().toISOString();const captureId=randomUUID();
-      const capture={id:captureId,scaleId:'test-platform',originalWeight:100,originalUnit:'LBS',normalizedLbs:100,actorId:user.id,capturedAt:at,stable:false,source:'MANUAL'};
-      ticket=await execute({...command('SAVE'),ticket:{...ticket,selectedWeighingType:'PLATFORM',pendingPlatformCapture:{capture,capturedLbs:100,tareLbs:0,tareTreatment:'NONE',isManual:true},weightTransactions:[{id:captureId,type:'SINGLE_WEIGHT',weightLbs:100,recordedAt:at,capture}]}} as Parameters<typeof buying.executeBuyingCommand>[0],user);
-      const line={id:randomUUID(),metalGradeId:grade.id,metalName:grade.name,metalCategory:grade.category,...validatedBreakdown(100,0,0,0.5),deductionPercent:0,ratePerLb:0.5,weighingMode:'SINGLE_WEIGHT',sourceCaptureIds:[captureId],tareTreatment:'NONE',loadNumber:1};
+      const capture={id:captureId,scaleId:'test-platform',originalWeight:300,originalUnit:'LBS',normalizedLbs:300,actorId:user.id,capturedAt:at,stable:false,source:'MANUAL'};
+      ticket=await execute({...command('SAVE'),ticket:{...ticket,selectedWeighingType:'PLATFORM',pendingPlatformCapture:{capture,capturedLbs:300,tareLbs:0,tareTreatment:'NONE',isManual:true},weightTransactions:[{id:captureId,type:'SINGLE_WEIGHT',weightLbs:300,recordedAt:at,capture}]}} as Parameters<typeof buying.executeBuyingCommand>[0],user);
+      const line={id:randomUUID(),metalGradeId:grade.id,metalName:grade.name,metalCategory:grade.category,...validatedBreakdown(300,0,0,0.5),deductionPercent:0,ratePerLb:0.5,weighingMode:'SINGLE_WEIGHT',sourceCaptureIds:[captureId],tareTreatment:'NONE',loadNumber:1};
       ticket=await execute({...command('SAVE'),ticket:{...ticket,pendingPlatformCapture:undefined,scrapLines:[line]}} as Parameters<typeof buying.executeBuyingCommand>[0],user);
       const preview=await buying.previewPaymentEligibility(ticket.id,ticket.buying!.revision,user);
       expect(preview.allowedMethods).toContain('Check');
@@ -270,7 +270,7 @@ describe.skipIf(!safe)('real PostgreSQL buying invariants (isolated TEST_DATABAS
   });
   it('ignores old policy switches, preserves payment evidence and records cash even without drawer funds',async()=>{
     const original=ticket;
-    const finalized={...original,id:'category-check',customerId:undefined,customerIdNumber:undefined,checkNumber:undefined,buying:{...original.buying!,revision:1,stage:'FINALIZED',sellerIdentity:undefined,payment:undefined}};
+    const finalized={...original,id:'category-check',customerId:undefined,customerIdNumber:undefined,checkNumber:undefined,finalPayout:150,grossTotal:150,buying:{...original.buying!,revision:1,stage:'FINALIZED',sellerIdentity:undefined,payment:undefined}};
     await db.query('INSERT INTO scrap_buying_tickets(ticket_id,revision,stage,document,created_by) VALUES($1,1,$2,$3::jsonb,$4)',[finalized.id,'FINALIZED',JSON.stringify(finalized),user.id]);
     for(const enabled of [false,true]) {
       await db.withTransaction(client=>finance.putState(client,'mahaffeys_payment_safeguards',{enabled,revision:7},user.id));
@@ -279,7 +279,7 @@ describe.skipIf(!safe)('real PostgreSQL buying invariants (isolated TEST_DATABAS
     const request={...command('PAY'),id:finalized.id,revision:1,method:'Check',reference:'CATEGORY-009',disbursed:true};
     const paid=await Promise.all([1,2].map(()=>execute(request as Parameters<typeof buying.executeBuyingCommand>[0],user)));
     expect(paid[0].buying!.payment!.id).toBe(paid[1].buying!.payment!.id);
-    expect(paid[0].buying!.payment!.paymentRuleVersion).toBe('category-thresholds-v1');
+    expect(paid[0].buying!.payment!.paymentRuleVersion).toBe('category-thresholds-v2');
     expect(paid[0].buying!.payment!.safeguardReview).toBeUndefined();
     expect(await execute({...request,idempotencyKey:randomUUID()} as Parameters<typeof buying.executeBuyingCommand>[0],user)).toEqual(paid[0]);
     const duplicate={...finalized,id:'category-duplicate'};
