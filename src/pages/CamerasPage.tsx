@@ -137,15 +137,15 @@ function LocalImageView({ cam, refreshMs, objectFit = "object-cover" }: { cam: I
       {!loaded && !failed && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-950/90 p-4 text-center">
           <RefreshCw className="w-6 h-6 animate-spin text-sky-400" />
-          <span className="text-[11px] font-mono text-sky-300">WAITING FOR LIVE FRAME…</span>
+          <span className="text-[11px] font-mono text-sky-300">CONNECTING TO CAMERA…</span>
         </div>
       )}
       {failed && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-slate-950/92 p-4 text-center">
           <WifiOff className="w-7 h-7 text-slate-500" />
-          <span className="text-[11px] font-mono text-amber-300">STREAM RECONNECTING…</span>
-          <span className="text-[10px] text-slate-500 font-mono max-w-56">
-            {cam.ipAddress}:{cam.port || 554}
+          <span className="text-[11px] font-mono text-amber-300">CAMERA OFFLINE</span>
+          <span className="max-w-56 text-[10px] text-slate-400">
+            No live picture from {cam.ipAddress}:{cam.port || 554}. The camera may be off or unreachable from the office server.
           </span>
         </div>
       )}
@@ -727,7 +727,7 @@ export default function CamerasPage() {
                           </Badge>
                         ) : (
                           <Badge variant="outline" className="bg-slate-950/80 text-slate-300 border-slate-800 text-[9px] font-mono">
-                            {cam.cameraType === "RTSP_STREAM" ? "RTSP LIVE" : cam.cameraType}
+                            {cam.cameraType === "RTSP_STREAM" ? "RTSP" : cam.cameraType}
                           </Badge>
                         )}
                       </div>

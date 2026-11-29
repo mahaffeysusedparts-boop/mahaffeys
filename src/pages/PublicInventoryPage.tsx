@@ -52,6 +52,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { vehicleParts } from '@/utils/vehicleRecords';
+import { sameOriginMediaUrl } from '@/utils/mediaUrl';
 import { PartStatusBadge } from '@/components/inventory/VehiclePartsPanel';
 
 const PartsInterchangeModal = lazy(() =>
@@ -63,7 +64,8 @@ const FALLBACK_VEHICLE_PHOTO = generateSamplePhoto("vehicle");
 const INVENTORY_PAGE_SIZE = 24;
 const EMPTY_INVENTORY: InventoryResponse = {
   items: [], total: 0, page: 1, limit: INVENTORY_PAGE_SIZE, totalPages: 1,
-  counts: { available: 0, pending: 0, crushed: 0 }, updatedAt: null,
+  counts: { available: 0, pending: 0, crushed: 0 },
+  catalogCounts: { available: 0, pending: 0, crushed: 0 }, updatedAt: null,
 };
 const FAVORITES_KEY = "mahaffeys-public-inventory-favorites";
 const WATCHES_KEY = "mahaffeys-public-inventory-watches";
@@ -120,6 +122,7 @@ export default function PublicInventoryPage() {
   const selectedSection = searchParams.get("section") || "ALL";
   const partFilter = searchParams.get("part") || "ALL";
   const page = Math.max(1, Number(searchParams.get("page")) || 1);
+  const showProcessing = searchParams.get("view") === "all";
   const deferredSearch = useDeferredValue(search);
 
   // Notify Me Request State
@@ -147,6 +150,7 @@ export default function PublicInventoryPage() {
     if (deferredSearch.trim()) params.set("search", deferredSearch.trim());
     if (selectedSection !== "ALL") params.set("section", selectedSection);
     if (partFilter !== "ALL") params.set("part", partFilter);
+    if (!showProcessing) params.set("status", "AVAILABLE");
     setIsLoading(true);
     setLoadError("");
     fetchInventory(params, controller.signal)
@@ -162,7 +166,7 @@ export default function PublicInventoryPage() {
         if (!controller.signal.aborted) setIsLoading(false);
       });
     return () => controller.abort();
-  }, [deferredSearch, page, partFilter, refreshToken, selectedSection, updateQuery]);
+  }, [deferredSearch, page, partFilter, refreshToken, selectedSection, showProcessing, updateQuery]);
 
   const vehicles = inventory.items;
   const catalogVehicles = favoritesOnly ? favoriteVehicles : vehicles;
@@ -342,7 +346,7 @@ export default function PublicInventoryPage() {
                 Public Vehicle Inventory & Part Locator
               </h1>
               <p className="text-slate-400 text-sm leading-relaxed">
-                Search self-service harvest vehicles staged on the lot. See live photos, yard sections, available parts, and fresh vehicle arrivals in real-time.
+                Search vehicles that are ready to pull. Photos, yard sections, and checked parts update as the yard processes each car.
               </p>
             </div>
 
@@ -463,7 +467,7 @@ export default function PublicInventoryPage() {
                   className="group flex items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-3 text-left transition hover:border-amber-500/60 hover:bg-slate-800"
                 >
                   <img
-                    src={vehicle.photoUrl || FALLBACK_VEHICLE_PHOTO}
+                    src={sameOriginMediaUrl(vehicle.photoUrl) || FALLBACK_VEHICLE_PHOTO}
                     alt=""
                     className="size-16 shrink-0 rounded-xl object-cover"
                     onError={(event) => { (event.currentTarget as HTMLImageElement).src = FALLBACK_VEHICLE_PHOTO; }}
@@ -485,7 +489,7 @@ export default function PublicInventoryPage() {
         <div>
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="text-lg font-bold text-white flex items-center gap-2">
-              <Car className="w-5 h-5 text-amber-400" /> {favoritesOnly ? "My Saved Vehicles" : "Currently Staged Vehicles"} ({favoritesOnly ? catalogVehicles.length : inventory.total})
+              <Car className="w-5 h-5 text-amber-400" /> {favoritesOnly ? "My Saved Vehicles" : showProcessing ? "All vehicle records" : "Available vehicles"} ({favoritesOnly ? catalogVehicles.length : inventory.total})
             </h2>
             <div className="flex flex-wrap items-center gap-2">
               <Button
@@ -502,8 +506,18 @@ export default function PublicInventoryPage() {
                 Saved ({favoriteIds.length})
               </Button>
               <Badge variant="outline" className="border-emerald-500/40 text-emerald-400 text-xs font-mono">
-                {availableCount} Available Vehicles On Lot
+                {(inventory.catalogCounts?.available ?? availableCount)} ready to pull
               </Badge>
+              {!showProcessing && (inventory.catalogCounts?.pending ?? 0) > 0 ? (
+                <Button type="button" size="sm" variant="outline" onClick={() => updateQuery({ view: "all", page: null })} className="h-8 rounded-full border-slate-700 bg-slate-900 text-xs text-slate-300">
+                  {inventory.catalogCounts?.pending} still being processed
+                </Button>
+              ) : null}
+              {showProcessing ? (
+                <Button type="button" size="sm" variant="outline" onClick={() => updateQuery({ view: null, page: null })} className="h-8 rounded-full border-emerald-700 bg-emerald-950 text-xs text-emerald-100">
+                  Show available only
+                </Button>
+              ) : null}
               <Button
                 size="sm"
                 variant="ghost"
@@ -559,7 +573,9 @@ export default function PublicInventoryPage() {
               )}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" aria-busy={isLoading}>
                 {catalogVehicles.map((veh) => {
-                  const displayPhoto = veh.photoUrl || FALLBACK_VEHICLE_PHOTO;
+                  const displayPhoto = sameOriginMediaUrl(veh.photoUrl) || FALLBACK_VEHICLE_PHOTO;
+                  const parts = vehicleParts(veh);
+                  const anyPartChecked = parts.some((part) => part.status !== "NOT_CHECKED");
                   const isFavorite = favoriteIds.includes(veh.id);
                   const isWatched = watchedIds.includes(veh.id);
 
@@ -642,18 +658,18 @@ export default function PublicInventoryPage() {
 
                     <CardContent className="p-4 space-y-3 flex-1">
                       {/* Available Parts checklist */}
-                      <div className="space-y-1.5">
-                        <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-                          Component availability
-                        </span>
-                        {veh.status === "CRUSHED" ? (
-                          <p className="text-xs font-semibold text-rose-300">This vehicle is no longer available for parts.</p>
-                        ) : (
+                      {veh.status === "CRUSHED" ? (
+                        <p className="text-xs font-semibold text-rose-300">This vehicle is no longer available for parts.</p>
+                      ) : anyPartChecked ? (
+                        <div className="space-y-1.5">
+                          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+                            Checked parts
+                          </span>
                           <div className="flex flex-wrap gap-2">
-                            {vehicleParts(veh).map(part => <div key={part.name.toLowerCase()} className="flex flex-wrap items-center gap-1 rounded-xl border border-slate-700 bg-slate-900 p-2"><span className="text-[10px] font-bold text-slate-100">{part.name}</span><PartStatusBadge status={part.status} /></div>)}
+                            {parts.filter((part) => part.status !== "NOT_CHECKED").map(part => <div key={part.name.toLowerCase()} className="flex flex-wrap items-center gap-1 rounded-xl border border-slate-700 bg-slate-900 p-2"><span className="text-[10px] font-bold text-slate-100">{part.name}</span><PartStatusBadge status={part.status} /></div>)}
                           </div>
-                        )}
-                      </div>
+                        </div>
+                      ) : null}
                     </CardContent>
 
                     <div className="p-3 bg-slate-950/80 border-t border-slate-800 flex items-center justify-between text-xs text-amber-400 font-semibold group-hover:bg-amber-950/30 transition-colors">

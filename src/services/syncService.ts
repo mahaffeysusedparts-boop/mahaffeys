@@ -228,6 +228,13 @@ class SyncService {
     return { status: this.status, lastSyncedAt: this.lastSyncedAt, isOnline: this.isOnline, serverTimeOffset: this.serverTimeOffset, lastError: this.lastError };
   }
 
+  noteHydrated(serverTime?: string | null) {
+    const parsed = serverTime ? Date.parse(serverTime) : Number.NaN;
+    this.lastSyncedAt = Number.isFinite(parsed) ? parsed : Date.now();
+    this.lastError = null;
+    this.errorCount = 0;
+  }
+
   async syncNow(): Promise<void> {
     if (!this.isOnline) throw new Error("You are offline. Reconnect before syncing.");
     // Finish any active poll, then make a fresh request after manual recovery.
@@ -278,6 +285,9 @@ class SyncService {
       }
       params.set("limit", "2000");
       const response = await apiRequest<SinceResponse>(`/api/state/since?${params.toString()}`);
+      if (!response || typeof response.serverTime !== "string" || !Array.isArray(response.entries)) {
+        throw new Error("Live sync response was incomplete");
+      }
       let applied = 0;
       for (const entry of response.entries) {
         if (!(SHARED_KEYS as readonly string[]).includes(entry.key)) continue;

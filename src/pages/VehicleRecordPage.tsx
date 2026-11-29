@@ -13,6 +13,7 @@ import { BulkVehicleActionsDialog } from '@/components/inventory/BulkVehicleActi
 import { VehicleWindowTag } from '@/components/inventory/VehicleWindowTag';
 import { VehicleDismantlingDialog } from '@/components/inventory/VehicleDismantlingDialog';
 import { fetchVehicleRecord, sendVehicleCommand, vehicleTarget, type VehicleCommand, type VehicleRecordResponse } from '@/services/vehicleRecordService';
+import { sameOriginMediaUrl } from '@/utils/mediaUrl';
 import { storageService } from '@/services/storageService';
 import { uploadMedia } from '@/services/mediaService';
 import { toast } from 'sonner';
@@ -56,7 +57,7 @@ export default function VehicleRecordPage() {
       {record.isError && <p role="alert" className="rounded-xl bg-rose-950 p-3 text-sm text-rose-200">Could not refresh: {record.error.message}. Review a fresh record before making further changes.</p>}
       <header className="overflow-hidden rounded-3xl border border-sky-700 bg-slate-900 shadow-lg">
         <div className="grid md:grid-cols-[280px_1fr]">
-          {vehicle.photoUrl ? <img src={vehicle.photoUrl} alt={`${vehicle.year} ${vehicle.make} ${vehicle.model}`} className="h-56 w-full object-cover md:h-full" /> : <div className="grid min-h-44 place-items-center bg-sky-950"><Car className="size-20 text-sky-300" /></div>}
+          {vehicle.photoUrl ? <img src={sameOriginMediaUrl(vehicle.photoUrl)} alt={`${vehicle.year} ${vehicle.make} ${vehicle.model}`} className="h-56 w-full object-cover md:h-full" /> : <div className="grid min-h-44 place-items-center bg-sky-950"><Car className="size-20 text-sky-300" /></div>}
           <div className="space-y-4 p-5 sm:p-7"><div className="flex flex-wrap items-center gap-2"><Badge className="rounded-full border-sky-500/40 bg-sky-950 text-sky-200">Staff vehicle record</Badge><Badge className={`rounded-full ${vehicle.status === 'AVAILABLE' ? 'bg-emerald-950 text-emerald-200' : vehicle.status === 'CRUSHED' ? 'bg-rose-950 text-rose-200' : 'bg-amber-950 text-amber-200'}`}>{vehicle.status}</Badge></div>
             <div><h1 className="text-3xl font-black tracking-tight sm:text-4xl">{vehicle.year} {vehicle.make} {vehicle.model}</h1><p className="mt-2 break-all font-mono text-xs text-slate-300">VIN {vehicle.vin}</p><p className="mt-1 text-xs text-slate-300">{[vehicle.color, vehicle.trim, vehicle.originSource].filter(Boolean).join(' · ')}</p></div>
             <div className="rounded-2xl border border-sky-800 bg-sky-950 p-4"><p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-sky-200">Current yard location</p><p className="flex items-center gap-2 font-bold text-white"><MapPin className="size-4 shrink-0 text-sky-300" />{vehicle.section}{vehicle.rowNumber ? ` · Row ${vehicle.rowNumber}` : ' · No row assigned'}</p><p className="mt-2 text-xs text-sky-200">{record.data!.mapItems.length ? record.data!.mapItems.map(item => `${item.label} · Map (${item.x}, ${item.y})`).join(' / ') : 'No linked yard-map marker yet.'}</p></div>

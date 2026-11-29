@@ -142,7 +142,7 @@ function buildSummary(ymd: string): DaySummary {
   };
 }
 
-const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (n: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number.isFinite(n) ? n : 0);
 const lbsFmt = (n: number) => `${Math.round(n).toLocaleString()} lb`;
 
 /**

@@ -38,6 +38,14 @@ self.addEventListener("fetch", (event) => {
   // Only handle same-origin requests; cross-origin (OCR CDN, etc.) pass through.
   if (url.origin !== self.location.origin) return;
 
+  // These responses are large, binary, or never-ending streams. Intercepting
+  // them drops cookies, buffers the body, and the browser reports net::ERR_FAILED.
+  if (
+    url.pathname === "/api/state/since"
+    || url.pathname.startsWith("/api/uploads/")
+    || url.pathname.startsWith("/api/cameras/")
+  ) return;
+
   // API traffic is never cached — serve a clean 503 when the network is down
   // so the client's offline queue and sync layer take over.
   if (url.pathname.startsWith("/api/")) {

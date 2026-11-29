@@ -73,13 +73,18 @@ export function RtspLiveView({ cam, objectFit = "object-cover" }: { cam: IpCamer
   return (
     <>
       <img src={imageUrl} alt={cam.name} className={`w-full h-full ${objectFit}`} />
+      {status === "live" && (
+        <span className="absolute right-2 top-2 z-10 rounded-full border border-emerald-500/40 bg-emerald-950/90 px-2 py-0.5 text-[9px] font-mono font-bold text-emerald-300">LIVE</span>
+      )}
       {status !== "live" && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-950/95 p-4 text-center" role="status">
           {status === "connecting" ? <RefreshCw className="w-6 h-6 animate-spin text-sky-400" /> : <WifiOff className="w-7 h-7 text-slate-500" />}
           <span className={`text-[11px] font-mono ${status === "connecting" ? "text-sky-300" : "text-amber-300"}`}>
-            {status === "connecting" ? "WAITING FOR LIVE FRAME…" : "STREAM RECONNECTING…"}
+            {status === "connecting" ? "CONNECTING TO CAMERA…" : "CAMERA OFFLINE"}
           </span>
-          {error && <span className="text-[10px] text-slate-400 max-w-64">{error}. Retrying automatically.</span>}
+          <span className="max-w-64 text-[10px] text-slate-400">
+            {error ? `${error}. ` : ""}No live picture yet. The camera may be off, or the office server cannot reach it on the yard network.
+          </span>
         </div>
       )}
     </>

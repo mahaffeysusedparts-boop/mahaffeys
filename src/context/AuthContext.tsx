@@ -44,7 +44,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const refreshUsers = async () => {
     await authService.refreshUsers();
     if (authService.getCurrentUser()?.status === "approved" && sharedStorage.getStatus() !== "connected") {
-      await sharedStorage.hydrate();
+      const updatedAt = await sharedStorage.hydrate();
+      syncService.noteHydrated(updatedAt);
     }
     syncState();
   };
@@ -54,7 +55,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const status = await authService.initialize();
         if (status.user?.status === "approved") {
-          await sharedStorage.hydrate();
+          const updatedAt = await sharedStorage.hydrate();
+          syncService.noteHydrated(updatedAt);
           syncService.start();
         }
         syncState();
@@ -74,7 +76,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const login = async (username: string, password: string) => {
     const loggedInUser = await authService.login(username, password);
     if (loggedInUser.status === "approved") {
-      await sharedStorage.hydrate();
+      const updatedAt = await sharedStorage.hydrate();
+      syncService.noteHydrated(updatedAt);
       syncService.start();
     }
     syncState();
@@ -95,7 +98,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const setupAdmin = async (data: { fullName: string; username: string; password: string; email?: string }) => {
     await authService.setupInitialAdmin(data);
-    await sharedStorage.hydrate();
+    const updatedAt = await sharedStorage.hydrate();
+    syncService.noteHydrated(updatedAt);
     syncService.start();
     syncState();
   };

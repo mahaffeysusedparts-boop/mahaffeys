@@ -40,6 +40,7 @@ export function InteractiveYardMap({ bays, vehicles, metals }: InteractiveYardMa
   const [searchParams] = useSearchParams();
   const locatedVehicle = useRef('');
   const [items, setItems] = useState<YardMapItem[]>(() => storageService.getYardLayout());
+  const loadedLayout = useRef(JSON.stringify(storageService.getYardLayout()));
   const [syncStatus, setSyncStatus] = useState<ConnectionStatus>(() => sharedStorage.getStatus());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [scale, setScale] = useState(0.5);
@@ -83,10 +84,14 @@ export function InteractiveYardMap({ bays, vehicles, metals }: InteractiveYardMa
     if (selectedDate) return;
     if (skipNextSaveRef.current) {
       skipNextSaveRef.current = false;
+      loadedLayout.current = JSON.stringify(items);
       return;
     }
+    const serialized = JSON.stringify(items);
+    if (serialized === loadedLayout.current) return;
     const timer = window.setTimeout(() => {
       storageService.saveYardLayout(items);
+      loadedLayout.current = serialized;
       setHistoryDates(storageService.getYardLayoutSnapshotDates());
       setSaved(true);
     }, 250);

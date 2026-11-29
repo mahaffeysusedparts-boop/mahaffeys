@@ -3,6 +3,8 @@ import { deriveOperationsMetrics, goalProgress, minutesSince } from '@/services/
 import { AlertRule, DailyManagerSummary, OperationsAlert, OperationsHealth, OperationsQueueEntry, OperationsQueueType, OperationsSnapshot } from '@/types/operations';
 import { OutboundShipment, PullYardVehicle, Ticket } from '@/types/scrap';
 import { getOverdueCheckouts, getOverdueEquipment } from '@/services/fleetService';
+import { currentYardInventory } from '@/utils/yardInventory';
+import { displayPersonName } from '@/utils/displayName';
 
 const queueEntry = (entry: Omit<OperationsQueueEntry, 'elapsedMinutes'>): OperationsQueueEntry => ({ ...entry, elapsedMinutes: minutesSince(entry.createdAt) });
 const ruleFor = (rules: AlertRule[], key: AlertRule['key']) => rules.find((rule) => rule.key === key && rule.enabled);
@@ -25,12 +27,12 @@ const vehicleQueue = (vehicle: PullYardVehicle) => queueEntry({
 
 export const operationsService = {
   getSnapshot(): OperationsSnapshot {
-    const tickets = storageService.getTickets(); const vehicles = storageService.getPullYardVehicles(); const shipments = storageService.getShipments(); const containers = storageService.getContainerDrops(); const bays = storageService.getYardBays();
+    const tickets = storageService.getTickets(); const vehicles = currentYardInventory(); const shipments = storageService.getShipments(); const containers = storageService.getContainerDrops(); const bays = storageService.getYardBays();
     const rules = storageService.getOperationsAlertRules(); const goals = storageService.getOperationsGoals();
-    const intake = tickets.filter((ticket) => ['PENDING', 'DRAFT'].includes(ticket.status)).map((ticket) => queueEntry({ id: ticket.id, type: 'INTAKE', title: `Ticket #${ticket.id}`, detail: `${ticket.customerName} · ${ticket.ticketType.replace('_', ' ')}`, status: ticket.status, priority: minutesSince(ticket.createdAt) >= (ruleFor(rules, 'TICKET_AGE')?.threshold ?? 45) ? 'URGENT' : 'ATTENTION', owner: ticket.operatorName, createdAt: ticket.createdAt, link: '/tickets' }));
+    const intake = tickets.filter((ticket) => ['PENDING', 'DRAFT'].includes(ticket.status)).map((ticket) => queueEntry({ id: ticket.id, type: 'INTAKE', title: `Ticket #${ticket.id}`, detail: `${displayPersonName(ticket.customerName) || 'Unknown seller'} · ${ticket.ticketType.replace('_', ' ')}`, status: ticket.status, priority: minutesSince(ticket.createdAt) >= (ruleFor(rules, 'TICKET_AGE')?.threshold ?? 45) ? 'URGENT' : 'ATTENTION', owner: displayPersonName(ticket.operatorName), createdAt: ticket.createdAt, link: '/tickets' }));
     const shipmentEntries = shipments.filter((shipment) => !['SETTLED', 'VOIDED'].includes(shipment.status)).map((shipment) => queueEntry({ id: shipment.id, type: 'SHIPMENT', title: `Load ${shipment.loadNumber}`, detail: `${shipment.millName} · ${shipment.materialCategory}`, status: shipment.status, priority: shipment.status === 'DISCREPANCY' ? 'URGENT' : shipment.status === 'DELIVERED' ? 'ATTENTION' : 'NORMAL', owner: shipment.driverName, createdAt: shipment.createdAt, link: '/shipments' }));
     const containerEntries = containers.filter((drop) => drop.status !== 'PROCESSED').map((drop) => queueEntry({ id: drop.id, type: 'CONTAINER', title: `Container ${drop.containerNumber}`, detail: `${drop.clientName} · ${drop.status.split('_').join(' ')}`, status: drop.status, priority: new Date(drop.pickupDueDate) < new Date() ? 'URGENT' : drop.status === 'PICKUP_REQUESTED' ? 'ATTENTION' : 'NORMAL', owner: drop.assignedDriver, createdAt: drop.dropDate, link: '/containers' }));
-    const compliance = tickets.filter((ticket) => ticket.ticketType === 'CAR_SALVAGE' && ticket.status === 'COMPLETED' && !ticket.complianceCaptures?.nmvtisReported).map((ticket) => queueEntry({ id: `compliance-${ticket.id}`, type: 'COMPLIANCE', title: `NMVTIS review · #${ticket.id}`, detail: ticket.customerName, status: 'PENDING', priority: 'ATTENTION', createdAt: ticket.createdAt, link: '/compliance' }));
+    const compliance = tickets.filter((ticket) => ticket.ticketType === 'CAR_SALVAGE' && ticket.status === 'COMPLETED' && !ticket.complianceCaptures?.nmvtisReported).map((ticket) => queueEntry({ id: `compliance-${ticket.id}`, type: 'COMPLIANCE', title: `NMVTIS review · #${ticket.id}`, detail: displayPersonName(ticket.customerName), status: 'PENDING', priority: 'ATTENTION', createdAt: ticket.createdAt, link: '/compliance' }));
     const fleetTools = storageService.getTools();
     const equipmentDue = getOverdueEquipment(ruleFor(rules, 'EQUIPMENT_SERVICE_DUE')?.threshold ?? 7);
     const toolOverdue = getOverdueCheckouts();

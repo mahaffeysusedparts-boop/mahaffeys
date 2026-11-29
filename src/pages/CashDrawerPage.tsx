@@ -35,6 +35,7 @@ import {
   ClipboardList,
 } from "lucide-react";
 import { toast } from "sonner";
+import { formatUsd, moneyTone } from "@/utils/money";
 
 export default function CashDrawerPage() {
   const [logs, setLogs] = useState<CashDrawerLog[]>([]);
@@ -166,8 +167,8 @@ export default function CashDrawerPage() {
             <CardContent className="p-5 flex items-center justify-between">
               <div>
                 <p className="text-xs text-slate-400 font-medium">Live Cash Drawer Balance</p>
-                <p className="text-3xl font-black text-emerald-400 font-mono mt-1">
-                  ${currentBalance.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                <p className={`text-3xl font-black font-mono mt-1 ${moneyTone(currentBalance, "text-emerald-400")}`}>
+                  {formatUsd(currentBalance)}
                 </p>
                 <p className="text-[11px] text-slate-500 mt-1">Available for customer cash vouchers</p>
               </div>
@@ -283,11 +284,11 @@ export default function CashDrawerPage() {
                     <TableCell className={`text-right font-bold text-sm font-mono ${
                       log.amount >= 0 ? "text-emerald-400" : "text-rose-400"
                     }`}>
-                      {log.amount >= 0 ? "+" : ""}${log.amount.toFixed(2)}
+                      <span className={moneyTone(log.amount)}>{formatUsd(log.amount)}</span>
                     </TableCell>
 
                     <TableCell className="text-right font-black text-white font-mono text-sm">
-                      ${log.balanceAfter.toFixed(2)}
+                      <span className={moneyTone(log.balanceAfter)}>{formatUsd(log.balanceAfter)}</span>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -418,16 +419,16 @@ export default function CashDrawerPage() {
             <div className="bg-slate-900 p-3 rounded-xl border border-slate-800 space-y-1.5 font-mono">
               <div className="flex justify-between text-slate-300">
                 <span>Physical Counted Total:</span>
-                <span className="font-bold text-white">${countedTotal.toFixed(2)}</span>
+                <span className="font-bold text-white">{formatUsd(countedTotal)}</span>
               </div>
               <div className="flex justify-between text-slate-400">
                 <span>Expected System Balance:</span>
-                <span>${currentBalance.toFixed(2)}</span>
+                <span className={moneyTone(currentBalance)}>{formatUsd(currentBalance)}</span>
               </div>
               <div className="pt-1 border-t border-slate-800 flex justify-between font-bold">
                 <span>Discrepancy:</span>
-                <span className={discrepancy === 0 ? "text-emerald-400" : "text-amber-400"}>
-                  {discrepancy >= 0 ? "+" : ""}${discrepancy.toFixed(2)}
+                <span className={discrepancy === 0 ? "text-emerald-400" : moneyTone(discrepancy, "text-amber-400")}>
+                  {discrepancy > 0 ? "+" : ""}{formatUsd(discrepancy)}
                 </span>
               </div>
             </div>

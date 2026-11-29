@@ -13,6 +13,7 @@ import { Switch } from '@/components/ui/switch';
 import { Building2, Car, ChevronLeft, ChevronRight, CreditCard, Edit3, Loader2, RefreshCw, Search, UserPlus, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLinkedSearch } from '@/hooks/useLinkedSearch';
+import { displayPersonName } from '@/utils/displayName';
 import type { CustomerDuplicateGroup } from '@/services/customerService';
 
 const PAGE_SIZE = 25;
@@ -262,10 +263,10 @@ export default function CustomersPage() {
                         </TableCell>
                         <TableCell>
                           <div className="flex flex-wrap items-center gap-2 font-bold text-white">
-                            {customer.isCommercial && customer.companyName ? customer.companyName : customer.fullName}
+                            {customer.isCommercial && customer.companyName ? customer.companyName : displayPersonName(customer.fullName)}
                             {customer.isCommercial && <Badge className="rounded-full border border-cyan-500/40 bg-cyan-950 px-2 text-[9px] font-bold uppercase tracking-wide text-cyan-300">Commercial</Badge>}
                           </div>
-                          {customer.isCommercial && <span className="block text-[10px] text-slate-300">Contact: {customer.fullName}</span>}
+                          {customer.isCommercial && <span className="block text-[10px] text-slate-300">Contact: {displayPersonName(customer.fullName)}</span>}
                           <span className="block max-w-xs text-[10px] font-normal text-slate-400">{customer.isCommercial ? customer.businessAddress || customer.address || 'No address on file' : customer.address || 'No address on file'}</span>
                         </TableCell>
                         <TableCell className="font-mono text-slate-300">

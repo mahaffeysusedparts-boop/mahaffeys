@@ -16,7 +16,7 @@ import { useLinkedSearch } from '@/hooks/useLinkedSearch';
 
 const statuses: ShipmentStatus[] = ['STAGED', 'IN_TRANSIT', 'DELIVERED', 'SETTLED', 'DISCREPANCY', 'VOIDED'];
 const statusStyle: Record<ShipmentStatus, string> = { STAGED: 'bg-slate-700 text-slate-200', IN_TRANSIT: 'bg-blue-500/20 text-blue-300', DELIVERED: 'bg-amber-500/20 text-amber-300', SETTLED: 'bg-emerald-500/20 text-emerald-300', DISCREPANCY: 'bg-red-500/20 text-red-300', VOIDED: 'bg-rose-950 text-rose-200' };
-const money = (value: number) => value.toLocaleString(undefined, { style: 'currency', currency: 'USD' });
+const money = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number.isFinite(value) ? value : 0);
 
 export default function ShipmentsPage() {
   const [shipments, setShipments] = useState(storageService.getShipments());

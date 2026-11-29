@@ -13,6 +13,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { VehicleAvailabilityBadge } from '@/components/inventory/VehicleAvailabilityBadge';
+import { sameOriginMediaUrl } from '@/utils/mediaUrl';
 import { fetchInventory } from '@/services/inventoryService';
 import { storageService } from '@/services/storageService';
 import { PullYardVehicle } from '@/types/scrap';
@@ -136,7 +137,7 @@ export default function PublicVehicleDetailPage() {
               <div className="space-y-6">
                 <div className="overflow-hidden rounded-3xl border border-slate-800 bg-slate-900 shadow-2xl">
                   <img
-                    src={vehicle.photoUrl || FALLBACK_VEHICLE_PHOTO}
+                    src={sameOriginMediaUrl(vehicle.photoUrl) || FALLBACK_VEHICLE_PHOTO}
                     alt={`${vehicle.year} ${vehicle.make} ${vehicle.model}`}
                     className="max-h-[620px] min-h-[280px] w-full object-cover"
                     onError={(event) => { event.currentTarget.src = FALLBACK_VEHICLE_PHOTO; }}

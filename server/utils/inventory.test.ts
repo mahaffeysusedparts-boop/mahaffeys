@@ -48,6 +48,7 @@ describe("queryInventory", () => {
     });
     expect(result.items.map((item) => item.id)).toEqual(["c"]);
     expect(result.counts).toEqual({ available: 0, pending: 1, crushed: 0 });
+    expect(result.catalogCounts).toEqual({ available: 0, pending: 1, crushed: 0 });
   });
 
   it("clamps an out-of-range page after filtering", () => {

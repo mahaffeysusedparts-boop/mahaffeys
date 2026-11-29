@@ -7,6 +7,7 @@ import { storageService } from '@/services/storageService';
 import { useAuth } from '@/context/AuthContext';
 import { hasPageAccess, PAGE_LABELS, PATH_TO_PAGE_KEY } from '@/utils/pageAccess';
 import { Search, LayoutDashboard, Receipt, Car, Users, Truck, Wrench, Clock, ArrowUpRight, type LucideIcon } from 'lucide-react';
+import { displayPersonName } from '@/utils/displayName';
 
 interface SearchEntry {
   id: string;
@@ -68,9 +69,9 @@ export function QuickSearch({ trigger, open: controlledOpen, onOpenChange }: Qui
     const rows: SearchEntry[] = Object.entries(PATH_TO_PAGE_KEY)
       .filter(([path]) => path !== '/dashboard' && canOpen(path))
       .map(([path, key]) => ({ id: `page:${path}`, label: PAGE_LABELS[key], detail: 'Open page', path, group: 'Pages', icon: LayoutDashboard, keywords: [key, path] }));
-    if (canOpen('/tickets')) rows.push(...storageService.getTickets().map(t => ({ id: `ticket:${t.id}`, label: `${t.id} · ${t.customerName}`, detail: `${t.ticketType.replace('_', ' ')} · ${t.status}`, path: `/tickets?q=${encodeURIComponent(t.id)}`, group: 'Tickets', icon: Receipt, keywords: [t.carRecord?.vin ?? '', t.vehicleLicensePlate ?? ''] })));
+    if (canOpen('/tickets')) rows.push(...storageService.getTickets().map(t => ({ id: `ticket:${t.id}`, label: `${t.id} · ${displayPersonName(t.customerName)}`, detail: `${t.ticketType.replace('_', ' ')} · ${t.status}`, path: `/tickets?q=${encodeURIComponent(t.id)}`, group: 'Tickets', icon: Receipt, keywords: [t.carRecord?.vin ?? '', t.vehicleLicensePlate ?? ''] })));
     if (canOpen('/pull-a-part')) rows.push(...storageService.getPullYardVehicles().map(v => ({ id: `vehicle:${v.id}`, label: `${v.year} ${v.make} ${v.model}`, detail: v.vin, path: `/vehicles?search=${encodeURIComponent(v.vin)}`, group: 'Vehicles', icon: Car, keywords: [v.vin] })));
-    if (canOpen('/customers')) rows.push(...storageService.getCustomers().map(c => ({ id: `customer:${c.id}`, label: c.fullName, detail: c.phone || 'Customer', path: `/customers?q=${encodeURIComponent(c.fullName)}`, group: 'Customers', icon: Users, keywords: [c.phone ?? ''] })));
+    if (canOpen('/customers')) rows.push(...storageService.getCustomers().map(c => ({ id: `customer:${c.id}`, label: displayPersonName(c.fullName), detail: c.phone || 'Customer', path: `/customers?q=${encodeURIComponent(c.fullName)}`, group: 'Customers', icon: Users, keywords: [c.phone ?? ''] })));
     if (canOpen('/shipments')) rows.push(...storageService.getShipments().map(s => ({ id: `shipment:${s.id}`, label: s.loadNumber, detail: s.millName, path: `/shipments?q=${encodeURIComponent(s.loadNumber)}`, group: 'Shipments', icon: Truck, keywords: [s.millName] })));
     if (canOpen('/fleet')) {
       rows.push(...storageService.getEquipment().map(e => ({ id: `equipment:${e.id}`, label: e.name, detail: e.assetType, path: `/fleet?tab=equipment&q=${encodeURIComponent(e.name)}`, group: 'Equipment', icon: Truck, keywords: [e.serialOrVin ?? '', e.plate ?? '', e.make ?? '', e.model ?? ''] })));

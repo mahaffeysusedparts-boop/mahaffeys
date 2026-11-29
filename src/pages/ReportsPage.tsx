@@ -13,8 +13,9 @@ import {
   Activity, CarFront, Download, FileText, Printer, Receipt, Scale, TrendingDown, TrendingUp, Users, Wallet,
 } from 'lucide-react';
 import { CustomReportModal } from '@/components/reports/CustomReportModal';
+import { displayPersonName } from '@/utils/displayName';
 
-const money = (value: number) => value.toLocaleString(undefined, { style: 'currency', currency: 'USD' });
+const money = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number.isFinite(value) ? value : 0);
 const colors = ['#34d399', '#fbbf24', '#60a5fa', '#f472b6', '#a78bfa'];
 
 const deltaPct = (current: number, previous: number) => {
@@ -165,7 +166,7 @@ export default function ReportsPage({ embedded = false }: { embedded?: boolean }
       { Metric: 'Gross margin', Value: metrics.grossMargin.toFixed(2) },
       { Metric: 'Total lbs in', Value: Math.round(totalLbs) },
       { Metric: 'Vehicles processed', Value: metrics.vehiclesProcessed },
-      ...sellers.map((seller, index) => ({ Metric: `Top seller #${index + 1}`, Value: `${seller.name} — ${seller.payout.toFixed(2)} USD across ${seller.tickets} tickets` })),
+      ...sellers.map((seller, index) => ({ Metric: `Top seller #${index + 1}`, Value: `${displayPersonName(seller.name)} — ${seller.payout.toFixed(2)} USD across ${seller.tickets} tickets` })),
     ]);
   };
 
@@ -176,7 +177,7 @@ export default function ReportsPage({ embedded = false }: { embedded?: boolean }
         <section className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="font-mono text-xs tracking-widest text-emerald-400">BUSINESS INTELLIGENCE</p>
-            <h1 className="text-2xl font-black sm:text-3xl">Reports &amp; analytics</h1>
+            <h1 className="text-2xl font-black sm:text-3xl">{embedded ? 'Reports' : 'Analytics'}</h1>
             <p className="text-sm text-slate-400">Live shared metrics for management reporting.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -327,7 +328,7 @@ export default function ReportsPage({ embedded = false }: { embedded?: boolean }
                   <p className="text-xs text-slate-400 mt-1">Ranked by total payout. Compare against the prior period on the cards above.</p>
                 </div>
                 <Button
-                  onClick={() => downloadCsv('top-sellers.csv', sellers.map((seller, index) => ({ Rank: index + 1, Seller: seller.name, Tickets: seller.tickets, 'Total lb': Math.round(seller.lbs), 'Payout USD': seller.payout.toFixed(2), 'Last visit': new Date(seller.last).toLocaleString() })))}
+                  onClick={() => downloadCsv('top-sellers.csv', sellers.map((seller, index) => ({ Rank: index + 1, Seller: displayPersonName(seller.name), Tickets: seller.tickets, 'Total lb': Math.round(seller.lbs), 'Payout USD': seller.payout.toFixed(2), 'Last visit': new Date(seller.last).toLocaleString() })))}
                   disabled={sellers.length === 0}
                   className="bg-emerald-600 h-8 text-xs"
                 >
@@ -352,7 +353,7 @@ export default function ReportsPage({ embedded = false }: { embedded?: boolean }
                         {sellers.map((seller, index) => (
                           <TableRow key={seller.name} className="border-slate-800 text-xs font-mono hover:bg-slate-800/40">
                             <TableCell className={index === 0 ? 'font-black text-amber-400' : 'text-slate-500'}>{index + 1}</TableCell>
-                            <TableCell className="font-sans font-semibold text-white">{seller.name}</TableCell>
+                            <TableCell className="font-sans font-semibold text-white">{displayPersonName(seller.name)}</TableCell>
                             <TableCell className="text-right text-slate-300">{seller.tickets}</TableCell>
                             <TableCell className="text-right text-slate-300">{Math.round(seller.lbs).toLocaleString()}</TableCell>
                             <TableCell className="text-right font-bold text-emerald-400">{money(seller.payout)}</TableCell>

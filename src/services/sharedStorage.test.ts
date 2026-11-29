@@ -117,6 +117,30 @@ describe('shared storage sync recovery', () => {
     storage.disconnect();
   });
 
+  it('does not re-upload tickets that only differ by key order or stripped photos', async () => {
+    const { sharedStorage } = await import('./sharedStorage');
+    const photo = `data:image/jpeg;base64,${'A'.repeat(300)}`;
+    const serverTicket = { id: 't1', status: 'COMPLETED', finalPayout: 10, notes: 'Keep', photo };
+    localStorage.setItem('mahaffeys_tickets', JSON.stringify([{ notes: 'Keep', finalPayout: 10, status: 'COMPLETED', id: 't1' }]));
+    mocks.request.mockResolvedValueOnce({ state: { mahaffeys_tickets: [serverTicket] }, updatedAt: '2026-01-02T00:00:00.000Z' });
+    await sharedStorage.hydrate();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(mocks.request.mock.calls.map(([path]) => path)).toEqual(['/api/state']);
+    sharedStorage.disconnect();
+  });
+
+  it('still uploads a real ticket edit found during hydration', async () => {
+    const { sharedStorage } = await import('./sharedStorage');
+    const serverTicket = { id: 't1', status: 'PENDING', finalPayout: 10, notes: 'Server', updatedAt: '2026-01-01T00:00:00.000Z' };
+    localStorage.setItem('mahaffeys_tickets', JSON.stringify([{ ...serverTicket, notes: 'Local edit', updatedAt: '2026-01-03T00:00:00.000Z' }]));
+    mocks.request.mockResolvedValueOnce({ state: { mahaffeys_tickets: [serverTicket] }, updatedAt: '2026-01-02T00:00:00.000Z' });
+    mocks.request.mockResolvedValueOnce({});
+    await sharedStorage.hydrate();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(mocks.request.mock.calls.map(([path]) => path)).toContain('/api/state/mahaffeys_tickets/chunk');
+    sharedStorage.disconnect();
+  });
+
   it('keeps protected history during hydration despite a newer local timestamp', async () => {
     const { sharedStorage: storage } = await import('./sharedStorage');
     const server = { id: 'history-2', ticketType: 'AUTO_SALVAGE', status: 'VOIDED', finalPayout: 90, updatedAt: '2025-01-01' };

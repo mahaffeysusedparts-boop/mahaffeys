@@ -12,6 +12,7 @@ import { Car, Search, Calendar, MapPin, Wrench, Clock, RefreshCw, ChevronLeft, C
 import { fetchInventory, type InventoryResponse } from "@/services/inventoryService";
 import { PullYardVehicle, PullYardVehicleStatus } from "@/types/scrap";
 import { Header } from "@/components/layout/Header";
+import { sameOriginMediaUrl } from "@/utils/mediaUrl";
 import { Footer } from "@/components/layout/Footer";
 
 const PartsInterchangeModal = lazy(() =>
@@ -34,7 +35,7 @@ const VehicleCard = memo(({ vehicle, onInterchangeClick }: { vehicle: PullYardVe
       <CardHeader className="p-0">
         <div className="relative">
           <img
-            src={vehicle.photoUrl || "/placeholder.svg"}
+            src={sameOriginMediaUrl(vehicle.photoUrl) || "/placeholder.svg"}
             alt={`${vehicle.year} ${vehicle.make} ${vehicle.model}`}
             loading="lazy"
             decoding="async"

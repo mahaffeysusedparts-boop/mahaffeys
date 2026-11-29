@@ -9,6 +9,8 @@ import {
 } from "@/types/scrap";
 import { useAuth } from "@/context/AuthContext";
 import { holdStatus, isCrushLocked, HoldOptions } from "@/utils/holdUtils";
+import { sameOriginMediaUrl } from "@/utils/mediaUrl";
+import { displayPersonName } from "@/utils/displayName";
 import { analyzeVinImage } from "@/services/aiVisionService";
 import { decodeVin, VinDecodeResult } from "@/services/vinService";
 import { PartsInterchangeModal } from "@/components/inventory/PartsInterchangeModal";
@@ -564,9 +566,9 @@ export default function PullAPartPage() {
           >
             <CardContent className="p-4 flex items-center justify-between">
               <div>
-                <p className="text-xs text-slate-400 font-medium">All Yard Vehicles</p>
+                <p className="text-xs text-slate-400 font-medium">All vehicle records</p>
                 <p className="text-2xl font-black text-white font-mono mt-0.5">{vehicles.length}</p>
-                <p className="text-[11px] text-slate-500 mt-0.5">Total registered</p>
+                <p className="text-[11px] text-slate-500 mt-0.5">{availableCount + pendingCount} on the lot · {crushedCount} crushed</p>
               </div>
               <div className="p-3 rounded-xl bg-slate-800 text-slate-300 border border-slate-700">
                 <Car className="w-6 h-6" />
@@ -740,7 +742,7 @@ export default function PullAPartPage() {
                           <TableCell className="w-16 p-2">
                             <div className="w-12 h-10 rounded-lg bg-slate-950 overflow-hidden border border-slate-800 shrink-0 flex items-center justify-center">
                               {v.photoUrl ? (
-                                <img src={v.photoUrl} alt="Vehicle thumbnail" className="w-full h-full object-cover" />
+                                <img src={sameOriginMediaUrl(v.photoUrl)} alt="Vehicle thumbnail" className="w-full h-full object-cover" />
                               ) : (
                                 <Car className="w-5 h-5 text-slate-600" />
                               )}
@@ -942,7 +944,7 @@ export default function PullAPartPage() {
                         <TableCell className="text-slate-300">
                           {new Date(c.returnedAt).toLocaleString()}
                         </TableCell>
-                        <TableCell className="font-sans font-bold text-white">{c.customerName}</TableCell>
+                        <TableCell className="font-sans font-bold text-white">{displayPersonName(c.customerName)}</TableCell>
                         <TableCell className="text-slate-400">{c.customerIdNumber || "Verified"}</TableCell>
                         <TableCell className="font-sans text-amber-300">{c.partName}</TableCell>
                         <TableCell className="font-sans text-slate-400">{c.operatorName}</TableCell>
@@ -991,7 +993,7 @@ export default function PullAPartPage() {
                       <TableRow key={p.id} className="border-slate-800 hover:bg-slate-800/40 text-xs font-mono">
                         <TableCell className="font-bold text-purple-300">{p.id}</TableCell>
                         <TableCell className="text-slate-300">{new Date(p.passDate).toLocaleTimeString()}</TableCell>
-                        <TableCell className="font-sans font-bold text-white">{p.customerName}</TableCell>
+                        <TableCell className="font-sans font-bold text-white">{displayPersonName(p.customerName)}</TableCell>
                         <TableCell className="text-slate-400">{p.customerIdNumber}</TableCell>
                         <TableCell className="font-sans">
                           <Badge className="bg-emerald-950 text-emerald-300 border-emerald-800 text-[10px] gap-1">

@@ -43,6 +43,7 @@ import {
   Wrench,
   Menu,
   ChevronRight,
+  ChevronDown,
   LayoutDashboard,
   LogOut,
   Bell,
@@ -157,7 +158,7 @@ export const Navbar: React.FC = () => {
                   </Button>
                 </SheetTrigger>
 
-                <SheetContent side="left" onCloseAutoFocus={event => { if (searchOpen || configOpen) event.preventDefault(); }} className="h-dvh w-[92vw] max-w-[380px] gap-0 overflow-y-auto overscroll-contain bg-slate-950 text-slate-100 border-slate-800 p-0 pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)] flex flex-col [&>button]:top-[max(1rem,env(safe-area-inset-top))]">
+                <SheetContent side="left" onCloseAutoFocus={event => { if (searchOpen || configOpen) event.preventDefault(); }} className="h-dvh w-[92vw] max-w-[380px] gap-0 overflow-hidden bg-slate-950 text-slate-100 border-slate-800 p-0 pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)] flex flex-col [&>button]:top-[max(1rem,env(safe-area-inset-top))]">
                   <SheetHeader className="shrink-0 px-5 pt-5 pb-4 border-b border-slate-800 text-left bg-slate-900">
                     <div className="flex items-center gap-3 pr-10">
                       <div className="w-11 h-11 rounded-xl bg-emerald-600 flex items-center justify-center shadow-md shadow-emerald-950/50">
@@ -195,7 +196,7 @@ export const Navbar: React.FC = () => {
                   </div>
 
                   {/* Drawer Nav Items */}
-                  <nav aria-label="Mobile navigation" className="min-h-12 flex-1 overflow-y-auto overscroll-contain p-3 space-y-1.5">
+                  <nav aria-label="Mobile navigation" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 space-y-1.5">
                     {mobileNavItems.map((item) => {
                       const Icon = item.icon;
                       const isActive = location.pathname === item.path || (item.path === '/' && location.pathname === '/dashboard');
@@ -279,8 +280,9 @@ export const Navbar: React.FC = () => {
               </Link>
             </div>
 
-            {/* Desktop Navigation Links */}
-            <nav aria-label="Main navigation" className="hidden xl:flex min-w-0 flex-1 mx-4 items-center space-x-1 overflow-x-auto py-1">
+            {/* Desktop Navigation Links. More stays outside the scroller so it cannot be clipped. */}
+            <div className="hidden xl:flex min-w-0 flex-1 items-center gap-1 mx-4">
+            <nav aria-label="Main navigation" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1 [scrollbar-width:thin]">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = location.pathname === item.path || (item.path === '/' && location.pathname === '/dashboard');
@@ -306,6 +308,29 @@ export const Navbar: React.FC = () => {
                 );
               })}
             </nav>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" className="h-9 shrink-0 rounded-lg px-2.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 hover:text-white">
+                  More <ChevronDown className="ml-1 h-3.5 w-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="max-h-[70vh] w-64 overflow-y-auto border-slate-800 bg-slate-900 text-slate-100">
+                {navItems.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = location.pathname === item.path || (item.path === '/' && location.pathname === '/dashboard');
+                  return (
+                    <DropdownMenuItem key={item.path} asChild className={`min-h-11 cursor-pointer rounded-lg text-sm ${isActive ? 'bg-slate-800 text-amber-300' : ''}`}>
+                      <Link to={item.path}>
+                        <Icon className="mr-2 h-4 w-4" />
+                        {item.label}
+                        {item.badge && item.badge > 0 ? <span className="ml-auto rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-slate-950">{item.badge}</span> : null}
+                      </Link>
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            </div>
 
             {/* Right: Scale Live Status, Sync Status & User Profile Dropdown */}
             <div className="flex shrink-0 items-center gap-1 sm:gap-2">
@@ -410,7 +435,8 @@ export const Navbar: React.FC = () => {
         </div>
 
         {/* Quick Horizontal Scrollbar for iPads and Tablets */}
-        <nav aria-label="Tablet navigation" className="hidden md:flex xl:hidden items-center space-x-1 bg-slate-950 border-t border-slate-800/80 px-3 py-1.5 text-xs overflow-x-auto overscroll-x-contain">
+        <div className="hidden md:flex xl:hidden items-center gap-1 bg-slate-950 border-t border-slate-800/80 px-3 py-1.5 text-xs">
+        <nav aria-label="Tablet navigation" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = location.pathname === item.path || (item.path === '/' && location.pathname === '/dashboard');
@@ -429,6 +455,25 @@ export const Navbar: React.FC = () => {
             );
           })}
         </nav>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" className="h-11 shrink-0 rounded-lg px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 hover:text-white">
+              More <ChevronDown className="ml-1 h-3.5 w-3.5" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="max-h-[70vh] w-64 overflow-y-auto border-slate-800 bg-slate-900 text-slate-100">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = location.pathname === item.path || (item.path === '/' && location.pathname === '/dashboard');
+              return (
+                <DropdownMenuItem key={item.path} asChild className={`min-h-11 cursor-pointer rounded-lg text-sm ${isActive ? 'bg-slate-800 text-amber-300' : ''}`}>
+                  <Link to={item.path}><Icon className="mr-2 h-4 w-4" />{item.label}</Link>
+                </DropdownMenuItem>
+              );
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        </div>
       </header>
 
       <ScaleConfigModal open={configOpen} onOpenChange={setConfigOpen} />
