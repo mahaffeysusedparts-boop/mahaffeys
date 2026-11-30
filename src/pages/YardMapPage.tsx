@@ -4,6 +4,7 @@ import { InteractiveYardMap } from "@/components/yard-map/InteractiveYardMap";
 import { WeatherWidget } from "@/components/yard-map/WeatherWidget";
 import { storageService } from "@/services/storageService";
 import type { MetalGrade, PullYardVehicle, YardBayLocation } from "@/types/scrap";
+import { currentYardInventory } from "@/utils/yardInventory";
 import { Badge } from "@/components/ui/badge";
 import { AlertTriangle, CarFront, Map, PackageOpen, Sparkles } from "lucide-react";
 
@@ -14,7 +15,7 @@ export default function YardMapPage() {
 
   useEffect(() => {
     const refreshBays = () => setBays([...storageService.getYardBays()]);
-    const refreshVehicles = () => setVehicles(storageService.getPullYardVehicles().filter((vehicle) => vehicle.status !== "CRUSHED"));
+    const refreshVehicles = () => setVehicles(currentYardInventory().filter((vehicle) => vehicle.status !== "CRUSHED"));
     const refreshMetals = () => setMetals([...storageService.getMetals()]);
     refreshBays();
     refreshVehicles();
@@ -59,8 +60,9 @@ export default function YardMapPage() {
                   <strong className="mt-0.5 block text-xl font-black text-emerald-400">{bays.length}</strong>
                 </div>
                 <div className="rounded-2xl border border-slate-800 bg-slate-950/70 px-3 py-2.5">
-                  <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-500"><CarFront className="h-3 w-3" /> Vehicles</span>
+                  <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-500"><CarFront className="h-3 w-3" /> On the lot</span>
                   <strong className="mt-0.5 block text-xl font-black text-amber-400">{vehicles.length}</strong>
+                  <span className="block text-[10px] text-slate-500">Not crushed</span>
                 </div>
                 <div className="rounded-2xl border border-slate-800 bg-slate-950/70 px-3 py-2.5">
                   <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-500"><AlertTriangle className="h-3 w-3" /> Full bays</span>

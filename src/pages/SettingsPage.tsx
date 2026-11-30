@@ -230,15 +230,30 @@ export default function SettingsPage({ embedded = false }: { embedded?: boolean 
   const certbotInstallCmd = `sudo apt update && sudo apt install -y certbot python3-certbot-nginx`;
   const sslCertbotCmd = `sudo certbot --nginx -d ${currentDomain.trim()}`;
 
-  const nginxConfigSnippet = `server {
+  const nginxConfigSnippet = `map $http_upgrade $connection_upgrade {
+    default upgrade;
+    '' close;
+}
+
+server {
     listen 80;
     server_name ${currentDomain.trim()};
+
+    location /api/cameras/ {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+    }
 
     location / {
         proxy_pass http://127.0.0.1:8080;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection 'upgrade';
+        proxy_set_header Connection $connection_upgrade;
         proxy_set_header Host $host;
         proxy_cache_bypass $http_upgrade;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

@@ -10,7 +10,7 @@ export function shipmentSnapshot(value: unknown): string {
   return JSON.stringify(value) ?? 'null';
 }
 
-export const shipmentMoney = (value: number) => value.toLocaleString(undefined, { style: 'currency', currency: 'USD' });
+export const shipmentMoney = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number.isFinite(value) ? value : 0);
 export const shipmentStatusLabel = (status: OutboundShipment['status']) => status.toLowerCase().replace(/_/g, ' ');
 export const ratePerLb = (price: number, unit: ShipmentPriceUnit) => unit === 'TON' ? price / 2000 : price;
 export const displayRate = (pricePerLb: number, unit: ShipmentPriceUnit = 'LB') => unit === 'TON' ? pricePerLb * 2000 : pricePerLb;

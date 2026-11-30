@@ -1,5 +1,5 @@
 import { defineHandler } from "nitro";
-import { createError, getQuery } from "nitro/h3";
+import { createError, getQuery, setResponseHeader } from "nitro/h3";
 import { requireUser } from "../../../utils/auth";
 import { query } from "../../../utils/db";
 
@@ -48,6 +48,7 @@ export default defineHandler(async (event) => {
     updatedBy: row.updated_by,
   }));
 
+  setResponseHeader(event, "Cache-Control", "no-store");
   return {
     entries,
     serverTime: new Date().toISOString(),

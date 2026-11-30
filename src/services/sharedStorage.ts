@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { diagnosticLogger } from "./diagnosticLogger";
 import { offlineQueue } from "./offlineQueue";
 import { preserveServerFinancialFields } from "./financialSync";
+import { sameState } from "@/utils/stableJson";
 
 const SHARED_KEYS = [
   "mahaffeys_metals",
@@ -665,11 +666,11 @@ export const sharedStorage = {
     }
   },
 
-  async hydrate() {
+  async hydrate(): Promise<string | null> {
     setStatus("connecting");
-    let response: { state: Record<string, unknown> };
+    let response: { state: Record<string, unknown>; updatedAt?: string | null };
     try {
-      response = await apiRequest<{ state: Record<string, unknown> }>("/api/state");
+      response = await apiRequest<{ state: Record<string, unknown>; updatedAt?: string | null }>("/api/state");
     } catch (error) {
       lastSyncError = error instanceof Error ? error.message : "Unable to load server data.";
       setStatus("error");
@@ -692,7 +693,9 @@ export const sharedStorage = {
       const serialized = JSON.stringify(value);
       persistLocalSnapshot(key, serialized);
       notifyKey(key);
-      if (serialized !== JSON.stringify(serverValue)) {
+      // Key order and photo fields restored from the server are not edits.
+      // Uploading them rewrites the whole store every time a page opens.
+      if (!sameState(value, serverValue)) {
         if (pendingWrites.get(key) !== serialized) blockedWrites.delete(key);
         pendingWrites.set(key, serialized);
       } else if (key === "mahaffeys_tickets") {
@@ -717,6 +720,7 @@ export const sharedStorage = {
       lastSyncError = null;
       setStatus("connected");
     }
+    return typeof response.updatedAt === "string" ? response.updatedAt : null;
   },
 
   disconnect() {

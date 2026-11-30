@@ -15,17 +15,21 @@ export interface InventoryQuery {
   sort: string;
 }
 
+export interface InventoryCounts {
+  available: number;
+  pending: number;
+  crushed: number;
+}
+
 export interface InventoryResult {
   items: PullYardVehicle[];
   total: number;
   page: number;
   limit: number;
   totalPages: number;
-  counts: {
-    available: number;
-    pending: number;
-    crushed: number;
-  };
+  counts: InventoryCounts;
+  /** Status totals before the status filter, so a guest view can explain hidden vehicles. */
+  catalogCounts: InventoryCounts;
 }
 
 const sectionForMake = (make: string): PullYardVehicle["section"] => {
@@ -101,28 +105,32 @@ export function mergeInventory(vehicles: PullYardVehicle[], tickets: Ticket[], r
   return [...recovered, ...normalized].filter((vehicle) => !removed.has(vehicle.id));
 }
 
-export function queryInventory(vehicles: PullYardVehicle[], query: InventoryQuery): InventoryResult {
-  const search = query.search?.trim().toLowerCase() || "";
-  const part = query.part?.trim().toLowerCase() || "";
-  const matches = vehicles.filter((vehicle) => {
-    const haystack = `${vehicle.year} ${vehicle.make} ${vehicle.model} ${vehicle.trim || ""} ${vehicle.vin} ${vehicle.section}`.toLowerCase();
-    return (!search || haystack.includes(search))
-      && (!query.section || vehicle.section === query.section)
-      && (!part || vehicle.partsRemaining.some((item) => item.toLowerCase().includes(part)))
-      && (!query.status || vehicle.status === query.status)
-      && (!query.excludeCrushed || vehicle.status !== "CRUSHED")
-      && (query.yearMin === undefined || vehicle.year >= query.yearMin)
-      && (query.yearMax === undefined || vehicle.year <= query.yearMax)
-      && (query.priceMin === undefined || (vehicle.purchasePrice ?? 0) >= query.priceMin)
-      && (query.priceMax === undefined || (vehicle.purchasePrice ?? 0) <= query.priceMax);
-  });
-
-  const counts = matches.reduce((result, vehicle) => {
+function countStatuses(vehicles: PullYardVehicle[]): InventoryCounts {
+  return vehicles.reduce((result, vehicle) => {
     if (vehicle.status === "AVAILABLE") result.available += 1;
     else if (vehicle.status === "PENDING") result.pending += 1;
     else result.crushed += 1;
     return result;
   }, { available: 0, pending: 0, crushed: 0 });
+}
+
+export function queryInventory(vehicles: PullYardVehicle[], query: InventoryQuery): InventoryResult {
+  const search = query.search?.trim().toLowerCase() || "";
+  const part = query.part?.trim().toLowerCase() || "";
+  const catalog = vehicles.filter((vehicle) => {
+    const haystack = `${vehicle.year} ${vehicle.make} ${vehicle.model} ${vehicle.trim || ""} ${vehicle.vin} ${vehicle.section}`.toLowerCase();
+    return (!search || haystack.includes(search))
+      && (!query.section || vehicle.section === query.section)
+      && (!part || vehicle.partsRemaining.some((item) => item.toLowerCase().includes(part)))
+      && (query.yearMin === undefined || vehicle.year >= query.yearMin)
+      && (query.yearMax === undefined || vehicle.year <= query.yearMax)
+      && (query.priceMin === undefined || (vehicle.purchasePrice ?? 0) >= query.priceMin)
+      && (query.priceMax === undefined || (vehicle.purchasePrice ?? 0) <= query.priceMax);
+  });
+  const catalogCounts = countStatuses(catalog);
+  const matches = catalog.filter((vehicle) => (!query.status || vehicle.status === query.status)
+    && (!query.excludeCrushed || vehicle.status !== "CRUSHED"));
+  const counts = countStatuses(matches);
 
   const [field, direction = "asc"] = query.sort.split("_");
   const multiplier = direction === "desc" ? -1 : 1;
@@ -148,5 +156,6 @@ export function queryInventory(vehicles: PullYardVehicle[], query: InventoryQuer
     limit: query.limit,
     totalPages,
     counts,
+    catalogCounts,
   };
 }

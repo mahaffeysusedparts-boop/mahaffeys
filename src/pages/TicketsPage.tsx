@@ -6,6 +6,7 @@ import { ReceiptModal } from '@/components/receipts/ReceiptModal';
 import { CheckPrintModal } from '@/components/receipts/CheckPrintModal';
 import { VoidTicketDialog } from '@/components/tickets/VoidTicketDialog';
 import { calculateComplianceScore } from '@/utils/complianceUtils';
+import { displayPersonName } from '@/utils/displayName';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -290,7 +291,7 @@ export default function TicketsPage() {
                         </TableCell>
 
                         <TableCell className="font-semibold text-white">
-                          {t.customerName}
+                          {displayPersonName(t.customerName)}
                           <span className="block text-[10px] text-slate-400 font-mono">{t.customerIdNumber || 'ID Verified'}</span>
                         </TableCell>
 

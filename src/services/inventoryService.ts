@@ -11,6 +11,11 @@ export interface InventoryResponse {
     pending: number;
     crushed: number;
   };
+  catalogCounts?: {
+    available: number;
+    pending: number;
+    crushed: number;
+  };
   updatedAt: string | null;
 }
 

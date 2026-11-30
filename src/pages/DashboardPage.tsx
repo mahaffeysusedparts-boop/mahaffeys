@@ -43,6 +43,9 @@ import {
 import { toast } from "sonner";
 import { PhotoIntakeCard } from "@/components/photo-intake/PhotoIntakeCard";
 import { getNmvtisStatus, isNmvtisBannerActive } from "@/utils/complianceUtils";
+import { formatUsd, moneyTone } from "@/utils/money";
+import { isYardClosedDay, previousOpenDay, yardDate, yardWeekdayName } from "@/utils/yardDates";
+import { currentVehicleSummary, type VehicleSummary } from "@/utils/yardInventory";
 
 export default function DashboardPage() {
   const [tickets, setTickets] = useState<Ticket[]>([]);
@@ -51,7 +54,7 @@ export default function DashboardPage() {
   const [scales, setScales] = useState<ScaleConfig[]>(scaleService.getScales());
   const [currentScaleId, setCurrentScaleId] = useState<string | null>(scaleService.getCurrentScaleId());
   const [scaleEvents, setScaleEvents] = useState<ScaleWeightEvent[]>(storageService.getScaleEvents());
-  const [vehiclesCount, setVehiclesCount] = useState(storageService.getPullYardVehicles().length);
+  const [vehicleSummary, setVehicleSummary] = useState<VehicleSummary>(() => currentVehicleSummary());
   const [cashLogs, setCashLogs] = useState(storageService.getCashDrawerLogs());
   const [now, setNow] = useState(() => new Date());
   const { user, isAdmin, pendingUsersCount } = useAuth();
@@ -83,7 +86,7 @@ export default function DashboardPage() {
     });
     const dataUnsubscribers = ['mahaffeys_tickets', 'mahaffeys_pull_yard_vehicles', 'mahaffeys_cash_drawer', 'mahaffeys_nmvtis_logs'].map(key => storageService.subscribe(key, () => {
       setTickets(storageService.getTickets());
-      setVehiclesCount(storageService.getPullYardVehicles().length);
+      setVehicleSummary(currentVehicleSummary());
       setCashLogs(storageService.getCashDrawerLogs());
       setNow(new Date());
     }));
@@ -99,20 +102,22 @@ export default function DashboardPage() {
 
   const completedTickets = tickets.filter((t) => t.status === "COMPLETED");
 
-  const isSameDay = (a: string | Date, b: Date) =>
-    new Date(a).toDateString() === b.toDateString();
+  const todayKey = yardDate(now);
+  const baselineDay = previousOpenDay(now);
+  const baselineKey = yardDate(baselineDay);
+  const baselineLabel = yardWeekdayName(baselineDay);
+  const closedToday = isYardClosedDay(now);
+  const onYardDay = (value: string, key: string) => yardDate(value) === key;
 
-  const todayTickets = completedTickets.filter((t) => isSameDay(t.createdAt, now));
-  const yesterday = new Date(now);
-  yesterday.setDate(yesterday.getDate() - 1);
-  const yesterdayTickets = completedTickets.filter(t => isSameDay(t.createdAt, yesterday));
-  const yesterdayPayout = yesterdayTickets.reduce((total, t) => total + t.finalPayout, 0);
-  const yesterdayWeight = yesterdayTickets.reduce((total, t) => total + ticketWeight(t), 0);
-  const yesterdayCars = tickets.filter(t => t.ticketType === 'CAR_SALVAGE' && isSameDay(t.createdAt, yesterday)).length;
+  const todayTickets = completedTickets.filter((t) => onYardDay(t.createdAt, todayKey));
+  const baselineTickets = completedTickets.filter(t => onYardDay(t.createdAt, baselineKey));
+  const yesterdayPayout = baselineTickets.reduce((total, t) => total + t.finalPayout, 0);
+  const yesterdayWeight = baselineTickets.reduce((total, t) => total + ticketWeight(t), 0);
+  const yesterdayCars = tickets.filter(t => t.ticketType === 'CAR_SALVAGE' && onYardDay(t.createdAt, baselineKey)).length;
 
   // Cars brought in includes intake still awaiting completion.
   const carsBroughtInToday = tickets.filter(
-    (t) => t.ticketType === "CAR_SALVAGE" && isSameDay(t.createdAt, now),
+    (t) => t.ticketType === "CAR_SALVAGE" && onYardDay(t.createdAt, todayKey),
   );
 
   // Calculate Key KPIs
@@ -472,13 +477,13 @@ export default function DashboardPage() {
             <CardContent className="p-5 flex items-center justify-between">
               <div>
                 <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">Today's Cash Payouts</p>
-                <p className="text-3xl font-black text-emerald-400 font-mono mt-1">
-                  ${totalTodayPayout.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                <p className={`text-3xl font-black font-mono mt-1 ${moneyTone(totalTodayPayout, "text-emerald-400")}`}>
+                  {formatUsd(totalTodayPayout)}
                 </p>
-                <p className="text-[11px] text-slate-400 font-mono mt-1">
-                  Lifetime: ${totalLifetimePayout.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                <p className={`text-[11px] font-mono mt-1 ${moneyTone(totalLifetimePayout, "text-slate-400")}`}>
+                  Lifetime: {formatUsd(totalLifetimePayout)}
                 </p>
-                <DayTrend current={totalTodayPayout} previous={yesterdayPayout} />
+                <DayTrend current={totalTodayPayout} previous={yesterdayPayout} closedToday={closedToday} baselineLabel={baselineLabel} />
               </div>
               <div className="p-3 rounded-2xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                 <DollarSign className="w-7 h-7" />
@@ -497,7 +502,7 @@ export default function DashboardPage() {
                 <p className="text-[11px] text-slate-400 font-mono mt-1">
                   {totalScrapLbsToday.toLocaleString()} LBS Today
                 </p>
-                <DayTrend current={totalScrapLbsToday} previous={yesterdayWeight} />
+                <DayTrend current={totalScrapLbsToday} previous={yesterdayWeight} closedToday={closedToday} baselineLabel={baselineLabel} />
               </div>
               <div className="p-3 rounded-2xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
                 <Scale className="w-7 h-7" />
@@ -514,9 +519,12 @@ export default function DashboardPage() {
                   {carsStagedToday} <span className="text-sm font-normal text-slate-400">Cars</span>
                 </p>
                 <p className="text-[11px] text-slate-400 font-mono mt-1">
-                  {vehiclesCount.toLocaleString()} Total on Lot
+                  {vehicleSummary.onLot.toLocaleString()} on the lot
                 </p>
-                <DayTrend current={carsStagedToday} previous={yesterdayCars} />
+                <p className="text-[10px] text-slate-500 mt-0.5">
+                  {vehicleSummary.available.toLocaleString()} ready · {vehicleSummary.pending.toLocaleString()} processing · {vehicleSummary.crushed.toLocaleString()} crushed
+                </p>
+                <DayTrend current={carsStagedToday} previous={yesterdayCars} closedToday={closedToday} baselineLabel={baselineLabel} />
               </div>
               <div className="p-3 rounded-2xl bg-sky-500/10 text-sky-400 border border-sky-500/20">
                 <Car className="w-7 h-7" />
@@ -529,8 +537,8 @@ export default function DashboardPage() {
             <CardContent className="p-5 flex items-center justify-between">
               <div>
                 <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">Cash Drawer Vault</p>
-                <p className="text-3xl font-black text-purple-300 font-mono mt-1">
-                  ${currentCashBalance.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                <p className={`text-3xl font-black font-mono mt-1 ${moneyTone(currentCashBalance, "text-purple-300")}`}>
+                  {formatUsd(currentCashBalance)}
                 </p>
                 <p className="text-[11px] text-slate-300 font-semibold mt-1">
                   {cashLogs.length > 0 ? 'Latest recorded drawer balance' : 'No drawer transactions recorded'}
@@ -570,7 +578,7 @@ export default function DashboardPage() {
                 { title: "Yard Storage Grid Map", path: "/yard-map", icon: Map, color: "text-blue-400" },
                 { title: "Mill Shipment Ledger", path: "/shipments", icon: Truck, color: "text-emerald-400" },
                 { title: "Scale Activity Journal", path: "/scale-log", icon: ScrollText, color: "text-rose-400" },
-                { title: "Reports & Analytics", path: "/reports", icon: BarChart3, color: "text-amber-400" },
+                { title: "Analytics", path: "/analytics", icon: BarChart3, color: "text-amber-400" },
                 { title: "Team Operations", path: "/team", icon: ClipboardList, color: "text-sky-400" },
                 ...(isAdmin
                   ? [{ title: `User Access (${pendingUsersCount} pending)`, path: "/users", icon: Shield, color: "text-amber-400" }]

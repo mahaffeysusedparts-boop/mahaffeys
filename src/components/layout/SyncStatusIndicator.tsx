@@ -44,6 +44,7 @@ interface SyncState {
   queueSize: number;
   pendingWrites: number;
   isOnline: boolean;
+  lastError: string | null;
 }
 
 export const SyncStatusIndicator: React.FC = () => {
@@ -55,6 +56,7 @@ export const SyncStatusIndicator: React.FC = () => {
     queueSize: 0,
     pendingWrites: 0,
     isOnline: typeof navigator !== "undefined" ? navigator.onLine : true,
+    lastError: null,
   });
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isResyncing, setIsResyncing] = useState(false);
@@ -62,7 +64,7 @@ export const SyncStatusIndicator: React.FC = () => {
   useEffect(() => {
     // Subscribe to sync service
     const unsubscribeSync = syncService.subscribe((status, lastSyncedAt) => {
-      setSyncState((prev) => ({ ...prev, syncStatus: status, lastSyncedAt }));
+      setSyncState((prev) => ({ ...prev, syncStatus: status, lastSyncedAt, lastError: syncService.getStatus().lastError }));
     });
 
     // Subscribe to sharedStorage connection status
@@ -105,7 +107,8 @@ export const SyncStatusIndicator: React.FC = () => {
       await offlineQueue.flushNow();
       // Upload pending edits before hydration can replace local snapshots.
       if (sharedStorage.getPendingWriteCount() > 0) await sharedStorage.flushNow();
-      await sharedStorage.hydrate();
+      const updatedAt = await sharedStorage.hydrate();
+      syncService.noteHydrated(updatedAt);
       await sharedStorage.flushNow();
       await syncService.syncNow();
       if (offlineQueue.getQueueSize() > 0) throw new Error("Offline changes are still waiting to sync.");
@@ -152,7 +155,7 @@ export const SyncStatusIndicator: React.FC = () => {
   const pendingCount = syncState.queueSize + syncState.pendingWrites;
   const syncError = syncState.connectionStatus === "error"
     ? sharedStorage.getLastError()
-    : syncState.syncStatus === "error" ? syncService.getStatus().lastError : null;
+    : syncState.lastError;
 
   const getBadgeStatus = () => {
     if (!syncState.isOnline) {
@@ -162,11 +165,11 @@ export const SyncStatusIndicator: React.FC = () => {
         tooltip: "You are offline - changes queued locally",
       };
     }
-    if (syncState.syncStatus === "error" || syncState.connectionStatus === "error") {
+    if (syncState.syncStatus === "error" || syncState.connectionStatus === "error" || syncError) {
       return {
         className: "border-red-500/50 bg-red-950/30 text-red-300",
-        text: "Sync Alert", icon: AlertTriangle,
-        tooltip: syncError || "Sync error - click for details",
+        text: syncState.isOnline ? "Retrying" : "Offline", icon: AlertTriangle,
+        tooltip: syncError || "Live sync is failing and will keep retrying",
       };
     }
     if (isResyncing || pendingCount > 0 || syncState.syncStatus === "polling" || syncState.connectionStatus === "connecting") {
