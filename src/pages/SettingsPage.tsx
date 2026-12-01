@@ -266,6 +266,7 @@ server {
     try {
       const data = {
         metals: storageService.getMetals(),
+        metalPriceLayout: storageService.getMetalPriceLayout(),
         carRates: storageService.getCarRates(),
         customers: storageService.getCustomers(),
         tickets: storageService.getTickets(),
@@ -323,7 +324,7 @@ server {
           toast.success(`Restored ${result.restored} photo${result.restored === 1 ? '' : 's'} to the server`);
         }
 
-        const state = {
+        const state: Record<string, unknown> = {
           mahaffeys_metals: data.metals,
           mahaffeys_car_rates: data.carRates,
           mahaffeys_customers: data.customers,
@@ -339,6 +340,7 @@ server {
           mahaffeys_admission_passes: data.admissionPasses,
           mahaffeys_scale_events: data.scaleEvents,
         };
+        if ('metalPriceLayout' in data) state.mahaffeys_metal_price_layout = data.metalPriceLayout;
         await sharedStorage.importState(Object.fromEntries(Object.entries(state).filter(([, value]) => value !== undefined)));
         toast.success("Backup imported into the shared PC database");
         setTimeout(() => window.location.reload(), 800);

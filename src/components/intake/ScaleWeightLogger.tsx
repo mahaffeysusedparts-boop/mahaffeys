@@ -1,6 +1,6 @@
 import { pendingIntakeOperation, acknowledgeIntakeOperation, type IntakeOperation } from '@/services/intakeSubmissionService';
 import { MAX_ACTIVE_INTAKES } from '@/utils/intakeQueue';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useIntakeDraft } from '@/hooks/useIntakeDraft';
 import { DraftRecoveryBanner } from './DraftRecoveryBanner';
 import { ScaleSellerEditor } from './ScaleSellerEditor';
@@ -28,7 +28,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useMetalPriceLayout } from '@/hooks/useMetalPriceLayout';
+import { resolveMetalPriceGroups } from '@/utils/metalPriceLayout';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -110,10 +112,16 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
   const [operationLoading, setOperationLoading] = useState(true);
   const [pendingOperation, setPendingOperation] = useState<IntakeOperation | null>(null);
   const [metals] = useState<MetalGrade[]>(() => storageService.getMetals());
+  // Quick-pick buttons stay in catalog order. Grouping only changes the full grade menu.
   const [popularMetals] = useState<MetalGrade[]>(() => {
     const popular = metals.filter((m) => m.isPopular);
     return (popular.length ? popular : metals).slice(0, 6);
   });
+  const { layout: priceLayout } = useMetalPriceLayout();
+  const metalGroups = useMemo(
+    () => resolveMetalPriceGroups(metals, priceLayout).filter((group) => group.metals.length > 0),
+    [metals, priceLayout],
+  );
 
   const [queue, setQueue] = useState<Ticket[]>([]);
   const [queueSearch, setQueueSearch] = useState('');
@@ -883,10 +891,15 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
             <SelectValue placeholder="Choose a material" />
           </SelectTrigger>
           <SelectContent className="border-slate-800 bg-slate-900 text-white">
-            {metals.map((m) => (
-              <SelectItem key={m.id} value={m.id} className="text-xs">
-                {m.name} · ${m.ratePerLb.toFixed(2)}/lb
-              </SelectItem>
+            {metalGroups.map((group) => (
+              <SelectGroup key={group.id}>
+                <SelectLabel className="px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">{group.name}</SelectLabel>
+                {group.metals.map((m) => (
+                  <SelectItem key={m.id} value={m.id} className="text-xs">
+                    {m.name} · ${m.ratePerLb.toFixed(2)}/lb
+                  </SelectItem>
+                ))}
+              </SelectGroup>
             ))}
           </SelectContent>
         </Select>

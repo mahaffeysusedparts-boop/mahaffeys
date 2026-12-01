@@ -1,8 +1,11 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { MetalGrade, AutoSalvageCategoryRate, CatalyticConverterCode } from '@/types/scrap';
 import { storageService } from '@/services/storageService';
 import { Navbar } from '@/components/layout/Navbar';
 import { PriceSheetManager } from '@/components/pricing/PriceSheetManager';
+import { MetalPriceList } from '@/components/pricing/MetalPriceList';
+import { useMetalPriceLayout } from '@/hooks/useMetalPriceLayout';
+import { layoutFromGroups, resolveMetalPriceGroups } from '@/utils/metalPriceLayout';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -43,7 +46,6 @@ import {
   ShieldAlert,
   Flame,
   Award,
-  Pencil,
   Trash2,
   Star,
   ListPlus,
@@ -62,6 +64,12 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
   const [metals, setMetals] = useState<MetalGrade[]>(storageService.getMetals());
   const [carRates, setCarRates] = useState<AutoSalvageCategoryRate[]>(storageService.getCarRates());
   const [catCodes, setCatCodes] = useState<CatalyticConverterCode[]>(storageService.getCatCodes());
+  const { layout, saveLayout, refreshLayout } = useMetalPriceLayout();
+  const metalGroups = useMemo(() => resolveMetalPriceGroups(metals, layout), [metals, layout]);
+  const persistMetalGroups = (next: typeof metalGroups) => {
+    if (next === metalGroups) return;
+    saveLayout(layoutFromGroups(next));
+  };
 
   // Search & Filters for Cat Codes
   const [catSearch, setCatSearch] = useState('');
@@ -315,6 +323,7 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
                 setMetals(storageService.getMetals());
                 setCarRates(storageService.getCarRates());
                 setCatCodes(storageService.getCatCodes());
+                refreshLayout();
                 toast.info('Price catalog reset to factory default rates');
               }}
               variant="outline"
@@ -328,7 +337,7 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
 
         {/* Tabs for Metals, Auto Salvage, and Catalytic Converters */}
         <Tabs defaultValue="metals" className="space-y-6">
-          <TabsList className="bg-slate-900 border border-slate-800 p-1">
+          <TabsList className="flex h-auto w-full max-w-full flex-wrap justify-start gap-1 border border-slate-800 bg-slate-900 p-1">
             <TabsTrigger value="metals" className="text-xs font-bold flex items-center gap-1.5">
               <Scale className="w-4 h-4 text-emerald-400" /> Scrap Metal Rates ($/LB)
             </TabsTrigger>
@@ -395,7 +404,7 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
                     <Scale className="w-5 h-5 text-emerald-400" /> Metal Grades You Buy ({metals.length})
                   </CardTitle>
                   <p className="text-xs text-slate-400">
-                    Add, edit, pin, or remove metal grades — changes appear instantly on all intake stations
+                    Add, edit, pin, group, or rearrange metal grades. Order and groups are shared with every scale and phone.
                   </p>
                 </div>
                 <Button
@@ -408,98 +417,14 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
               </CardHeader>
 
               <CardContent className="p-0">
-                <Table>
-                  <TableHeader className="bg-slate-950">
-                    <TableRow className="border-slate-800 text-xs">
-                      <TableHead className="text-slate-400">Category</TableHead>
-                      <TableHead className="text-slate-400">Grade Name</TableHead>
-                      <TableHead className="text-slate-400">Yard Code</TableHead>
-                      <TableHead className="text-slate-400">Description</TableHead>
-                      <TableHead className="text-slate-400 text-right w-40">Live Rate ($ / LB)</TableHead>
-                      <TableHead className="text-slate-400 text-center w-28">Popular</TableHead>
-                      <TableHead className="text-slate-400 text-right w-24">Manage</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {metals.map((m) => (
-                      <TableRow key={m.id} className="border-slate-800 hover:bg-slate-800/40 text-xs">
-                        <TableCell>
-                          <Badge
-                            variant="outline"
-                            className={`text-[10px] ${
-                              m.category === 'Non-Ferrous'
-                                ? 'border-amber-500/40 text-amber-300'
-                                : m.category === 'Ferrous'
-                                ? 'border-blue-500/40 text-blue-300'
-                                : 'border-purple-500/40 text-purple-300'
-                            }`}
-                          >
-                            {m.category}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="font-bold text-white font-sans">{m.name}</TableCell>
-                        <TableCell className="font-mono text-slate-400">{m.code}</TableCell>
-                        <TableCell className="text-slate-400 text-[11px] max-w-xs truncate">{m.description}</TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            <span className="text-slate-500 font-mono">$</span>
-                            <Input
-                              type="number"
-                              step="0.01"
-                              value={m.ratePerLb}
-                              onChange={(e) => handleMetalRateChange(m.id, parseFloat(e.target.value) || 0)}
-                              className="w-24 h-8 bg-slate-950 border-slate-700 text-emerald-400 font-mono font-bold text-xs text-right"
-                            />
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-center">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleTogglePopular(m)}
-                            title={m.isPopular ? 'Remove from popular quick picks' : 'Pin to popular quick picks'}
-                            className={`h-8 w-8 ${
-                              m.isPopular
-                                ? 'text-amber-400 hover:bg-amber-950'
-                                : 'text-slate-600 hover:text-amber-400 hover:bg-slate-800'
-                            }`}
-                          >
-                            <Star className={`w-4 h-4 ${m.isPopular ? 'fill-amber-400' : ''}`} />
-                          </Button>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => openEditMetalModal(m)}
-                              title={`Edit ${m.name}`}
-                              className="h-8 w-8 text-slate-400 hover:text-white hover:bg-slate-800"
-                            >
-                              <Pencil className="w-4 h-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => setMetalDeleteTarget(m)}
-                              title={`Remove ${m.name}`}
-                              className="h-8 w-8 text-slate-500 hover:text-red-400 hover:bg-red-950"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                    {metals.length === 0 && (
-                      <TableRow>
-                        <TableCell colSpan={7} className="text-center text-slate-500 text-xs py-10">
-                          No metal grades configured. Tap "Add Metal Grade" to start building your buy list.
-                        </TableCell>
-                      </TableRow>
-                    )}
-                  </TableBody>
-                </Table>
+                <MetalPriceList
+                  groups={metalGroups}
+                  onGroupsChange={persistMetalGroups}
+                  onRateChange={handleMetalRateChange}
+                  onTogglePopular={handleTogglePopular}
+                  onEdit={openEditMetalModal}
+                  onDelete={setMetalDeleteTarget}
+                />
               </CardContent>
             </Card>
           </TabsContent>

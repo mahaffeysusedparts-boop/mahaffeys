@@ -7,9 +7,11 @@
 // Stores snapshots in localStorage with SHA-256 checksum validation.
 
 import { diagnosticLogger } from "./diagnosticLogger";
+import { METAL_PRICE_LAYOUT_KEY } from "@/utils/metalPriceLayout";
 
 const SHARED_KEYS = [
   "mahaffeys_metals",
+  METAL_PRICE_LAYOUT_KEY,
   "mahaffeys_car_rates",
   "mahaffeys_customers",
   "mahaffeys_tickets",

@@ -27,10 +27,12 @@ import type {
   MaintenanceLogEntry,
   ToolItem,
   ToolCheckout,
+  MetalPriceLayout,
   MetalRateChangeLog,
   ScaleWeightEvent,
   YardMapItem,
 } from "@/types/scrap";
+import { METAL_PRICE_LAYOUT_KEY, readMetalPriceLayout } from "@/utils/metalPriceLayout";
 import type {
   ReconciliationEntry,
   OperationalHiccup,
@@ -214,6 +216,13 @@ export const storageService = {
   getMetals: (): MetalGrade[] => readCached("mahaffeys_metals", []),
   saveMetals: (metals: MetalGrade[]) => patchCached("mahaffeys_metals", metals),
 
+  /** Display order for the scrap price list. Null means "group by the current category order". */
+  getMetalPriceLayout: (): MetalPriceLayout | null => readMetalPriceLayout(readCached(METAL_PRICE_LAYOUT_KEY, null)),
+  saveMetalPriceLayout: (layout: MetalPriceLayout) => {
+    const clean = readMetalPriceLayout(layout);
+    if (clean) patchCached(METAL_PRICE_LAYOUT_KEY, clean);
+  },
+
   getCarRates: (): AutoSalvageCategoryRate[] => readCached("mahaffeys_car_rates", []),
   saveCarRates: (rates: AutoSalvageCategoryRate[]) => patchCached("mahaffeys_car_rates", rates),
 
@@ -246,7 +255,7 @@ export const storageService = {
 
   /** Clears the pricing catalog back to seed defaults (metals, car rates, cat codes). */
   resetPricingToDefaults: (): void => {
-    clearKeys(["mahaffeys_metals", "mahaffeys_car_rates", "mahaffeys_cat_codes"]);
+    clearKeys(["mahaffeys_metals", METAL_PRICE_LAYOUT_KEY, "mahaffeys_car_rates", "mahaffeys_cat_codes"]);
   },
 
   // ── Customers ─────────────────────────────────────────────────────────────
@@ -580,6 +589,7 @@ export const storageService = {
   resetToDefaults: (): void => {
     clearKeys([
       "mahaffeys_metals",
+      METAL_PRICE_LAYOUT_KEY,
       "mahaffeys_car_rates",
       "mahaffeys_cat_codes",
       "mahaffeys_customers",

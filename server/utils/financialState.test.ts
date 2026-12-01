@@ -26,4 +26,12 @@ describe('historical financial server safeguards', () => {
   it('permits a financially unchanged history snapshot', async () => {
     expect(await protectFinancialState(clientWithHistory(), 'mahaffeys_tickets', [historical], 'admin', 'Administrator')).toEqual([historical]);
   });
+
+  it('saves scrap price grouping for a manager and leaves the arrangement untouched', async () => {
+    const client = { query: vi.fn(async () => ({ rows: [] })) } as unknown as PoolClient;
+    const layout = { version: 1 as const, groups: [{ id: 'copper', name: 'Copper', sortOrder: 0 }], placements: [{ metalId: 'bare', groupId: 'copper', sortOrder: 0 }] };
+    await expect(protectFinancialState(client, 'mahaffeys_metal_price_layout', layout, 'scale_operator', 'Scale')).rejects.toThrow('manager');
+    expect(client.query).not.toHaveBeenCalled();
+    expect(await protectFinancialState(client, 'mahaffeys_metal_price_layout', layout, 'yard_manager', 'Jackson')).toBe(layout);
+  });
 });

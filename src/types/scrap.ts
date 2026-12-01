@@ -80,6 +80,30 @@ export interface MetalGrade {
   isPopular?: boolean;
 }
 
+/** One heading on the scrap price list. Order is display-only and does not change a grade's buy category. */
+export interface MetalPriceGroup {
+  id: string;
+  name: string;
+  sortOrder: number;
+}
+
+/** Where one grade sits inside a price-list group. */
+export interface MetalPricePlacement {
+  metalId: string;
+  groupId: string;
+  sortOrder: number;
+}
+
+/**
+ * Saved arrangement of the scrap price list.
+ * Missing or invalid data means "show each grade in its current category, in the stored list order".
+ */
+export interface MetalPriceLayout {
+  version: 1;
+  groups: MetalPriceGroup[];
+  placements: MetalPricePlacement[];
+}
+
 export interface AutoSalvageCategoryRate {
   id: string;
   categoryName: string;

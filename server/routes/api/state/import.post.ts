@@ -3,9 +3,10 @@ import { createError, readBody } from "nitro/h3";
 import { requireAdmin } from "../../../utils/auth";
 import { withTransaction } from "../../../utils/db";
 import { protectFinancialState } from '../../../utils/financialState';
+import { METAL_PRICE_LAYOUT_KEY } from '../../../../src/utils/metalPriceLayout';
 
 const ALLOWED_KEYS = new Set([
-  "mahaffeys_metals", "mahaffeys_car_rates", "mahaffeys_customers", "mahaffeys_tickets",
+  "mahaffeys_metals", METAL_PRICE_LAYOUT_KEY, "mahaffeys_car_rates", "mahaffeys_customers", "mahaffeys_tickets",
   "mahaffeys_settings", "mahaffeys_nmvtis_logs", "mahaffeys_cat_codes", "mahaffeys_container_drops",
   "mahaffeys_cash_drawer", "mahaffeys_yard_bays", "mahaffeys_yard_layout", "mahaffeys_pull_parts", "mahaffeys_pull_yard_vehicles",
   "mahaffeys_removed_inventory_vehicles", "mahaffeys_core_returns", "mahaffeys_admission_passes", "mahaffeys_ip_cameras",
