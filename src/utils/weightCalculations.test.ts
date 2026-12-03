@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildScrapTicketLine, computeNetWeight, computeWeightBreakdown } from './weightCalculations';
+import { buildScrapTicketLine, computeNetWeight, computeWeightBreakdown, openTicketAllowsGradeEdit, repriceScrapLine } from './weightCalculations';
 import type { MetalGrade } from '../types/scrap';
 
 const grade: MetalGrade = { id: 'steel', category: 'Ferrous', name: 'Steel', code: 'ST', description: '', ratePerLb: 0.125 };
@@ -41,5 +41,25 @@ describe('reviewed material lines', () => {
     expect(corrected.ratePerLb).toBe(1.8);
     expect(corrected.lineTotal).toBe(162);
     expect(first.lineTotal).toBe(288);
+  });
+  it('reprices a line already on an open ticket without touching its weight', () => {
+    const copper: MetalGrade = { id: 'copper', category: 'Non-Ferrous', name: '#1 Copper', code: 'CU1', description: '', ratePerLb: 3.2 };
+    const steel: MetalGrade = { id: 'steel-2', category: 'Ferrous', name: 'Steel', code: 'ST', description: '', ratePerLb: 0.08 };
+    const line = buildScrapTicketLine(computeWeightBreakdown(100, 0, 0, copper), copper, 2, 'SINGLE_WEIGHT');
+    line.sourceCaptureIds = ['capture-1'];
+    const corrected = repriceScrapLine(line, steel);
+    expect(corrected.grossWeight).toBe(100);
+    expect(corrected.netWeight).toBe(100);
+    expect(corrected.billableWeight).toBe(100);
+    expect(corrected.sourceCaptureIds).toEqual(['capture-1']);
+    expect(corrected.metalCategory).toBe('Ferrous');
+    expect(corrected.ratePerLb).toBe(0.08);
+    expect(corrected.lineTotal).toBe(8);
+    expect(line.lineTotal).toBe(320);
+    expect(line.metalCategory).toBe('Non-Ferrous');
+    expect(openTicketAllowsGradeEdit({ status: 'PENDING', buying: { stage: 'DRAFT' } })).toBe(true);
+    expect(openTicketAllowsGradeEdit({ status: 'COMPLETED', buying: { stage: 'FINALIZED' } })).toBe(false);
+    expect(openTicketAllowsGradeEdit({ status: 'COMPLETED', buying: { stage: 'PAID' } })).toBe(false);
+    expect(openTicketAllowsGradeEdit({ status: 'VOIDED', buying: { stage: 'VOIDED' } })).toBe(false);
   });
 });

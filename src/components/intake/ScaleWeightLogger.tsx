@@ -16,7 +16,7 @@ import { BuyingPaymentFields, useBuyingPaymentEligibility, initialBuyingPayment,
 import { IntakeCompletionGuidance } from './IntakeCompletionGuidance';
 import { canRecordBuyingPayment } from '@/utils/buyingAuthorization';
 import { calculateComplianceScore } from '@/utils/complianceUtils';
-import { computeWeightBreakdown, computeItemWeightBreakdown, buildScrapTicketLine } from '@/utils/weightCalculations';
+import { computeWeightBreakdown, computeItemWeightBreakdown, buildScrapTicketLine, openTicketAllowsGradeEdit, repriceScrapLine } from '@/utils/weightCalculations';
 import { normalizeWeight, validateScaleReading } from '@/utils/weighingContract';
 import { useBinInspection } from '@/hooks/useBinInspection';
 import { BinInspectionSummary } from './BinInspectionSummary';
@@ -768,6 +768,29 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
     setCorrectionTarget({ action: 'LINE', lineId: id });
   };
 
+  const handleLineGradeChange = async (lineId: string, metalId: string) => {
+    if (!activeTicket || !canEdit()) return;
+    if (!openTicketAllowsGradeEdit(activeTicket)) {
+      toast.error('This ticket is already finalized or paid. The recorded grade stays as it is.');
+      return;
+    }
+    const line = activeTicket.scrapLines?.find((row) => row.id === lineId);
+    const metal = metals.find((row) => row.id === metalId);
+    if (!line || !metal || line.metalGradeId === metal.id) return;
+    const latestRate = storageService.getMetals().find((row) => row.id === metal.id)?.ratePerLb;
+    if (latestRate !== metal.ratePerLb) {
+      toast.error('Buying rate changed. Reload and review the current rate.');
+      return;
+    }
+    const repriced = repriceScrapLine(line, metal);
+    const next: Ticket = {
+      ...activeTicket,
+      scrapLines: (activeTicket.scrapLines ?? []).map((row) => row.id === line.id ? repriced : row),
+    };
+    if (!await persist(next)) return;
+    toast.success(`Load ${line.loadNumber ?? ''} is now ${metal.name}. Weight unchanged.`);
+  };
+
   const confirmCorrection = async () => {
     if (!activeTicket || !canEdit() || !correctionTarget || !correctionReason.trim()) return;
     const originalLine = activeTicket.scrapLines?.find((line) => line.id === correctionTarget.lineId);
@@ -1478,9 +1501,14 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
                   <CardTitle className="text-sm font-bold uppercase tracking-wide text-slate-300">
                     Weighed Loads on This Ticket ({lines.length})
                   </CardTitle>
+                  {lines.length > 0 && openTicketAllowsGradeEdit(activeTicket) && (
+                    <p className="mt-1 text-xs font-normal normal-case tracking-normal text-slate-400">
+                      Change a grade on this open ticket if it is the wrong wire, braid, or copper. The recorded weight stays, and the price, buy category, and total update. Finalized and paid tickets are left as recorded.
+                    </p>
+                  )}
                 </CardHeader>
 
-                <CardContent className="p-0">
+                <CardContent className="overflow-x-auto p-0">
                   {lines.length === 0 ? (
                     <div className="p-8 text-center text-xs text-slate-300">
                       No reviewed lines yet. Choose a weighing type, capture a batch or complete a load cycle, then review and add it here. Each separately measured batch or load keeps its own weight and payout.
@@ -1504,12 +1532,32 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
                         {lines.map((line) => (
                           <TableRow key={line.id} className="border-slate-800 font-mono text-xs hover:bg-slate-800/40">
                             <TableCell className="font-bold text-amber-300">#{line.loadNumber}</TableCell>
-                            <TableCell className="font-sans font-semibold text-white">
+                            <TableCell className="min-w-[12rem] font-sans font-semibold text-white">
                               <div className="flex items-center gap-2">
                                 {line.metalName}
                                 <Badge className="border border-violet-500/40 bg-violet-500/15 text-[9px] text-violet-300">{line.weighingMode === 'SINGLE_WEIGHT' ? 'PLATFORM' : line.weighingMode === 'VEHICLE_IN_OUT' ? 'TRUCK IN/OUT' : 'LEGACY / UNSPECIFIED'}</Badge>
                               </div>
                               <span className="block text-[10px] text-slate-400">{line.metalCategory}</span>
+                              {openTicketAllowsGradeEdit(activeTicket) && (
+                                <Select value={line.metalGradeId} onValueChange={(value) => void handleLineGradeChange(line.id, value)}>
+                                  <SelectTrigger aria-label={`Change grade for load ${line.loadNumber}`} className="mt-2 h-11 w-full border-slate-700 bg-slate-950 text-xs text-white">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent className="border-slate-800 bg-slate-900 text-white">
+                                    {!metalGroups.some((group) => group.metals.some((metal) => metal.id === line.metalGradeId)) && (
+                                      <SelectItem value={line.metalGradeId} className="text-xs">{line.metalName}</SelectItem>
+                                    )}
+                                    {metalGroups.map((group) => (
+                                      <SelectGroup key={group.id}>
+                                        <SelectLabel className="px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">{group.name}</SelectLabel>
+                                        {group.metals.map((metal) => (
+                                          <SelectItem key={metal.id} value={metal.id} className="text-xs">{metal.name} · ${metal.ratePerLb.toFixed(2)}/lb</SelectItem>
+                                        ))}
+                                      </SelectGroup>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              )}
                             </TableCell>
                             <TableCell className="text-slate-400">
                               {line.weighingMode === 'SINGLE_WEIGHT' ? `${fmtLbs(line.grossWeight)} single / ${fmtLbs(line.tareWeight)} tare` : `${fmtLbs(line.grossWeight)} / ${fmtLbs(line.tareWeight)}`}

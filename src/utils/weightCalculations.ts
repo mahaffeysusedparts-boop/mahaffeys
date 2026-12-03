@@ -52,6 +52,29 @@ export function computeItemWeightBreakdown(grossWeight: number, tareWeight: numb
   return validatedItemBreakdown(grossWeight, tareWeight, items, metal.ratePerLb);
 }
 
+/**
+ * Reprice a load that is already on an open ticket.
+ * Gross, tare, net, and deductions stay on the recorded weight. The rate,
+ * buy category, and line total come from the new grade.
+ */
+export function repriceScrapLine(line: ScrapTicketLine, metal: MetalGrade): ScrapTicketLine {
+  const breakdown = line.weighingMode === 'VEHICLE_IN_OUT'
+    ? computeItemWeightBreakdown(line.grossWeight, line.tareWeight, line.binReview?.items ?? [], metal)
+    : computeWeightBreakdown(line.grossWeight, line.tareWeight, line.deductionPercent, metal);
+  return {
+    ...line,
+    metalGradeId: metal.id,
+    metalName: metal.name,
+    metalCategory: metal.category,
+    ...breakdown,
+  };
+}
+
+/** Finalized, paid, and voided tickets keep the grade that was recorded. */
+export function openTicketAllowsGradeEdit(ticket: { status?: string; buying?: { stage?: string } | null }): boolean {
+  return ticket.status === 'PENDING' && (!ticket.buying || ticket.buying.stage === 'DRAFT');
+}
+
 /** Build a ScrapTicketLine from a weight breakdown. */
 export function buildScrapTicketLine(
   breakdown: WeightBreakdown,

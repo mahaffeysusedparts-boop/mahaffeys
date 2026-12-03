@@ -7,6 +7,7 @@ import { auditFor, recordAudit } from './audit';
 import { lockFinancialState, putState, stateValue } from './financialState';
 import { serverScale } from './scale';
 import { normalizeWeight, validateScaleReading, validatedBreakdown, validatedItemBreakdown } from '../../src/utils/weighingContract';
+import { repriceScrapLine } from '../../src/utils/weightCalculations';
 import { consumeBinReview } from './binInspections';
 import { intakeRequirementReview } from '../../src/utils/intakeRequirements';
 import { intakeSellerProfileSchema, persistIntakeSeller } from './intakeCreation';
@@ -154,18 +155,33 @@ async function validateSave(client: PoolClient, previous: Ticket, submitted: Tic
       if (correction.originalGrossLbs !== (previous.pendingPlatformCapture?.capturedLbs ?? previous.scaleGrossInWeight) || correction.originalTareLbs !== (previous.pendingPlatformCapture?.tareLbs ?? previous.scaleTareOutWeight)) fail('Cancellation must preserve original weights');
     } else fail('Invalid correction action');
   }
+  const gradeChanges: Array<{ old: typeof oldLines[number]; retained: typeof oldLines[number] }> = [];
   for (const old of oldLines) {
     const retained = lines.find((line) => line.id === old.id);
-    if (retained && !equal(old, retained)) fail('Confirmed lines are immutable; remove with an audited correction');
+    if (retained && !equal(old, retained)) gradeChanges.push({ old, retained });
     if (!retained) {
       if (!addedCorrections.some((correction) => correction.action === 'REMOVE_LINE' && correction.originalLine?.id === old.id)) fail('Line removal requires audited correction');
       await client.query('UPDATE scrap_buying_lines SET active=FALSE WHERE id=$1 AND ticket_id=$2', [old.id, previous.id]);
       await client.query("UPDATE scrap_buying_cycles SET status='CANCELLED' WHERE id=(SELECT source_cycle_id FROM scrap_buying_lines WHERE id=$1 AND ticket_id=$2)",[old.id,previous.id]);
     }
   }
+  if (gradeChanges.length > 1) fail('Change one grade at a time');
+  const metals = await stateValue<MetalGrade[]>(client,'mahaffeys_metals',[]);
+  if (gradeChanges.length === 1) {
+    if (previous.buying?.stage !== 'DRAFT' || previous.status !== 'PENDING') fail('Finalized and paid tickets keep their recorded grades');
+    const { old, retained } = gradeChanges[0];
+    const metal = metals.find((grade) => grade.id === retained.metalGradeId);
+    if (!metal) fail('Unknown grade');
+    const repriced = repriceScrapLine(old, metal);
+    const locked = ['id','grossWeight','tareWeight','netWeight','deductionPercent','deductionLbs','billableWeight','weighingMode','loadNumber','sourceCaptureIds','binReview','missingBinReview','deductionReason','tareTreatment','capturedAt'] as const;
+    for (const key of locked) if (!equal(old[key], retained[key])) fail('Recorded weight cannot change when the grade changes');
+    if (!equal(repriced, retained)) fail('Grade price does not match the current catalog');
+    const updated = await client.query('UPDATE scrap_buying_lines SET document=$3::jsonb WHERE id=$1 AND ticket_id=$2 AND active=TRUE RETURNING id', [retained.id, previous.id, JSON.stringify(repriced)]);
+    if (!updated.rows[0]) fail('That load is not an active line on this open ticket');
+    Object.assign(retained, repriced);
+  }
   const newLines = lines.filter((line) => !oldLines.some((old) => old.id === line.id));
   if (newLines.length > 1 || (newLines.length && addedTx.length)) fail('Review captured weights separately from capture');
-  const metals = await stateValue<MetalGrade[]>(client,'mahaffeys_metals',[]);
   for (const line of newLines) {
     const metal = metals.find((grade) => grade.id === line.metalGradeId);
     if (!metal || line.ratePerLb !== metal.ratePerLb) fail('Buying rate changed; refresh and review');
