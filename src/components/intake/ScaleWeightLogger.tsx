@@ -860,13 +860,29 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
 
   const compliance = calculateComplianceScore(activeTicket?.complianceCaptures, 'SCRAP_METAL');
 
-  // Grade picker: shown right after the IN weight is logged so the operator
-  // can pick while the load dumps, and again before committing the net.
+  // Grade picker: shown while a load is being weighed, and again after the
+  // weight is recorded so a wrong grade can be corrected before the load is
+  // added to the ticket. The recorded pounds are not part of this control.
+  const gradePending = !!singleCapture || weighState === 'PENDING_GRADE';
   const gradeSelector = (
     <div className="space-y-2">
       <Label className="text-xs font-semibold text-slate-400">
-        Metal Grade {weighState === 'AWAITING_OUT' ? '— pick while the load dumps:' : '(1-Tap):'}
+        {gradePending ? 'Change grade' : weighState === 'AWAITING_OUT' ? 'Metal grade — pick while the load dumps' : 'Metal grade'}
       </Label>
+      {gradePending && (
+        <div className="rounded-xl border border-slate-700 bg-slate-950 p-3">
+          <p className="text-xs leading-relaxed text-slate-300">
+            Wrong wire, braid, or copper? Choose the right grade below. The recorded weight stays the same, and the price and buy category update before this load is added to the ticket.
+          </p>
+          {selectedMetal && (
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-bold text-white">{selectedMetal.name}</span>
+              <span className="font-mono text-sm font-bold text-emerald-300">${selectedMetal.ratePerLb.toFixed(2)}/lb</span>
+              <span className="w-full text-xs text-slate-300">Buy category for payment: {selectedMetal.category}</span>
+            </div>
+          )}
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {popularMetals.map((m) => (
           <button
@@ -885,9 +901,9 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
         ))}
       </div>
       <div>
-        <Label className="text-[11px] text-slate-400">All Metal Grades</Label>
+        <Label className="text-[11px] text-slate-400">{gradePending ? 'All grades, grouped' : 'All Metal Grades'}</Label>
         <Select value={selectedMetalId} onValueChange={setSelectedMetalId}>
-          <SelectTrigger className="mt-1 h-11 w-full border-slate-800 bg-slate-950 text-xs text-white">
+          <SelectTrigger aria-label={gradePending ? 'Change grade' : 'All metal grades'} className="mt-1 h-11 w-full border-slate-800 bg-slate-950 text-xs text-white">
             <SelectValue placeholder="Choose a material" />
           </SelectTrigger>
           <SelectContent className="border-slate-800 bg-slate-900 text-white">
@@ -1245,7 +1261,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
                         {deductionReasonField}
                         <p className="text-xs text-slate-300">Tare treatment: {singleCapture.tareTreatment === 'NONE' ? 'no container tare' : singleCapture.tareTreatment === 'SCALE_TARE' ? 'scale-applied tare, subtracted once from gross' : 'manual container tare'}. Tare and deduction settings reset for every new batch.</p>
                         {!selectedSingleBreakdown && <p role="alert" className="text-sm text-amber-200">Invalid weights or rate. Correct this batch before confirming.</p>}
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950 px-4 py-3 font-mono text-xs"><span className="text-slate-400">{fmtLbs(singleCapturedNet)} lb net − {fmtLbs(selectedSingleBreakdown?.deductionLbs)} lb ded = <span className="font-bold text-white">{fmtLbs(selectedSingleBreakdown?.billableWeight)} lb billable</span></span><span className="font-extrabold text-emerald-400">${(selectedSingleBreakdown?.lineTotal || 0).toFixed(2)}</span></div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950 px-4 py-3 font-mono text-xs"><span className="text-slate-400">{fmtLbs(singleCapture.capturedLbs)} lb gross / {fmtLbs(singleCapture.tareLbs)} lb tare stays put. {fmtLbs(singleCapturedNet)} lb net − {fmtLbs(selectedSingleBreakdown?.deductionLbs)} lb ded = <span className="font-bold text-white">{fmtLbs(selectedSingleBreakdown?.billableWeight)} lb billable</span> at {selectedMetal?.name ?? 'no grade'} ({selectedMetal?.category ?? '—'})</span><span className="font-extrabold text-emerald-400">${(selectedSingleBreakdown?.lineTotal || 0).toFixed(2)}</span></div>
                         <div className="flex flex-col gap-2 sm:flex-row"><Button onClick={handleCommitSingleLoad} disabled={!selectedSingleBreakdown || !deductionReady} className="h-12 flex-1 gap-2 bg-emerald-600 text-sm font-extrabold text-white hover:bg-emerald-500"><PackagePlus className="h-5 w-5" /> Add Weight · Keep Ticket Open</Button><Button variant="outline" onClick={handleDiscardSingleCapture} className="h-12 border-slate-700 bg-slate-950 text-xs text-slate-400 hover:text-red-400"><Trash2 className="h-4 w-4" /> Cancel</Button></div>
                       </div>
                     )}
@@ -1427,8 +1443,8 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
 
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950 px-4 py-2.5 font-mono text-xs">
                         <span className="text-slate-400">
-                          {fmtLbs(pendingNet)} lb net − {fmtLbs(pendingDeductionLbs)} lb ded ={' '}
-                          <span className="font-bold text-white">{fmtLbs(pendingBillable)} lb billable</span>
+                          {fmtLbs(activeTicket.scaleGrossInWeight)} lb in / {fmtLbs(activeTicket.scaleTareOutWeight)} lb out stays put. {fmtLbs(pendingNet)} lb net − {fmtLbs(pendingDeductionLbs)} lb ded ={' '}
+                          <span className="font-bold text-white">{fmtLbs(pendingBillable)} lb billable</span> at {selectedMetal?.name ?? 'no grade'} ({selectedMetal?.category ?? '—'})
                         </span>
                         <span className="font-extrabold text-emerald-400">${pendingTotal.toFixed(2)}</span>
                       </div>
