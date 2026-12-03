@@ -4,9 +4,11 @@ import { diagnosticLogger } from "./diagnosticLogger";
 import { offlineQueue } from "./offlineQueue";
 import { preserveServerFinancialFields } from "./financialSync";
 import { sameState } from "@/utils/stableJson";
+import { METAL_PRICE_LAYOUT_KEY } from "@/utils/metalPriceLayout";
 
 const SHARED_KEYS = [
   "mahaffeys_metals",
+  METAL_PRICE_LAYOUT_KEY,
   "mahaffeys_car_rates",
   "mahaffeys_customers",
   "mahaffeys_tickets",
@@ -63,6 +65,7 @@ const MTIME_KEY_SUFFIX = "__mtime__";
 // Schema normalization map for corrupt data recovery
 const SCHEMA_DEFAULTS: Record<string, unknown> = {
   mahaffeys_metals: [],
+  [METAL_PRICE_LAYOUT_KEY]: null,
   mahaffeys_car_rates: [],
   mahaffeys_customers: [],
   mahaffeys_tickets: [],

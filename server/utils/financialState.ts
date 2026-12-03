@@ -5,6 +5,7 @@ import { protectVehicleChanges } from './vehicleActivity';
 import { trackVehicleMapChanges } from './vehicleMapHistory';
 import { mergeInventory } from './inventory';
 import type { PullYardVehicle, Ticket, YardMapItem } from '../../src/types/scrap';
+import { METAL_PRICE_LAYOUT_KEY } from '../../src/utils/metalPriceLayout';
 
 export async function lockFinancialState(client: PoolClient) {
   await client.query('SELECT pg_advisory_xact_lock(114680)');
@@ -67,7 +68,7 @@ export async function protectFinancialState(client: PoolClient, key: string, inc
     });
     return [...rows, ...previous.filter(old => !rows.some(row => row.id === old.id))];
   }
-  if (['mahaffeys_metals','mahaffeys_car_rates','mahaffeys_cat_codes'].includes(key)) {
+  if (['mahaffeys_metals','mahaffeys_car_rates','mahaffeys_cat_codes',METAL_PRICE_LAYOUT_KEY].includes(key)) {
     if (!['admin','yard_manager'].includes(actorRole)) throw createError({statusCode:403,statusMessage:'Buying rate/grade changes require a manager or administrator'});
     await lockFinancialState(client);return incoming;
   }

@@ -5,9 +5,11 @@ import { toast } from "sonner";
 import { diagnosticLogger } from "./diagnosticLogger";
 import { offlineQueue } from "./offlineQueue";
 import { preserveServerFinancialFields } from "./financialSync";
+import { METAL_PRICE_LAYOUT_KEY } from "@/utils/metalPriceLayout";
 
 const SHARED_KEYS = [
   "mahaffeys_metals",
+  METAL_PRICE_LAYOUT_KEY,
   "mahaffeys_car_rates",
   "mahaffeys_customers",
   "mahaffeys_tickets",

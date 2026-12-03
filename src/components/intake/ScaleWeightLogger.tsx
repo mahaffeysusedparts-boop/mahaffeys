@@ -1,6 +1,6 @@
 import { pendingIntakeOperation, acknowledgeIntakeOperation, type IntakeOperation } from '@/services/intakeSubmissionService';
 import { MAX_ACTIVE_INTAKES } from '@/utils/intakeQueue';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useIntakeDraft } from '@/hooks/useIntakeDraft';
 import { DraftRecoveryBanner } from './DraftRecoveryBanner';
 import { ScaleSellerEditor } from './ScaleSellerEditor';
@@ -16,7 +16,7 @@ import { BuyingPaymentFields, useBuyingPaymentEligibility, initialBuyingPayment,
 import { IntakeCompletionGuidance } from './IntakeCompletionGuidance';
 import { canRecordBuyingPayment } from '@/utils/buyingAuthorization';
 import { calculateComplianceScore } from '@/utils/complianceUtils';
-import { computeWeightBreakdown, computeItemWeightBreakdown, buildScrapTicketLine } from '@/utils/weightCalculations';
+import { computeWeightBreakdown, computeItemWeightBreakdown, buildScrapTicketLine, openTicketAllowsGradeEdit, repriceScrapLine } from '@/utils/weightCalculations';
 import { normalizeWeight, validateScaleReading } from '@/utils/weighingContract';
 import { useBinInspection } from '@/hooks/useBinInspection';
 import { BinInspectionSummary } from './BinInspectionSummary';
@@ -28,7 +28,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useMetalPriceLayout } from '@/hooks/useMetalPriceLayout';
+import { resolveMetalPriceGroups } from '@/utils/metalPriceLayout';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -110,10 +112,16 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
   const [operationLoading, setOperationLoading] = useState(true);
   const [pendingOperation, setPendingOperation] = useState<IntakeOperation | null>(null);
   const [metals] = useState<MetalGrade[]>(() => storageService.getMetals());
+  // Quick-pick buttons stay in catalog order. Grouping only changes the full grade menu.
   const [popularMetals] = useState<MetalGrade[]>(() => {
     const popular = metals.filter((m) => m.isPopular);
     return (popular.length ? popular : metals).slice(0, 6);
   });
+  const { layout: priceLayout } = useMetalPriceLayout();
+  const metalGroups = useMemo(
+    () => resolveMetalPriceGroups(metals, priceLayout).filter((group) => group.metals.length > 0),
+    [metals, priceLayout],
+  );
 
   const [queue, setQueue] = useState<Ticket[]>([]);
   const [queueSearch, setQueueSearch] = useState('');
@@ -760,6 +768,29 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
     setCorrectionTarget({ action: 'LINE', lineId: id });
   };
 
+  const handleLineGradeChange = async (lineId: string, metalId: string) => {
+    if (!activeTicket || !canEdit()) return;
+    if (!openTicketAllowsGradeEdit(activeTicket)) {
+      toast.error('This ticket is already finalized or paid. The recorded grade stays as it is.');
+      return;
+    }
+    const line = activeTicket.scrapLines?.find((row) => row.id === lineId);
+    const metal = metals.find((row) => row.id === metalId);
+    if (!line || !metal || line.metalGradeId === metal.id) return;
+    const latestRate = storageService.getMetals().find((row) => row.id === metal.id)?.ratePerLb;
+    if (latestRate !== metal.ratePerLb) {
+      toast.error('Buying rate changed. Reload and review the current rate.');
+      return;
+    }
+    const repriced = repriceScrapLine(line, metal);
+    const next: Ticket = {
+      ...activeTicket,
+      scrapLines: (activeTicket.scrapLines ?? []).map((row) => row.id === line.id ? repriced : row),
+    };
+    if (!await persist(next)) return;
+    toast.success(`Load ${line.loadNumber ?? ''} is now ${metal.name}. Weight unchanged.`);
+  };
+
   const confirmCorrection = async () => {
     if (!activeTicket || !canEdit() || !correctionTarget || !correctionReason.trim()) return;
     const originalLine = activeTicket.scrapLines?.find((line) => line.id === correctionTarget.lineId);
@@ -852,13 +883,29 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
 
   const compliance = calculateComplianceScore(activeTicket?.complianceCaptures, 'SCRAP_METAL');
 
-  // Grade picker: shown right after the IN weight is logged so the operator
-  // can pick while the load dumps, and again before committing the net.
+  // Grade picker: shown while a load is being weighed, and again after the
+  // weight is recorded so a wrong grade can be corrected before the load is
+  // added to the ticket. The recorded pounds are not part of this control.
+  const gradePending = !!singleCapture || weighState === 'PENDING_GRADE';
   const gradeSelector = (
     <div className="space-y-2">
       <Label className="text-xs font-semibold text-slate-400">
-        Metal Grade {weighState === 'AWAITING_OUT' ? '— pick while the load dumps:' : '(1-Tap):'}
+        {gradePending ? 'Change grade' : weighState === 'AWAITING_OUT' ? 'Metal grade — pick while the load dumps' : 'Metal grade'}
       </Label>
+      {gradePending && (
+        <div className="rounded-xl border border-slate-700 bg-slate-950 p-3">
+          <p className="text-xs leading-relaxed text-slate-300">
+            Wrong wire, braid, or copper? Choose the right grade below. The recorded weight stays the same, and the price and buy category update before this load is added to the ticket.
+          </p>
+          {selectedMetal && (
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-bold text-white">{selectedMetal.name}</span>
+              <span className="font-mono text-sm font-bold text-emerald-300">${selectedMetal.ratePerLb.toFixed(2)}/lb</span>
+              <span className="w-full text-xs text-slate-300">Buy category for payment: {selectedMetal.category}</span>
+            </div>
+          )}
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {popularMetals.map((m) => (
           <button
@@ -877,16 +924,21 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
         ))}
       </div>
       <div>
-        <Label className="text-[11px] text-slate-400">All Metal Grades</Label>
+        <Label className="text-[11px] text-slate-400">{gradePending ? 'All grades, grouped' : 'All Metal Grades'}</Label>
         <Select value={selectedMetalId} onValueChange={setSelectedMetalId}>
-          <SelectTrigger className="mt-1 h-11 w-full border-slate-800 bg-slate-950 text-xs text-white">
+          <SelectTrigger aria-label={gradePending ? 'Change grade' : 'All metal grades'} className="mt-1 h-11 w-full border-slate-800 bg-slate-950 text-xs text-white">
             <SelectValue placeholder="Choose a material" />
           </SelectTrigger>
           <SelectContent className="border-slate-800 bg-slate-900 text-white">
-            {metals.map((m) => (
-              <SelectItem key={m.id} value={m.id} className="text-xs">
-                {m.name} · ${m.ratePerLb.toFixed(2)}/lb
-              </SelectItem>
+            {metalGroups.map((group) => (
+              <SelectGroup key={group.id}>
+                <SelectLabel className="px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">{group.name}</SelectLabel>
+                {group.metals.map((m) => (
+                  <SelectItem key={m.id} value={m.id} className="text-xs">
+                    {m.name} · ${m.ratePerLb.toFixed(2)}/lb
+                  </SelectItem>
+                ))}
+              </SelectGroup>
             ))}
           </SelectContent>
         </Select>
@@ -1232,7 +1284,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
                         {deductionReasonField}
                         <p className="text-xs text-slate-300">Tare treatment: {singleCapture.tareTreatment === 'NONE' ? 'no container tare' : singleCapture.tareTreatment === 'SCALE_TARE' ? 'scale-applied tare, subtracted once from gross' : 'manual container tare'}. Tare and deduction settings reset for every new batch.</p>
                         {!selectedSingleBreakdown && <p role="alert" className="text-sm text-amber-200">Invalid weights or rate. Correct this batch before confirming.</p>}
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950 px-4 py-3 font-mono text-xs"><span className="text-slate-400">{fmtLbs(singleCapturedNet)} lb net − {fmtLbs(selectedSingleBreakdown?.deductionLbs)} lb ded = <span className="font-bold text-white">{fmtLbs(selectedSingleBreakdown?.billableWeight)} lb billable</span></span><span className="font-extrabold text-emerald-400">${(selectedSingleBreakdown?.lineTotal || 0).toFixed(2)}</span></div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950 px-4 py-3 font-mono text-xs"><span className="text-slate-400">{fmtLbs(singleCapture.capturedLbs)} lb gross / {fmtLbs(singleCapture.tareLbs)} lb tare stays put. {fmtLbs(singleCapturedNet)} lb net − {fmtLbs(selectedSingleBreakdown?.deductionLbs)} lb ded = <span className="font-bold text-white">{fmtLbs(selectedSingleBreakdown?.billableWeight)} lb billable</span> at {selectedMetal?.name ?? 'no grade'} ({selectedMetal?.category ?? '—'})</span><span className="font-extrabold text-emerald-400">${(selectedSingleBreakdown?.lineTotal || 0).toFixed(2)}</span></div>
                         <div className="flex flex-col gap-2 sm:flex-row"><Button onClick={handleCommitSingleLoad} disabled={!selectedSingleBreakdown || !deductionReady} className="h-12 flex-1 gap-2 bg-emerald-600 text-sm font-extrabold text-white hover:bg-emerald-500"><PackagePlus className="h-5 w-5" /> Add Weight · Keep Ticket Open</Button><Button variant="outline" onClick={handleDiscardSingleCapture} className="h-12 border-slate-700 bg-slate-950 text-xs text-slate-400 hover:text-red-400"><Trash2 className="h-4 w-4" /> Cancel</Button></div>
                       </div>
                     )}
@@ -1414,8 +1466,8 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
 
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950 px-4 py-2.5 font-mono text-xs">
                         <span className="text-slate-400">
-                          {fmtLbs(pendingNet)} lb net − {fmtLbs(pendingDeductionLbs)} lb ded ={' '}
-                          <span className="font-bold text-white">{fmtLbs(pendingBillable)} lb billable</span>
+                          {fmtLbs(activeTicket.scaleGrossInWeight)} lb in / {fmtLbs(activeTicket.scaleTareOutWeight)} lb out stays put. {fmtLbs(pendingNet)} lb net − {fmtLbs(pendingDeductionLbs)} lb ded ={' '}
+                          <span className="font-bold text-white">{fmtLbs(pendingBillable)} lb billable</span> at {selectedMetal?.name ?? 'no grade'} ({selectedMetal?.category ?? '—'})
                         </span>
                         <span className="font-extrabold text-emerald-400">${pendingTotal.toFixed(2)}</span>
                       </div>
@@ -1449,9 +1501,14 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
                   <CardTitle className="text-sm font-bold uppercase tracking-wide text-slate-300">
                     Weighed Loads on This Ticket ({lines.length})
                   </CardTitle>
+                  {lines.length > 0 && openTicketAllowsGradeEdit(activeTicket) && (
+                    <p className="mt-1 text-xs font-normal normal-case tracking-normal text-slate-400">
+                      Change a grade on this open ticket if it is the wrong wire, braid, or copper. The recorded weight stays, and the price, buy category, and total update. Finalized and paid tickets are left as recorded.
+                    </p>
+                  )}
                 </CardHeader>
 
-                <CardContent className="p-0">
+                <CardContent className="overflow-x-auto p-0">
                   {lines.length === 0 ? (
                     <div className="p-8 text-center text-xs text-slate-300">
                       No reviewed lines yet. Choose a weighing type, capture a batch or complete a load cycle, then review and add it here. Each separately measured batch or load keeps its own weight and payout.
@@ -1475,12 +1532,32 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
                         {lines.map((line) => (
                           <TableRow key={line.id} className="border-slate-800 font-mono text-xs hover:bg-slate-800/40">
                             <TableCell className="font-bold text-amber-300">#{line.loadNumber}</TableCell>
-                            <TableCell className="font-sans font-semibold text-white">
+                            <TableCell className="min-w-[12rem] font-sans font-semibold text-white">
                               <div className="flex items-center gap-2">
                                 {line.metalName}
                                 <Badge className="border border-violet-500/40 bg-violet-500/15 text-[9px] text-violet-300">{line.weighingMode === 'SINGLE_WEIGHT' ? 'PLATFORM' : line.weighingMode === 'VEHICLE_IN_OUT' ? 'TRUCK IN/OUT' : 'LEGACY / UNSPECIFIED'}</Badge>
                               </div>
                               <span className="block text-[10px] text-slate-400">{line.metalCategory}</span>
+                              {openTicketAllowsGradeEdit(activeTicket) && (
+                                <Select value={line.metalGradeId} onValueChange={(value) => void handleLineGradeChange(line.id, value)}>
+                                  <SelectTrigger aria-label={`Change grade for load ${line.loadNumber}`} className="mt-2 h-11 w-full border-slate-700 bg-slate-950 text-xs text-white">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent className="border-slate-800 bg-slate-900 text-white">
+                                    {!metalGroups.some((group) => group.metals.some((metal) => metal.id === line.metalGradeId)) && (
+                                      <SelectItem value={line.metalGradeId} className="text-xs">{line.metalName}</SelectItem>
+                                    )}
+                                    {metalGroups.map((group) => (
+                                      <SelectGroup key={group.id}>
+                                        <SelectLabel className="px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">{group.name}</SelectLabel>
+                                        {group.metals.map((metal) => (
+                                          <SelectItem key={metal.id} value={metal.id} className="text-xs">{metal.name} · ${metal.ratePerLb.toFixed(2)}/lb</SelectItem>
+                                        ))}
+                                      </SelectGroup>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              )}
                             </TableCell>
                             <TableCell className="text-slate-400">
                               {line.weighingMode === 'SINGLE_WEIGHT' ? `${fmtLbs(line.grossWeight)} single / ${fmtLbs(line.tareWeight)} tare` : `${fmtLbs(line.grossWeight)} / ${fmtLbs(line.tareWeight)}`}
