@@ -223,6 +223,8 @@ async function initializeSchema() {
 
   await database.query(buyingPriceSchema);
   await database.query(notificationSchema);
+  const { seedStarterBinPresets } = await import('./binInspections');
+  await seedStarterBinPresets(database);
 
   await database.query(`
     INSERT INTO customers (
