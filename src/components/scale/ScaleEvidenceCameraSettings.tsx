@@ -62,7 +62,7 @@ export function ScaleEvidenceCameraSettings() {
   const missing = SCALE_EVIDENCE_CATEGORIES.filter(category => !mappings[category]);
   return <section aria-label="Scale Evidence Cameras" className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-3">
     <h3 className="flex items-center gap-2 text-sm font-semibold text-white"><Camera className="h-4 w-4 text-sky-400" />Scale Evidence Cameras</h3>
-    <p className="text-xs text-slate-400">Camera connections and credentials stay on the Cameras page. Test framing and plate readability before use.</p>
+    <p className="text-xs text-slate-400">Choose a saved camera or an Alarm.com camera synced from Server Admin. Test framing and plate readability before use.</p>
     {config.isPending ? <p className="text-xs text-slate-400">Loading camera configuration…</p> : config.isError ? <p className="text-xs text-amber-300">Camera configuration unavailable.</p> : !config.data?.scales.length ? <p className="text-xs text-amber-300">Configure a scale in Settings before assigning cameras.</p> : <>
       <div className="space-y-1.5"><Label htmlFor="evidence-scale" className="text-xs text-slate-300">Scale</Label>
         <Select value={scaleId} onValueChange={setScaleId} disabled={saving}><SelectTrigger id="evidence-scale" className="border-slate-700 bg-slate-800 text-slate-200"><SelectValue /></SelectTrigger><SelectContent className="border-slate-700 bg-slate-900 text-slate-200">{config.data.scales.map(scale => <SelectItem key={scale.id} value={scale.id}>{scale.name}</SelectItem>)}</SelectContent></Select>

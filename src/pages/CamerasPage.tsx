@@ -8,6 +8,7 @@ import { onvifService } from "@/services/onvifService";
 import { IpCamera, IpCameraType, IpCameraAssignment } from "@/types/scrap";
 import { useAuth } from "@/context/AuthContext";
 import { Navbar } from "@/components/layout/Navbar";
+import { AlarmComLivePanel } from "@/components/cameras/AlarmComLivePanel";
 import { RtspLiveView } from "@/components/cameras/RtspLiveView";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -535,6 +536,8 @@ export default function CamerasPage() {
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
 
+        <AlarmComLivePanel />
+
         {/* Header Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900 p-5 rounded-2xl border border-slate-800 shadow-xl">
           <div className="flex items-center gap-3">
@@ -544,7 +547,7 @@ export default function CamerasPage() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-2xl font-bold text-white tracking-tight">
-                  Camera Feeds & Video Stream Station
+                  Cameras
                 </h1>
                 <Badge className="bg-sky-500/20 text-sky-300 border-sky-500/40 text-xs gap-1">
                   <Radio className="w-3 h-3 text-sky-400 animate-pulse" /> LIVE STREAM HUB
@@ -654,8 +657,7 @@ export default function CamerasPage() {
               <Camera className="w-10 h-10 mx-auto text-slate-600" />
               <p className="text-sm font-semibold text-white">No Cameras Added Yet</p>
               <p className="text-xs text-slate-500 max-w-md mx-auto">
-                Tap <strong>"Add IP Camera"</strong> to configure a camera reachable from the main server. The server receives the feed and delivers live views to workstations—devices never connect directly to the camera. For HLS cameras, select RTSP and configure the RTSP source for live viewing, or connect
-                your <strong>Alarm.com</strong> cloud cameras from Server Admin → Alarm.com.
+                Connect the yard's <strong>Alarm.com</strong> cameras from Server Admin → Alarm.com. Use <strong>Open Alarm.com live view</strong> at the top of this page to watch them. A camera that is not on Alarm.com can still be added below; the office server fetches that picture so the iPad never talks to the camera directly.
               </p>
               <Button onClick={handleOpenAdd} className="bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs gap-1.5">
                 <Plus className="w-4 h-4" /> Add Your First IP Camera

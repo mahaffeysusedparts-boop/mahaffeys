@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PoolClient } from 'pg';
-import { preserveEvidenceMappings, validateEvidenceMappings } from './scaleEvidenceConfig';
+import { evidenceCameraChoices, preserveEvidenceMappings, validateEvidenceMappings } from './scaleEvidenceConfig';
 const cameras = [{id:'load-camera',isActive:true},{id:'truck-camera',isActive:true},{id:'paused-camera',isActive:false}];
 describe('scale evidence mappings',() => {
   it('defaults legacy mappings to unconfigured and allows shared cameras',() => {
@@ -9,7 +9,14 @@ describe('scale evidence mappings',() => {
   });
   it('rejects destinations, unknown or disabled cameras and invalid categories',() => {
     for (const value of [{load:'http://192.168.1.150/shot'}, {plate:'missing'}, {vehicle:'paused-camera'}, {seller:'load-camera'}, {load:''}]) expect(() => validateEvidenceMappings(value,cameras)).toThrow();
-    expect(() => validateEvidenceMappings({load:'cloud'},[{id:'cloud',isActive:true,provider:'ALARM_COM'}])).toThrow();
+    expect(validateEvidenceMappings({load:'adc-front'},[...cameras,{id:'adc-front',isActive:true}])).toEqual({load:'adc-front'});
+    expect(() => validateEvidenceMappings({load:'adc-missing'},cameras)).toThrow();
+  });
+  it('offers saved local cameras and active Alarm.com cameras to the scale', () => {
+    expect(evidenceCameraChoices(
+      [{id:'local',name:'Local',isActive:true},{id:'paused',name:'Paused',isActive:false},{id:'adc-old',name:'Old cloud row',isActive:true,provider:'ALARM_COM'}],
+      [{deviceId:'front',name:'Front Door',isActive:true},{deviceId:'off',name:'Off',isActive:false}],
+    )).toEqual([{id:'local',name:'Local',isActive:true},{id:'adc-front',name:'Front Door',isActive:true}]);
   });
   it('preserves acknowledged mappings against stale whole-settings updates',async () => {
     const client = {query:async () => ({rows:[{value:{scales:[{id:'truck',evidenceCameras:{load:'load-camera'}}]}}]})} as unknown as PoolClient;

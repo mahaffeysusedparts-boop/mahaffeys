@@ -9,11 +9,39 @@ export const evidenceMappingSchema = z.object({
   plate: z.string().trim().min(1).max(120).optional(),
 }).strict();
 
-export function validateEvidenceMappings(value: unknown, cameras: Array<{id: string; isActive?: boolean; provider?: string}>) {
+export interface EvidenceCameraChoice {
+  id: string;
+  name: string;
+  isActive: boolean;
+}
+
+/** Local cameras already saved on the Cameras page, plus synced Alarm.com cameras. */
+export function evidenceCameraChoices(
+  local: Array<{id?: string; name?: string; isActive?: boolean; provider?: string}>,
+  adc: Array<{deviceId: string; name: string; isActive: boolean}>,
+): EvidenceCameraChoice[] {
+  const choices: EvidenceCameraChoice[] = [];
+  const saved = Array.isArray(local) ? local : [];
+  const cloud = Array.isArray(adc) ? adc : [];
+  for (const camera of saved) {
+    if (!camera || camera.isActive !== true || camera.provider === 'ALARM_COM') continue;
+    if (typeof camera.id !== 'string' || !camera.id.trim()) continue;
+    choices.push({id: camera.id, name: typeof camera.name === 'string' && camera.name.trim() ? camera.name.trim() : camera.id, isActive: true});
+  }
+  for (const camera of cloud) {
+    if (!camera || camera.isActive !== true || typeof camera.deviceId !== 'string' || !/^[\w-]{1,64}$/.test(camera.deviceId)) continue;
+    const id = `adc-${camera.deviceId}`;
+    if (choices.some(choice => choice.id === id)) continue;
+    choices.push({id, name: camera.name, isActive: true});
+  }
+  return choices;
+}
+
+export function validateEvidenceMappings(value: unknown, cameras: Array<{id: string; isActive?: boolean}>) {
   const parsed = evidenceMappingSchema.safeParse(value);
   if (!parsed.success) throw createError({statusCode:400,statusMessage:'Invalid scale evidence camera mappings'});
-  if (Object.values(parsed.data).some(id => !cameras.some(camera => camera.id === id && camera.isActive === true && camera.provider !== 'ALARM_COM'))) {
-    throw createError({statusCode:400,statusMessage:'Select an existing active IP camera; manage connections on the Cameras page'});
+  if (Object.values(parsed.data).some(id => !cameras.some(camera => camera.id === id && camera.isActive === true))) {
+    throw createError({statusCode:400,statusMessage:'Select an existing active camera from the Cameras page'});
   }
   return parsed.data;
 }
