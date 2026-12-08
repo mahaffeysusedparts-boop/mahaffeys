@@ -47,6 +47,8 @@ The application will now be available at `http://SERVER_LAN_IP:8080`. Set `APP_P
 
 The PostgreSQL volume stores users, sessions, application records, and uploaded images across container updates and restarts. Docker Compose also starts a private `storage-agent` container. It installs `mdadm`, receives no published host port, validates every requested block-device operation, and is the only container granted host device privileges. The public Mahaffeys web container remains unprivileged. RAID operations affect real host disks and should only be confirmed after checking the selected device serial numbers.
 
+Server Admin’s host RAM figure is not the container cgroup limit. Compose bind-mounts the Ubuntu host’s `/proc/meminfo` read-only at `/host/proc/meminfo` (`HOST_MEMINFO_PATH`) and the app reads that file for used RAM, total RAM, percent, and swap. The mount is only that one file, not the rest of host `/proc`. Recreate the app container after pulling the change so the mount is applied (`sudo docker compose up -d --build mahaffeys`). The RAM card refreshes with the same Server Admin request as app disk. If the mount is missing, the app tries its own `/proc/meminfo` and, only if that cannot be read, Node’s process memory view, which follows the container limit and is labeled as a container view. A systemd install already sees host `/proc/meminfo` and does not need this mount.
+
 Docker Compose also starts a `cups` container that runs the CUPS print service on the LAN. The non-root app currently uses `cups:631` via `NITRO_CUPS_SERVER`. Socket administration is blocked pending actual-app cross-container peer authorization, certificate privacy, permissions and restart verification; see [CUPS authorization status](docs/CUPS_AUTHORIZATION.md). The default deployment does not enable a runtime mount or new CUPS administrative identity. Any separate candidate overlay is experimental and must not be enabled before acceptance and queued-document preservation checks. The existing **Settings → Shared network printers** workflow is unchanged. Chromium in the app image renders PDFs; queue creation does not prove physical printing.
 
 ### Managing the Docker Deployment
@@ -217,7 +219,7 @@ sudo ufw status
 
 Do not expose SSH, PostgreSQL port `5432`, or Nitro port `3000` to the internet. The `jhilliard` password is not accepted by SSH after this key-only setup.
 
-Approved application administrators can use **Server Admin** in the Mahaffeys navigation to view service health, disk and memory usage, recent PM2 logs, and request a guarded production restart. The Linux installation and recovery scripts also install `mdadm` and configure the root-owned `mahaffeys-mdadm` validation wrapper automatically, enabling the guarded RAID and hot-swap controls without granting the web service unrestricted root access.
+Approved application administrators can use **Server Admin** in the Mahaffeys navigation to view service health, app disk, and host RAM (used, total, percent, and swap), recent PM2 logs, and request a guarded production restart. The Linux installation and recovery scripts also install `mdadm` and configure the root-owned `mahaffeys-mdadm` validation wrapper automatically, enabling the guarded RAID and hot-swap controls without granting the web service unrestricted root access.
 
 ### 7. Make the app available from anywhere
 

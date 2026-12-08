@@ -92,6 +92,8 @@ services:
       NITRO_SCALE_SERIAL_PORT: ${SCALE_SERIAL_PORT:-/dev/ttyS4}
       NITRO_SCALE_SERIAL_BAUD_RATE: ${SCALE_SERIAL_BAUD_RATE:-2400}
       NITRO_CUPS_SERVER: /run/mahaffeys-cups/cups.sock
+      # Host RAM for Server Admin. Do not use the container cgroup view from Node os.totalmem().
+      HOST_MEMINFO_PATH: /host/proc/meminfo
     devices:
       - "/dev/ttyS4:/dev/ttyS4"
       - "/dev/ttyS5:/dev/ttyS5"
@@ -106,6 +108,11 @@ services:
       - type: bind
         source: /run/mahaffeys-control
         target: /run/mahaffeys-control
+        read_only: true
+      # Live host memory counters only. Read-only, and not the rest of host /proc.
+      - type: bind
+        source: /proc/meminfo
+        target: /host/proc/meminfo
         read_only: true
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(response => { if (!response.ok) process.exit(1) }).catch(() => process.exit(1))"]

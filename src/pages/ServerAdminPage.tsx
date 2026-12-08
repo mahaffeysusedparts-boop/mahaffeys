@@ -42,6 +42,9 @@ interface ServerSnapshot {
     loadAverage: number[];
     memoryTotal: number;
     memoryUsed: number;
+    swapTotal?: number | null;
+    swapUsed?: number | null;
+    memorySource?: "host-meminfo" | "proc-meminfo" | "os";
     diskTotal: number;
     diskUsed: number;
   };
@@ -246,11 +249,11 @@ export default function ServerAdminPage({ embedded = false }: { embedded?: boole
 
         {snapshot ? (
           <>
-            <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <section className="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <MetricCard icon={Activity} label="Service" value={snapshot.service.status} detail={`${snapshot.service.manager} · PID ${snapshot.service.pid}`} accent="emerald" />
               <MetricCard icon={Cpu} label="Host uptime" value={formatDuration(snapshot.host.uptimeSeconds)} detail={`${snapshot.host.cpuCount} CPU cores · load ${snapshot.host.loadAverage[0].toFixed(2)}`} accent="sky" />
-              <MetricCard icon={Database} label="Memory" value={`${memoryPercent}% used`} detail={`${formatBytes(snapshot.host.memoryUsed)} of ${formatBytes(snapshot.host.memoryTotal)}`} accent="violet" />
-              <MetricCard icon={HardDrive} label="App disk" value={`${diskPercent}% used`} detail={`${formatBytes(snapshot.host.diskUsed)} of ${formatBytes(snapshot.host.diskTotal)}`} accent="amber" />
+              <MetricCard icon={Database} label="Host RAM" value={`${memoryPercent}% used`} detail={`${formatBytes(snapshot.host.memoryUsed)} of ${formatBytes(snapshot.host.memoryTotal)}`} footnote={memoryFootnote(snapshot.host)} percent={memoryPercent} accent="violet" />
+              <MetricCard icon={HardDrive} label="App disk" value={`${diskPercent}% used`} detail={`${formatBytes(snapshot.host.diskUsed)} of ${formatBytes(snapshot.host.diskTotal)}`} percent={diskPercent} accent="amber" />
             </section>
 
             {/* Administration tabs */}
@@ -549,20 +552,47 @@ const accentClasses = {
   amber: "bg-amber-500/15 text-amber-400 ring-amber-500/25",
 };
 
-function MetricCard({ icon: Icon, label, value, detail, accent }: {
+const barClasses = {
+  emerald: "bg-emerald-400",
+  sky: "bg-sky-400",
+  violet: "bg-violet-400",
+  amber: "bg-amber-400",
+};
+
+function memoryFootnote(host: ServerSnapshot["host"]) {
+  const parts: string[] = [];
+  if (typeof host.swapTotal === "number") {
+    parts.push(host.swapTotal > 0
+      ? `Swap ${formatBytes(host.swapUsed ?? 0)} of ${formatBytes(host.swapTotal)}`
+      : "No swap");
+  }
+  if (host.memorySource === "os") parts.push("Container view — host /proc/meminfo is not mounted");
+  return parts.length > 0 ? parts.join(" · ") : undefined;
+}
+
+function MetricCard({ icon: Icon, label, value, detail, footnote, percent, accent }: {
   icon: typeof Activity;
   label: string;
   value: string;
   detail: string;
+  footnote?: string;
+  percent?: number;
   accent: keyof typeof accentClasses;
 }) {
+  const bounded = typeof percent === "number" ? Math.min(100, Math.max(0, percent)) : undefined;
   return (
     <Card className="rounded-2xl border-slate-800 bg-slate-900 text-slate-100 shadow-lg">
       <CardContent className="p-5">
         <div className={`mb-4 inline-flex rounded-xl p-2.5 ring-1 ${accentClasses[accent]}`}><Icon className="h-5 w-5" /></div>
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-500">{label}</p>
         <p className="mt-1 text-xl font-black capitalize">{value}</p>
+        {bounded !== undefined ? (
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-950" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={bounded} aria-label={`${label} used`}>
+            <div className={`h-full rounded-full ${barClasses[accent]}`} style={{ width: `${bounded}%` }} />
+          </div>
+        ) : null}
         <p className="mt-1 text-xs text-slate-400">{detail}</p>
+        {footnote ? <p className="mt-1 text-xs text-slate-500">{footnote}</p> : null}
       </CardContent>
     </Card>
   );

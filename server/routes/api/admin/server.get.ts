@@ -1,7 +1,8 @@
 import { readFile, statfs } from "node:fs/promises";
-import { cpus, freemem, hostname, loadavg, totalmem, uptime } from "node:os";
+import { cpus, hostname, loadavg, uptime } from "node:os";
 import { defineHandler } from "nitro";
 import { requireAdmin } from "../../../utils/auth";
+import { readHostMemory } from "../../../utils/hostMemory";
 
 const APP_NAME = "mahaffeys";
 const LOG_LINE_LIMIT = 200;
@@ -28,16 +29,15 @@ export default defineHandler(async (event) => {
 
   const home = process.env.HOME || "/home/jhilliard";
   const logDirectory = process.env.PM2_HOME || `${home}/.pm2`;
-  const [disk, outputLines, errorLines] = await Promise.all([
+  const [disk, outputLines, errorLines, memory] = await Promise.all([
     readDiskStats(),
     readLog(`${logDirectory}/logs/${APP_NAME}-out.log`),
     readLog(`${logDirectory}/logs/${APP_NAME}-error.log`),
+    readHostMemory(),
   ]);
 
   const diskTotal = disk.blocks * disk.bsize;
   const diskFree = disk.bavail * disk.bsize;
-  const memoryTotal = totalmem();
-  const memoryFree = freemem();
 
   return {
     service: {
@@ -54,8 +54,11 @@ export default defineHandler(async (event) => {
       uptimeSeconds: Math.floor(uptime()),
       cpuCount: cpus().length,
       loadAverage: loadavg(),
-      memoryTotal,
-      memoryUsed: memoryTotal - memoryFree,
+      memoryTotal: memory.memoryTotal,
+      memoryUsed: memory.memoryUsed,
+      swapTotal: memory.swapTotal,
+      swapUsed: memory.swapUsed,
+      memorySource: memory.source,
       diskTotal,
       diskUsed: diskTotal - diskFree,
     },
