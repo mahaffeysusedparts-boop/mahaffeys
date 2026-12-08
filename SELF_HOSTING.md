@@ -45,6 +45,21 @@ sudo docker compose up --build -d
 
 The application will now be available at `http://SERVER_LAN_IP:8080`. Set `APP_PORT=80` if you want to access it without the port suffix.
 
+### Cameras
+
+The Cameras page is behind the normal yard login. **Open Alarm.com live view** opens the Alarm.com app on an iPhone or iPad (and the website at `https://www.alarm.com/login` if the app is not installed). On the office PC it opens that website in a new tab.
+
+In-app video is off until a later go2rtc relay is running. Leave `NITRO_GO2RTC_URL` and `NITRO_GO2RTC_STREAMS` unset. The commented `go2rtc` service in `compose.yaml` is not started and must not publish port 1984. When that relay exists, set:
+
+```ini
+NITRO_GO2RTC_URL=http://go2rtc:1984
+NITRO_GO2RTC_STREAMS=Front Door=front_door, Scale=scale
+```
+
+`NITRO_GO2RTC_URL` is the private Docker address. The browser only talks to `/go2rtc/stream.html` on this site. nginx checks the yard session, then proxies the player page, its scripts, and the stream websocket. go2rtc's admin pages and stream list stay unproxied so camera passwords are not exposed. Snapshots for scale evidence and compliance photos keep using the existing camera routes.
+
+Alarm.com account login stays in Server Admin. Synced Alarm.com cameras can be assigned on the scale evidence camera list. Saved local-camera rows are left in place.
+
 The PostgreSQL volume stores users, sessions, application records, and uploaded images across container updates and restarts. Docker Compose also starts a private `storage-agent` container. It installs `mdadm`, receives no published host port, validates every requested block-device operation, and is the only container granted host device privileges. The public Mahaffeys web container remains unprivileged. RAID operations affect real host disks and should only be confirmed after checking the selected device serial numbers.
 
 Docker Compose also starts a `cups` container that runs the CUPS print service on the LAN. The non-root app currently uses `cups:631` via `NITRO_CUPS_SERVER`. Socket administration is blocked pending actual-app cross-container peer authorization, certificate privacy, permissions and restart verification; see [CUPS authorization status](docs/CUPS_AUTHORIZATION.md). The default deployment does not enable a runtime mount or new CUPS administrative identity. Any separate candidate overlay is experimental and must not be enabled before acceptance and queued-document preservation checks. The existing **Settings → Shared network printers** workflow is unchanged. Chromium in the app image renders PDFs; queue creation does not prove physical printing.

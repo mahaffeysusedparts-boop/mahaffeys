@@ -1,6 +1,8 @@
 import { defineHandler } from 'nitro';
 import { requireUser } from '../../../utils/auth';
 import { query } from '../../../utils/db';
+import { getAdcCameraConfigs } from '../../../utils/alarmComConfig';
+import { evidenceCameraChoices } from '../../../utils/scaleEvidenceConfig';
 import type { ScaleConfig, IpCamera } from '../../../../src/types/scrap';
 
 export default defineHandler(async event => {
@@ -11,6 +13,6 @@ export default defineHandler(async event => {
   const cameras = Array.isArray(stored) ? stored as IpCamera[] : [];
   return {
     scales:(settings?.scales ?? []).map(scale => ({id:scale.id,name:scale.name,evidenceCameras:scale.evidenceCameras ?? {}})),
-    cameras:cameras.filter(camera => camera.isActive === true && camera.provider !== 'ALARM_COM').map(camera => ({id:camera.id,name:camera.name})),
+    cameras:evidenceCameraChoices(cameras, await getAdcCameraConfigs()).map(camera => ({id:camera.id,name:camera.name})),
   };
 });

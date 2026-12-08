@@ -82,6 +82,9 @@ services:
       NODE_ENV: production
       NITRO_HOST: 0.0.0.0
       NITRO_PORT: 3000
+      # Both empty until go2rtc is actually running. See the commented service below.
+      NITRO_GO2RTC_URL: ${NITRO_GO2RTC_URL:-}
+      NITRO_GO2RTC_STREAMS: ${NITRO_GO2RTC_STREAMS:-}
       NITRO_DATABASE_URL: postgresql://mahaffeys:${POSTGRES_PASSWORD}@postgres:5432/mahaffeys
       NITRO_COOKIE_SECURE: ${NITRO_COOKIE_SECURE:-false}
       NITRO_STORAGE_AGENT_URL: http://storage-agent:3010
@@ -131,6 +134,19 @@ services:
       timeout: 3s
       retries: 5
       start_period: 5s
+
+  # go2rtc is not started. The yard cameras are Alarm.com models with no local
+  # RTSP feed. A later change can run https://github.com/Omar-L/adc-video-bridge
+  # on this server and publish each camera into go2rtc. Then uncomment this
+  # service, set NITRO_GO2RTC_URL=http://go2rtc:1984 and
+  # NITRO_GO2RTC_STREAMS to the stream names (for example Front Door=front_door).
+  # Do not add a ports: entry. Port 1984 must stay on the Docker network.
+  # nginx proxies only the player, and only for a logged-in yard session.
+  # go2rtc:
+  #   image: alexxit/go2rtc:latest
+  #   container_name: mahaffeys-go2rtc
+  #   restart: unless-stopped
+  #   read_only: true
 
 volumes:
   mahaffeys-postgres-data:

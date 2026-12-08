@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { requireUser } from '../../../utils/auth';
 import { withTransaction } from '../../../utils/db';
 import { lockFinancialState, putState, stateValue, stableFinancialJSON } from '../../../utils/financialState';
-import { evidenceMappingSchema, validateEvidenceMappings } from '../../../utils/scaleEvidenceConfig';
+import { getAdcCameraConfigs } from '../../../utils/alarmComConfig';
+import { evidenceCameraChoices, evidenceMappingSchema, validateEvidenceMappings } from '../../../utils/scaleEvidenceConfig';
 import type { ScaleConfig, IpCamera } from '../../../../src/types/scrap';
 
 const schema = z.object({scaleId:z.string().min(1).max(120),mappings:evidenceMappingSchema,expectedMappings:evidenceMappingSchema}).strict();
@@ -18,7 +19,8 @@ export default defineHandler(async event => {
     const settings = await stateValue<{scales?:ScaleConfig[]}>(client,'mahaffeys_settings',{});
     const scale = settings.scales?.find(row => row.id === parsed.data.scaleId);
     if (!scale) throw createError({statusCode:404,statusMessage:'Scale no longer exists; reload configuration'});
-    const mappings = validateEvidenceMappings(parsed.data.mappings,await stateValue<IpCamera[]>(client,'mahaffeys_ip_cameras',[]));
+    const localCameras = await stateValue<IpCamera[]>(client,'mahaffeys_ip_cameras',[]);
+    const mappings = validateEvidenceMappings(parsed.data.mappings,evidenceCameraChoices(localCameras, await getAdcCameraConfigs()));
     if (stableFinancialJSON(scale.evidenceCameras ?? {}) !== stableFinancialJSON(mappings) && stableFinancialJSON(scale.evidenceCameras ?? {}) !== stableFinancialJSON(parsed.data.expectedMappings)) {
       throw createError({statusCode:409,statusMessage:'Camera mappings changed on another workstation; reload before saving'});
     }

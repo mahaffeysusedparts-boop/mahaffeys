@@ -106,7 +106,7 @@ export const Navbar: React.FC = () => {
     { label: 'Junk Yard Cars', path: '/pull-a-part', icon: Car },
     { label: 'Public Inventory', path: '/inventory', icon: Wrench },
     { label: 'Compliance & NMVTIS', path: '/compliance', icon: ShieldCheck },
-    { label: 'IP Cameras', path: '/cameras', icon: Camera },
+    { label: 'Cameras', path: '/cameras', icon: Camera },
     { label: 'Ticket Ledger', path: '/tickets', icon: Receipt },
     { label: 'Containers', path: '/containers', icon: Truck },
     { label: 'Cash Drawer', path: '/cash-drawer', icon: Banknote },
