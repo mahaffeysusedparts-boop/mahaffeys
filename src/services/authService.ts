@@ -88,6 +88,44 @@ export const authService = {
     return response.user;
   },
 
+  pinNetwork() {
+    return apiRequest<{ pinSignIn: boolean }>("/api/auth/pin-network");
+  },
+
+  pinDirectory() {
+    return apiRequest<{ users: { fullName: string; username: string }[] }>("/api/auth/pin-directory");
+  },
+
+  async loginWithPin(username: string, pin: string) {
+    const response = await apiRequest<{ user: UserAccount }>("/api/auth/pin", {
+      method: "POST",
+      body: JSON.stringify({ username, pin }),
+    });
+    currentUser = response.user;
+    if (response.user.role === "admin") await this.refreshUsers();
+    return response.user;
+  },
+
+  setMyPin(password: string, pin: string | null) {
+    return apiRequest<{ hasPin: boolean }>("/api/auth/my-pin", {
+      method: "PUT",
+      body: JSON.stringify({ password, pin }),
+    });
+  },
+
+  pinRoster() {
+    return apiRequest<{ users: { id: string; fullName: string; username: string; status: string; hasPin: boolean }[] }>("/api/pin/roster");
+  },
+
+  async setUserPin(userId: string, pin: string | null) {
+    const result = await apiRequest<{ hasPin: boolean }>(`/api/users/${encodeURIComponent(userId)}/pin`, {
+      method: "PUT",
+      body: JSON.stringify({ pin }),
+    });
+    if (currentUser?.role === "admin") await this.refreshUsers();
+    return result;
+  },
+
   async logout() {
     await apiRequest<{ ok: true }>("/api/auth/logout", { method: "POST" });
     currentUser = null;
