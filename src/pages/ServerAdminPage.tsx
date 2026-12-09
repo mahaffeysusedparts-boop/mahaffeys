@@ -222,11 +222,11 @@ export default function ServerAdminPage({ embedded = false }: { embedded?: boole
               </div>
               <div>
                 <div className="mb-2 flex flex-wrap items-center gap-2">
-                  <h1 className="text-2xl font-black tracking-tight sm:text-3xl">Server control room</h1>
+                  <h1 className="text-2xl font-black tracking-tight sm:text-3xl">Server & backups</h1>
                   <Badge className="rounded-full bg-amber-400 px-2.5 text-slate-950 hover:bg-amber-400">Admin only</Badge>
                 </div>
                 <p className="max-w-2xl text-sm leading-6 text-slate-400">
-                  Live health, storage, runtime logs, and guarded service controls for 192.168.1.210.
+                  Checks and backups for the yard server. Restart asks you to confirm and does not erase tickets or photos.
                 </p>
               </div>
             </div>

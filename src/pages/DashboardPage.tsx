@@ -42,7 +42,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { PhotoIntakeCard } from "@/components/photo-intake/PhotoIntakeCard";
-import { getNmvtisStatus, isNmvtisBannerActive } from "@/utils/complianceUtils";
+import { getNmvtisStatus, shouldShowNmvtisWarning } from "@/utils/complianceUtils";
+import { canOpenWorkspace } from "@/utils/workspaceSections";
 import { formatUsd, moneyTone } from "@/utils/money";
 import { isYardClosedDay, previousOpenDay, yardDate, yardWeekdayName } from "@/utils/yardDates";
 import { currentVehicleSummary, type VehicleSummary } from "@/utils/yardInventory";
@@ -59,7 +60,9 @@ export default function DashboardPage() {
   const [now, setNow] = useState(() => new Date());
   const { user, isAdmin, pendingUsersCount } = useAuth();
   const canOpen = (path: string) => {
-    if (!user || !PATH_TO_PAGE_KEY[path]) return false;
+    if (!user) return false;
+    if (path === '/analytics') return canOpenWorkspace(user.role, 'analytics', settings.rolePageAccess);
+    if (!PATH_TO_PAGE_KEY[path]) return false;
     if (['/settings', '/users', '/server-admin'].includes(path) && !isAdmin) return false;
     return hasPageAccess(user.role, PATH_TO_PAGE_KEY[path], settings.rolePageAccess);
   };
@@ -157,7 +160,7 @@ export default function DashboardPage() {
             <div className="space-y-2 max-w-2xl">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-xs font-mono uppercase tracking-widest px-3 py-1">
-                  YARD COMMAND CENTER
+                  Mahaffey's
                 </Badge>
                 <Badge className="bg-amber-500/20 text-amber-300 border-amber-500/40 text-xs font-mono">
                   LIVE YARD OPERATIONS
@@ -248,7 +251,7 @@ export default function DashboardPage() {
                   ))}
                 </SelectContent>
               </Select>
-              <Link to="/settings" className="shrink-0">
+              <Link to="/settings#scales" className="shrink-0">
                 <Button variant="outline" size="sm" className="border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs">
                   Configure Scales
                 </Button>
@@ -311,7 +314,7 @@ export default function DashboardPage() {
               </Button>
               <Link to="/intake">
                 <Button size="sm" className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold gap-1.5">
-                  <Scale className="w-3.5 h-3.5" /> Launch Scale Station
+                  <Scale className="w-3.5 h-3.5" /> Scrap Metal Scale
                 </Button>
               </Link>
             </div>
@@ -325,7 +328,7 @@ export default function DashboardPage() {
               <ScrollText className="w-5 h-5 text-rose-400" /> Scale Activity — Last 8 Events
             </CardTitle>
             <Link to="/scale-log" className="text-xs text-amber-400 hover:underline flex items-center gap-1 font-semibold">
-              Open Weight Journal <ChevronRight className="w-4 h-4" />
+              Scale activity <ChevronRight className="w-4 h-4" />
             </Link>
           </CardHeader>
           <CardContent className="p-0">
@@ -432,13 +435,13 @@ export default function DashboardPage() {
         {/* NMVTIS cadence alert tile — amber when due soon, rose when overdue */}
         {(() => {
           const nmvtisStatus = getNmvtisStatus(storageService.getNMVTISLogs(), settings);
-          if (!isNmvtisBannerActive(nmvtisStatus)) return null;
           const nmvtisPending = tickets.filter(
             (t) =>
               t.ticketType === "CAR_SALVAGE" &&
               t.carRecord &&
               !(t.complianceCaptures?.nmvtisReported || t.carRecord.complianceCaptures?.nmvtisReported),
           ).length;
+          if (!shouldShowNmvtisWarning(nmvtisStatus, nmvtisPending)) return null;
           return (
             <Link
               to="/compliance"
@@ -536,7 +539,7 @@ export default function DashboardPage() {
           <Card className="bg-slate-900 border-slate-800 text-white shadow-xl">
             <CardContent className="p-5 flex items-center justify-between">
               <div>
-                <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">Cash Drawer Vault</p>
+                <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">Cash Drawer</p>
                 <p className={`text-3xl font-black font-mono mt-1 ${moneyTone(currentCashBalance, "text-purple-300")}`}>
                   {formatUsd(currentCashBalance)}
                 </p>
@@ -568,18 +571,18 @@ export default function DashboardPage() {
             <CardContent className="p-4 space-y-2">
               {[
                 { title: "Bin Inspection", path: "/bin-inspection", icon: ClipboardList, color: "text-teal-300" },
-                { title: "Operations Command Center", path: "/operations", icon: Activity, color: "text-emerald-400" },
-                { title: "Car Salvage & Scrap Intake", path: "/intake", icon: Scale, color: "text-emerald-400" },
-                { title: "Public Vehicle Inventory", path: "/inventory", icon: Car, color: "text-amber-400" },
-                { title: "Pull-A-Part Row Operations", path: "/pull-a-part", icon: Wrench, color: "text-sky-400" },
-                { title: "Compliance & NMVTIS Hub", path: "/compliance", icon: ShieldCheck, color: "text-purple-400" },
-                { title: "IP Camera Feeds", path: "/cameras", icon: Camera, color: "text-sky-400" },
-                { title: "Cash Drawer Station", path: "/cash-drawer", icon: Banknote, color: "text-emerald-400" },
-                { title: "Yard Storage Grid Map", path: "/yard-map", icon: Map, color: "text-blue-400" },
-                { title: "Mill Shipment Ledger", path: "/shipments", icon: Truck, color: "text-emerald-400" },
-                { title: "Scale Activity Journal", path: "/scale-log", icon: ScrollText, color: "text-rose-400" },
+                { title: "Operations", path: "/operations", icon: Activity, color: "text-emerald-400" },
+                { title: "Scrap Metal Scale", path: "/intake", icon: Scale, color: "text-emerald-400" },
+                { title: "Public Inventory", path: "/inventory", icon: Car, color: "text-amber-400" },
+                { title: "Junk Yard Cars", path: "/pull-a-part", icon: Wrench, color: "text-sky-400" },
+                { title: "Compliance & NMVTIS", path: "/compliance", icon: ShieldCheck, color: "text-purple-400" },
+                { title: "IP Cameras", path: "/cameras", icon: Camera, color: "text-sky-400" },
+                { title: "Cash Drawer", path: "/cash-drawer", icon: Banknote, color: "text-emerald-400" },
+                { title: "Yard Map", path: "/yard-map", icon: Map, color: "text-blue-400" },
+                { title: "Mill Shipments", path: "/shipments", icon: Truck, color: "text-emerald-400" },
+                { title: "Scale activity", path: "/scale-log", icon: ScrollText, color: "text-rose-400" },
                 { title: "Analytics", path: "/analytics", icon: BarChart3, color: "text-amber-400" },
-                { title: "Team Operations", path: "/team", icon: ClipboardList, color: "text-sky-400" },
+                { title: "Team Ops", path: "/team", icon: ClipboardList, color: "text-sky-400" },
                 ...(isAdmin
                   ? [{ title: `User Access (${pendingUsersCount} pending)`, path: "/users", icon: Shield, color: "text-amber-400" }]
                   : []),

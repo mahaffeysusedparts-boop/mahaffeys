@@ -182,14 +182,14 @@ export const SyncStatusIndicator: React.FC = () => {
     if (syncState.connectionStatus === "local" || syncState.lastSyncedAt === 0) {
       return {
         className: "border-yellow-500/50 bg-yellow-950/30 text-yellow-300",
-        text: "Not synced", icon: Clock,
-        tooltip: "Server sync has not completed yet",
+        text: "Not saved yet", icon: Clock,
+        tooltip: "Records are not saved on the server yet",
       };
     }
     return {
       className: "border-emerald-500/50 bg-emerald-950/30 text-emerald-300",
-      text: "Synced", icon: CheckCircle2,
-      tooltip: "All changes synced",
+      text: "Saved", icon: CheckCircle2,
+      tooltip: "Records are saved",
     };
   };
 
@@ -281,7 +281,7 @@ export const SyncStatusIndicator: React.FC = () => {
                 <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 flex items-center gap-3">
                   <Clock className="w-4 h-4 text-slate-400" />
                   <div>
-                    <div className="text-[10px] text-slate-400 uppercase tracking-wider">Last Synced</div>
+                    <div className="text-[10px] text-slate-400 uppercase tracking-wider">Last saved</div>
                     <div className="text-sm font-mono text-white">{formatTimeAgo(syncState.lastSyncedAt)}</div>
                   </div>
                 </div>

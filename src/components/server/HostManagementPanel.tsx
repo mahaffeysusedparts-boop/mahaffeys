@@ -104,12 +104,12 @@ export function HostManagementPanel() {
     <section aria-label="Guarded host management" className="my-6 space-y-4">
       <Card className="rounded-3xl border-emerald-500/25 bg-slate-900 text-slate-100">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-3">
-          <CardTitle className="flex items-center gap-2 text-lg"><ShieldCheck className="h-5 w-5 text-emerald-400" /> Host management</CardTitle>
-          <Badge className={`rounded-full ${connected ? 'bg-emerald-500/20 text-emerald-200' : 'bg-amber-400/15 text-amber-200'}`}>{connected ? 'Host connected' : 'Host connector unavailable'}</Badge>
+          <CardTitle className="flex items-center gap-2 text-lg"><ShieldCheck className="h-5 w-5 text-emerald-400" /> Server tools</CardTitle>
+          <Badge className={`rounded-full ${connected ? 'bg-emerald-500/20 text-emerald-200' : 'bg-amber-400/15 text-amber-200'}`}>{connected ? 'Connected to this server' : 'Not connected to this server'}</Badge>
         </CardHeader>
         <CardContent className="space-y-4">
-          <p className="text-sm text-slate-300">Control the existing app container, verify redeployments, and inspect Ubuntu diagnostics. No arbitrary terminal commands, root file editor, network changes, or drive formatting.</p>
-          {!connected && <p className="rounded-2xl border border-amber-500/25 bg-amber-500/10 p-4 text-sm text-amber-100">{capabilities?.reason || 'Checking the administrator-installed host connector…'} Setup guide: <span className="break-all font-mono">docs/HOST_CONTROL_SETUP.md</span></p>}
+          <p className="text-sm text-slate-300">{connected ? 'This screen can check the server and restart the yard app. Restart only restarts the app. It does not erase tickets, photos, or backups.' : 'The server tools are not connected from this screen. Day-to-day yard work still runs. Ask the person who set up the server if you need a restart from here.'}</p>
+          {!connected && capabilities?.reason && <p className="rounded-2xl border border-amber-500/25 bg-amber-500/10 p-4 text-sm text-amber-100">{capabilities.reason}</p>}
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" className={outline} onClick={() => void checkConnection()} disabled={checking}>{checking ? 'Checking…' : 'Check host connection'}</Button>
             <Button className="rounded-xl bg-amber-400 font-bold text-slate-950 hover:bg-amber-300" disabled={!canWrite('restart')} onClick={() => openConfirmation('restart')}><RotateCw className="mr-2 h-4 w-4" /> Restart app</Button>
@@ -145,7 +145,7 @@ export function HostManagementPanel() {
       </Card>
       <AlertDialog open={pending !== null} onOpenChange={open => { if (!open) setPending(null); }}>
         <AlertDialogContent className="rounded-3xl border-slate-700 bg-slate-900 text-slate-100">
-          <AlertDialogHeader><AlertDialogTitle>{pending && labels[pending]}?</AlertDialogTitle><AlertDialogDescription className="text-slate-300">{pending === 'restart' ? 'Active requests may pause. Only the existing app container will restart; its image, volumes and other services remain unchanged.' : 'Use a maintenance window. Verification never deploys; deployment and rollback retain the existing server approval, backup and recovery safeguards.'}</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogHeader><AlertDialogTitle>{pending === 'restart' ? 'Restart the yard app?' : pending && labels[pending]}</AlertDialogTitle><AlertDialogDescription className="text-slate-300">{pending === 'restart' ? 'People using the scale may be interrupted for a moment. Tickets, photos, and backups stay. Type the words below to confirm.' : 'Use a quiet time. This does not erase the database or backups.'}</AlertDialogDescription></AlertDialogHeader>
           <Label htmlFor="host-confirmation">Type {pending && confirmationText[pending]} to approve</Label><Input id="host-confirmation" value={confirmation} onChange={event => setConfirmation(event.target.value)} className="rounded-xl border-slate-700 bg-slate-950" autoComplete="off" />
           <AlertDialogFooter><AlertDialogCancel className={outline}>Cancel</AlertDialogCancel><Button className="rounded-xl bg-amber-400 font-bold text-slate-950 hover:bg-amber-300" disabled={!pending || confirmation !== confirmationText[pending] || busy} onClick={() => void confirmAction()}>Confirm action</Button></AlertDialogFooter>
         </AlertDialogContent>

@@ -1,6 +1,7 @@
 import { defineHandler } from "nitro";
 import { createError, getQuery } from "nitro/h3";
 import { useRuntimeConfig } from "nitro/runtime-config";
+import { resolveWeatherQuery } from "../../utils/weatherDefaults";
 
 interface WeatherPayload {
   location: string;
@@ -13,8 +14,9 @@ interface WeatherPayload {
 
 export default defineHandler(async (event): Promise<WeatherPayload> => {
   const query = getQuery(event);
-  const latitude = Number(query.lat ?? 39.8283);
-  const longitude = Number(query.lon ?? -98.5795);
+  const resolved = resolveWeatherQuery(query.lat, query.lon);
+  const latitude = resolved.latitude;
+  const longitude = resolved.longitude;
 
   if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
     throw createError({ statusCode: 400, statusMessage: "Valid latitude and longitude are required" });
@@ -32,7 +34,7 @@ export default defineHandler(async (event): Promise<WeatherPayload> => {
         current: { temp_f: number; condition: { text: string; code: number }; wind_mph: number; humidity: number };
       };
       return {
-        location: `${data.location.name}, ${data.location.region}`,
+        location: resolved.placeLabel ?? `${data.location.name}, ${data.location.region}`,
         temperatureF: Math.round(data.current.temp_f),
         condition: data.current.condition.text,
         windMph: Math.round(data.current.wind_mph),
@@ -48,7 +50,7 @@ export default defineHandler(async (event): Promise<WeatherPayload> => {
     };
     const descriptions: Record<number, string> = { 0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Overcast", 45: "Foggy", 48: "Icy fog", 51: "Light drizzle", 53: "Drizzle", 55: "Heavy drizzle", 61: "Light rain", 63: "Rain", 65: "Heavy rain", 71: "Light snow", 73: "Snow", 75: "Heavy snow", 80: "Rain showers", 81: "Rain showers", 82: "Heavy showers", 95: "Thunderstorms" };
     return {
-      location: "Local yard",
+      location: resolved.placeLabel ?? "Local yard",
       temperatureF: Math.round(data.current.temperature_2m),
       condition: descriptions[data.current.weather_code] ?? "Current conditions",
       windMph: Math.round(data.current.wind_speed_10m),

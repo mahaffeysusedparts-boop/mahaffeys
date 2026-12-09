@@ -119,6 +119,9 @@ export const Navbar: React.FC = () => {
     { label: 'Settings', path: '/settings', icon: Settings, badge: isAdmin ? pendingUsersCount : 0 },
   ].filter((item) => isAdmin || canOpen(item.path));
 
+  const primaryPaths = ['/', '/intake', '/cash-drawer', '/pull-a-part', '/bin-inspection', '/tickets'];
+  const primaryItems = primaryPaths.map(path => navItems.find(item => item.path === path)).filter((item): item is typeof navItems[number] => !!item);
+  const moreItems = navItems.filter(item => !primaryPaths.includes(item.path) && item.path !== '/settings');
   const currentPage = navItems.find(item => item.path === location.pathname)?.label ?? 'Mahaffeys';
   const mobileNavItems = navItems.filter((item) =>
     item.label.toLowerCase().includes(mobileNavQuery.trim().toLowerCase()),
@@ -269,9 +272,6 @@ export const Navbar: React.FC = () => {
                     <span className="font-extrabold text-base sm:text-lg tracking-tight text-white font-mono">
                       Mahaffeys
                     </span>
-                    <Badge variant="outline" className="hidden sm:inline-flex border-emerald-500/40 text-emerald-400 text-[10px] px-1.5 py-0 bg-emerald-950/40">
-                      COMMAND
-                    </Badge>
                   </div>
                   <p className="text-[11px] text-slate-400 font-medium truncate max-w-[110px] sm:max-w-[180px]">
                     {settings.yardName}
@@ -283,7 +283,7 @@ export const Navbar: React.FC = () => {
             {/* Desktop Navigation Links. More stays outside the scroller so it cannot be clipped. */}
             <div className="hidden xl:flex min-w-0 flex-1 items-center gap-1 mx-4">
             <nav aria-label="Main navigation" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1 [scrollbar-width:thin]">
-              {navItems.map((item) => {
+              {primaryItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = location.pathname === item.path || (item.path === '/' && location.pathname === '/dashboard');
                 return (
@@ -308,14 +308,14 @@ export const Navbar: React.FC = () => {
                 );
               })}
             </nav>
-            <DropdownMenu>
+            {moreItems.length > 0 && <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" className="h-9 shrink-0 rounded-lg px-2.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 hover:text-white">
                   More <ChevronDown className="ml-1 h-3.5 w-3.5" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="max-h-[70vh] w-64 overflow-y-auto border-slate-800 bg-slate-900 text-slate-100">
-                {navItems.map((item) => {
+                {moreItems.map((item) => {
                   const Icon = item.icon;
                   const isActive = location.pathname === item.path || (item.path === '/' && location.pathname === '/dashboard');
                   return (
@@ -329,12 +329,17 @@ export const Navbar: React.FC = () => {
                   );
                 })}
               </DropdownMenuContent>
-            </DropdownMenu>
+            </DropdownMenu>}
             </div>
 
             {/* Right: Scale Live Status, Sync Status & User Profile Dropdown */}
             <div className="flex shrink-0 items-center gap-1 sm:gap-2">
               <div className="hidden sm:block"><QuickSearchButton open={searchOpen} onOpenChange={setSearchOpen} /></div>
+              {canOpen('/settings') && (
+                <Link to="/settings" className="hidden xl:inline-flex h-9 items-center rounded-lg px-2.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 hover:text-white">
+                  <Settings className="mr-1.5 h-3.5 w-3.5" /> Settings
+                </Link>
+              )}
 
               {/* Scale Quick Switcher */}
               <div className="hidden md:block"><ScaleQuickSwitcher /></div>
@@ -434,46 +439,6 @@ export const Navbar: React.FC = () => {
           </div>
         </div>
 
-        {/* Quick Horizontal Scrollbar for iPads and Tablets */}
-        <div className="hidden md:flex xl:hidden items-center gap-1 bg-slate-950 border-t border-slate-800/80 px-3 py-1.5 text-xs">
-        <nav aria-label="Tablet navigation" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = location.pathname === item.path || (item.path === '/' && location.pathname === '/dashboard');
-            return (
-              <Link
-                key={item.path}
-                to={item.path}
-                aria-current={isActive ? 'page' : undefined}
-                className={`flex min-h-11 items-center gap-1.5 px-3 py-2 rounded-lg shrink-0 font-medium ${
-                  isActive ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
-        </nav>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="h-11 shrink-0 rounded-lg px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 hover:text-white">
-              More <ChevronDown className="ml-1 h-3.5 w-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="max-h-[70vh] w-64 overflow-y-auto border-slate-800 bg-slate-900 text-slate-100">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = location.pathname === item.path || (item.path === '/' && location.pathname === '/dashboard');
-              return (
-                <DropdownMenuItem key={item.path} asChild className={`min-h-11 cursor-pointer rounded-lg text-sm ${isActive ? 'bg-slate-800 text-amber-300' : ''}`}>
-                  <Link to={item.path}><Icon className="mr-2 h-4 w-4" />{item.label}</Link>
-                </DropdownMenuItem>
-              );
-            })}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        </div>
       </header>
 
       <ScaleConfigModal open={configOpen} onOpenChange={setConfigOpen} />

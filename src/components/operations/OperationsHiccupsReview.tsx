@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Separator } from '@/components/ui/separator';
 import { OperationalHiccup, HiccupSeverity, HiccupStatus, HiccupCategory } from '@/types/operations';
+import { hiccupStatusAfterNote, type NotedHiccupAction } from '@/utils/hiccupReview';
 import { AlertTriangle, BellRing, Clock3, ExternalLink, Check, ArrowRight, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -34,6 +35,7 @@ const categoryLabel = (category: HiccupCategory) => category.split('_').map(w =>
 
 export function OperationsHiccupsReview({ hiccups, canManage, onAction }: { hiccups: OperationalHiccup[]; canManage: boolean; onAction: (hiccup: OperationalHiccup, action: HiccupStatus, note?: string) => void }) {
   const [noteOpen, setNoteOpen] = useState<OperationalHiccup | null>(null);
+  const [pendingAction, setPendingAction] = useState<NotedHiccupAction | null>(null);
   const [noteText, setNoteText] = useState('');
 
   const openHiccups = hiccups.filter(h => h.status === 'OPEN');
@@ -45,18 +47,21 @@ export function OperationsHiccupsReview({ hiccups, canManage, onAction }: { hicc
   const handleAction = (hiccup: OperationalHiccup, action: HiccupStatus) => {
     if (action === 'RESOLVED' || action === 'ESCALATED') {
       setNoteOpen(hiccup);
+      setPendingAction(action);
       return;
     }
     onAction(hiccup, action);
-    toast.success(`Hiccup ${action.toLowerCase()}`);
+    toast.success(action === 'ACKNOWLEDGED' ? 'Marked as seen' : `Updated to ${action.toLowerCase()}`);
   };
 
   const handleNoteSubmit = () => {
-    if (!noteOpen) return;
-    onAction(noteOpen, noteOpen.status === 'OPEN' ? 'RESOLVED' : 'ESCALATED', noteText);
+    if (!noteOpen || !pendingAction) return;
+    const action = hiccupStatusAfterNote(noteOpen.status, pendingAction);
+    onAction(noteOpen, action, noteText);
     setNoteOpen(null);
+    setPendingAction(null);
     setNoteText('');
-    toast.success(`Hiccup ${noteOpen.status === 'OPEN' ? 'resolved' : 'escalated'}`);
+    toast.success(action === 'RESOLVED' ? 'Marked resolved' : 'Passed to a manager');
   };
 
   return (
@@ -64,8 +69,8 @@ export function OperationsHiccupsReview({ hiccups, canManage, onAction }: { hicc
       <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-6 shadow-lg">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <p className="font-mono text-[10px] uppercase tracking-wider text-emerald-400">Operational hiccups</p>
-            <h2 className="text-xl font-black sm:text-2xl tracking-tight">Hiccup review</h2>
+            <p className="font-mono text-[10px] uppercase tracking-wider text-emerald-400">Operations review</p>
+            <h2 className="text-xl font-black sm:text-2xl tracking-tight">Issues to review</h2>
             <p className="mt-1 text-xs text-slate-400">Open issues requiring attention across payouts, cash drawer, weights, and settlements.</p>
           </div>
           <div className="grid grid-cols-4 gap-2 sm:grid-cols-4">
@@ -93,7 +98,7 @@ export function OperationsHiccupsReview({ hiccups, canManage, onAction }: { hicc
         <section className="rounded-2xl border border-slate-800 bg-slate-900 shadow-lg">
           <CardHeader className="p-4 border-b border-slate-800 flex-row justify-between items-center">
             <CardTitle className="text-sm flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-400"/>Open hiccups
+              <AlertTriangle className="w-4 h-4 text-amber-400"/>Open issues
             </CardTitle>
             <Badge className={statusColor('OPEN')}>{openHiccups.length}</Badge>
           </CardHeader>
@@ -126,7 +131,7 @@ export function OperationsHiccupsReview({ hiccups, canManage, onAction }: { hicc
                   </div>
                 </div>
               </div>
-            )) : <p className="p-5 text-sm text-slate-500 text-center">No open operational hiccups.</p>}
+            )) : <p className="p-5 text-sm text-slate-500 text-center">No open issues.</p>}
           </CardContent>
         </section>
 
@@ -190,23 +195,23 @@ export function OperationsHiccupsReview({ hiccups, canManage, onAction }: { hicc
                 </div>
               </div>
             </div>
-          )) : <p className="p-5 text-sm text-slate-500 text-center">No resolved hiccups yet.</p>}
+          )) : <p className="p-5 text-sm text-slate-500 text-center">No resolved issues yet.</p>}
         </CardContent>
       </section>
 
       <Dialog open={noteOpen !== null} onOpenChange={(open) => { if (!open) setNoteOpen(null); }}>
         <DialogContent className="max-w-md rounded-2xl bg-slate-900 border-slate-700 text-slate-100">
           <DialogHeader>
-            <DialogTitle>{noteOpen ? `Resolve ${noteOpen.title}` : ''}</DialogTitle>
+            <DialogTitle>{noteOpen ? `${pendingAction === 'ESCALATED' ? 'Pass to a manager' : 'Resolve'}: ${noteOpen.title}` : ''}</DialogTitle>
           </DialogHeader>
           <Separator className="my-4"/>
           <div className="space-y-3">
-            <Label>Resolution note</Label>
-            <Textarea value={noteText} onChange={(e) => setNoteText(e.target.value)} placeholder="Describe how this was resolved..." className="h-32 bg-slate-950 border-slate-700"/>
+            <Label>{pendingAction === 'ESCALATED' ? 'Note for the manager' : 'How this was resolved'}</Label>
+            <Textarea value={noteText} onChange={(e) => setNoteText(e.target.value)} placeholder={pendingAction === 'ESCALATED' ? 'Say why this needs a manager...' : 'Say how this was resolved...'} className="h-32 bg-slate-950 border-slate-700"/>
           </div>
           <div className="flex justify-end gap-2">
-            <Button onClick={() => { setNoteOpen(null); setNoteText(''); }} variant="outline" className="h-10 border-slate-700">Cancel</Button>
-            <Button onClick={handleNoteSubmit} className="h-10 bg-emerald-600 hover:bg-emerald-500">Save resolution</Button>
+            <Button onClick={() => { setNoteOpen(null); setPendingAction(null); setNoteText(''); }} variant="outline" className="h-10 border-slate-700">Cancel</Button>
+            <Button onClick={handleNoteSubmit} className="h-10 bg-emerald-600 hover:bg-emerald-500">{pendingAction === 'ESCALATED' ? 'Pass to a manager' : 'Save resolution'}</Button>
           </div>
         </DialogContent>
       </Dialog>

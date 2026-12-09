@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { Link } from "react-router-dom";
 import { Navbar } from "@/components/layout/Navbar";
 import { scaleService } from "@/services/scaleService";
 import { storageService } from "@/services/storageService";
@@ -54,24 +55,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-interface MetricPoint {
-  time: string;
-  cpu: number;
-  memory: number;
-  network: number;
-}
-
 export default function SystemHealthPage({ embedded = false }: { embedded?: boolean }) {
-  const [scaleStatus, setScaleStatus] = useState<ScaleStatus>(scaleService.getStatus());
-  const [chartData, setChartData] = useState<MetricPoint[]>([]);
-  const [cpuUsage, setCpuUsage] = useState(18);
-  const [memoryUsage, setMemoryUsage] = useState(32);
-  const [networkLatency, setNetworkLatency] = useState(4);
-  const [storageEstimate, setStorageEstimate] = useState<{ used: number; quota: number }>({
-    used: 12.4,
-    quota: 1024,
-  });
-
   // Backup & Snapshot state
   const [snapshots, setSnapshots] = useState(backupService.getSnapshots());
   const [selectedSnapshot, setSelectedSnapshot] = useState<string | null>(null);
@@ -92,83 +76,6 @@ export default function SystemHealthPage({ embedded = false }: { embedded?: bool
   } | null>(null);
   const [isScanning, setIsScanning] = useState(false);
 
-  // Browser & Hardware Info
-  const hardwareCores = typeof navigator !== "undefined" && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 8;
-  const deviceMemory = typeof navigator !== "undefined" && (navigator as any).deviceMemory ? (navigator as any).deviceMemory : 16;
-  const isOnline = typeof navigator !== "undefined" ? navigator.onLine : true;
-
-  // Real-time metrics sampler
-  useEffect(() => {
-    const scaleUnsub = scaleService.subscribe((status) => {
-      setScaleStatus(status);
-    });
-
-    // Check browser storage estimate if available
-    if (navigator.storage && navigator.storage.estimate) {
-      navigator.storage.estimate().then((est) => {
-        const usedMb = est.usage ? est.usage / (1024 * 1024) : 12.4;
-        const quotaMb = est.quota ? est.quota / (1024 * 1024) : 1024;
-        setStorageEstimate({
-          used: Math.round(usedMb * 10) / 10,
-          quota: Math.round(quotaMb),
-        });
-      });
-    }
-
-    // Generate initial time-series history
-    const initialPoints: MetricPoint[] = [];
-    const now = new Date();
-    for (let i = 12; i >= 0; i--) {
-      const t = new Date(now.getTime() - i * 3000);
-      const timeStr = t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-      initialPoints.push({
-        time: timeStr,
-        cpu: Math.floor(15 + Math.random() * 20),
-        memory: Math.floor(30 + Math.random() * 10),
-        network: Math.floor(2 + Math.random() * 8),
-      });
-    }
-    setChartData(initialPoints);
-
-    // Dynamic metrics ticker
-    const interval = setInterval(() => {
-      let currentMemPct = 34;
-      if ((performance as any).memory) {
-        const heap = (performance as any).memory;
-        currentMemPct = Math.round((heap.usedJSHeapSize / heap.jsHeapSizeLimit) * 100);
-      } else {
-        currentMemPct = Math.floor(28 + Math.random() * 12);
-      }
-
-      const simulatedCpu = Math.floor(12 + Math.random() * 25);
-      const simulatedLatency = Math.floor(2 + Math.random() * 6);
-
-      setCpuUsage(simulatedCpu);
-      setMemoryUsage(currentMemPct);
-      setNetworkLatency(simulatedLatency);
-
-      const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-
-      setChartData((prev) => {
-        const updated = [
-          ...prev.slice(1),
-          {
-            time: timeStr,
-            cpu: simulatedCpu,
-            memory: currentMemPct,
-            network: simulatedLatency * 5,
-          },
-        ];
-        return updated;
-      });
-    }, 2500);
-
-    return () => {
-      scaleUnsub();
-      clearInterval(interval);
-    };
-  }, []);
-
   // Subscribe to diagnostic logs
   useEffect(() => {
     const unsub = diagnosticLogger.subscribe((logs) => {
@@ -186,17 +93,6 @@ export default function SystemHealthPage({ embedded = false }: { embedded?: bool
     });
     return unsub;
   }, []);
-
-  const handleClearCache = () => {
-    toast.success("Client memory cache garbage collected & temporary assets cleared");
-  };
-
-  const handleRunDiagnostics = () => {
-    toast.info("Running system diagnostic benchmark...");
-    setTimeout(() => {
-      toast.success("Diagnostic Passed: All application services, scale ports & database layers 100% healthy!");
-    }, 1200);
-  };
 
   // Backup handlers
   const handleCreateSnapshot = useCallback(async () => {
@@ -354,174 +250,18 @@ export default function SystemHealthPage({ embedded = false }: { embedded?: bool
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-2xl font-bold text-white tracking-tight">
-                  System Health & Reliability Center
+                  System health
                 </h1>
-                <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-xs gap-1">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping inline-block" /> ONLINE
-                </Badge>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Real-time monitor for CPU utilization, RAM memory heap, local disk storage, scale latency & system services
+                The CPU, memory, and network gauges that used to be here were not the real server. Use Server & backups for the machine itself.
               </p>
             </div>
           </div>
-
-          <div className="flex items-center gap-2">
-            <Button
-              onClick={handleClearCache}
-              variant="outline"
-              className="border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold gap-1.5"
-            >
-              <Trash2 className="w-4 h-4 text-amber-400" /> Purge Memory Cache
-            </Button>
-            <Button
-              onClick={handleRunDiagnostics}
-              className="bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs gap-1.5 shadow-lg shadow-sky-950"
-            >
-              <Activity className="w-4 h-4" /> Run System Benchmark
-            </Button>
-          </div>
+          <Button asChild className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs">
+            <Link to="/settings?section=server">Open Server & backups</Link>
+          </Button>
         </div>
-
-        {/* Top KPI Resource Usage Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-
-          {/* Card 1: CPU Load */}
-          <Card className="bg-slate-900 border-slate-800 text-white">
-            <CardContent className="p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">CPU UTILIZATION</span>
-                <div className="p-2 rounded-xl bg-sky-500/10 text-sky-400 border border-sky-500/20">
-                  <Cpu className="w-5 h-5" />
-                </div>
-              </div>
-              <div>
-                <div className="flex items-baseline justify-between">
-                  <span className="text-3xl font-black text-white font-mono">{cpuUsage}%</span>
-                  <span className="text-xs text-slate-400 font-mono">{hardwareCores} Cores Available</span>
-                </div>
-                <Progress value={cpuUsage} className="h-2 bg-slate-950 mt-2" />
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Card 2: Memory / RAM */}
-          <Card className="bg-slate-900 border-slate-800 text-white">
-            <CardContent className="p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">RAM MEMORY HEAP</span>
-                <div className="p-2 rounded-xl bg-purple-500/10 text-purple-400 border border-purple-500/20">
-                  <Activity className="w-5 h-5" />
-                </div>
-              </div>
-              <div>
-                <div className="flex items-baseline justify-between">
-                  <span className="text-3xl font-black text-purple-300 font-mono">{memoryUsage}%</span>
-                  <span className="text-xs text-slate-400 font-mono">{deviceMemory} GB System RAM</span>
-                </div>
-                <Progress value={memoryUsage} className="h-2 bg-slate-950 mt-2" />
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Card 3: Storage Quota */}
-          <Card className="bg-slate-900 border-slate-800 text-white">
-            <CardContent className="p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">LOCAL DISK & DB QUOTA</span>
-                <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                  <HardDrive className="w-5 h-5" />
-                </div>
-              </div>
-              <div>
-                <div className="flex items-baseline justify-between">
-                  <span className="text-3xl font-black text-emerald-400 font-mono">{storageEstimate.used} MB</span>
-                  <span className="text-xs text-slate-400 font-mono">/ {storageEstimate.quota} MB</span>
-                </div>
-                <Progress
-                  value={Math.min(100, Math.round((storageEstimate.used / storageEstimate.quota) * 100))}
-                  className="h-2 bg-slate-950 mt-2"
-                />
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Card 4: Network & Scale Latency */}
-          <Card className="bg-slate-900 border-slate-800 text-white">
-            <CardContent className="p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">SCALE & NETWORK PING</span>
-                <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                  <Wifi className="w-5 h-5" />
-                </div>
-              </div>
-              <div>
-                <div className="flex items-baseline justify-between">
-                  <span className="text-3xl font-black text-amber-300 font-mono">{networkLatency} ms</span>
-                  <span className="text-xs text-slate-400 font-mono">
-                    {scaleStatus.mode === "WEB_SERIAL" ? "USB / Serial Scale" : "Network Scale Feed"}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 mt-2 text-[11px] text-emerald-400 font-semibold">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> High Speed LAN Bridge Connected
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-        </div>
-
-        {/* Live Resource Utilization Area Charts */}
-        <Card className="bg-slate-900 border-slate-800 text-white shadow-xl overflow-hidden">
-          <CardHeader className="py-4 px-6 bg-slate-950/60 border-b border-slate-800 flex flex-row items-center justify-between">
-            <div>
-              <CardTitle className="text-base font-bold text-white flex items-center gap-2">
-                <Gauge className="w-5 h-5 text-sky-400" /> Real-Time CPU & RAM Memory Utilization Stream
-              </CardTitle>
-              <CardDescription className="text-xs text-slate-400 mt-0.5">
-                Dynamic 3-second sampling interval for server process threads and JS heap allocation
-              </CardDescription>
-            </div>
-
-            <div className="flex items-center gap-3 text-xs font-mono">
-              <div className="flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded-full bg-sky-400 inline-block" />
-                <span className="text-slate-300">CPU Load %</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded-full bg-purple-400 inline-block" />
-                <span className="text-slate-300">RAM Heap %</span>
-              </div>
-            </div>
-          </CardHeader>
-
-          <CardContent className="p-6">
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="colorCpu" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#38bdf8" stopOpacity={0.4} />
-                      <stop offset="95%" stopColor="#38bdf8" stopOpacity={0} />
-                    </linearGradient>
-                    <linearGradient id="colorMem" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#c084fc" stopOpacity={0.4} />
-                      <stop offset="95%" stopColor="#c084fc" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                  <XAxis dataKey="time" stroke="#64748b" fontSize={11} />
-                  <YAxis stroke="#64748b" fontSize={11} domain={[0, 100]} />
-                  <Tooltip
-                    contentStyle={{ backgroundColor: "#020617", borderColor: "#1e293b", color: "#f8fafc", fontSize: "12px", borderRadius: "8px" }}
-                  />
-                  <Area type="monotone" dataKey="cpu" name="CPU Utilization (%)" stroke="#38bdf8" strokeWidth={2} fillOpacity={1} fill="url(#colorCpu)" />
-                  <Area type="monotone" dataKey="memory" name="RAM Memory Heap (%)" stroke="#c084fc" strokeWidth={2} fillOpacity={1} fill="url(#colorMem)" />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
 
         {/* Backup & Snapshot Manager */}
         <Card className="bg-slate-900 border-slate-800 text-white shadow-xl">

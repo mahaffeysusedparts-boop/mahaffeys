@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -9,6 +9,7 @@ import { downloadCsv } from '@/utils/exportUtils';
 import { ReconciliationEntry, ReconciliationStatus, ReconciliationType } from '@/types/operations';
 import { storageService } from '@/services/storageService';
 import { toast } from 'sonner';
+import { reconciliationReason } from '@/utils/reconciliationNote';
 
 const typeLabel = (type: ReconciliationType) => {
   switch (type) {
@@ -32,7 +33,9 @@ export function PayoutReconciliationTable({ canManage }: { canManage: boolean })
   const [filterStatus, setFilterStatus] = useState<ReconciliationStatus | 'ALL'>('ALL');
   const [filterType, setFilterType] = useState<ReconciliationType | 'ALL'>('ALL');
   const [adjustmentOpen, setAdjustmentOpen] = useState<ReconciliationEntry | null>(null);
+  const [viewing, setViewing] = useState<ReconciliationEntry | null>(null);
   const [adjustmentAmount, setAdjustmentAmount] = useState('');
+  const [adjustmentReason, setAdjustmentReason] = useState('');
 
   // Load reconciliations on mount
   // In a real app, this would use useQuery or similar
@@ -40,6 +43,8 @@ export function PayoutReconciliationTable({ canManage }: { canManage: boolean })
   const loadReconciliations = () => {
     setReconciliations(storageService.getReconciliations());
   };
+
+  useEffect(() => { loadReconciliations(); }, []);
 
   // Simulate loading on mount
   // In practice, this would be handled by a data fetching library
@@ -56,10 +61,16 @@ export function PayoutReconciliationTable({ canManage }: { canManage: boolean })
   const handleAdjustment = (rec: ReconciliationEntry) => {
     setAdjustmentOpen(rec);
     setAdjustmentAmount(Math.abs(rec.variance).toFixed(2));
+    setAdjustmentReason(rec.note || '');
   };
 
   const handleAdjustmentSubmit = () => {
     if (!adjustmentOpen) return;
+    const reason = reconciliationReason(adjustmentReason);
+    if (!reason) {
+      toast.error('Enter a reason for this adjustment');
+      return;
+    }
     if (storageService.getTickets().find((ticket) => ticket.id === adjustmentOpen.referenceId)?.buying) {
       toast.error('Canonical payment evidence cannot be changed through a generic adjustment. Reconcile the existing payment without creating another ticket disbursement.');
       return;
@@ -77,11 +88,11 @@ export function PayoutReconciliationTable({ canManage }: { canManage: boolean })
       expectedAmount: adjustmentOpen.expectedAmount,
       actualAmount: adjustmentOpen.actualAmount + (isPositive ? adjustmentAmountNum : -adjustmentAmountNum),
       variance: 0,
-      varianceReason: `Manual adjustment to resolve variance`,
+      varianceReason: reason,
       resolvedBy: 'Current User', // In real app, get from auth
       resolvedAt: new Date().toISOString(),
       adjustmentEntry: adjustmentOpen.id,
-      note: `Adjustment of ${isPositive ? '+' : '-'}${adjustmentAmount} applied`,
+      note: reason,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
@@ -91,7 +102,7 @@ export function PayoutReconciliationTable({ canManage }: { canManage: boolean })
       ...adjustmentOpen,
       status: 'ADJUSTED',
       adjustmentEntry: adjustmentEntry.id,
-      note: `${adjustmentOpen.note || ''} | Adjusted by ${isPositive ? '+' : '-'}${adjustmentAmount}`.trim(),
+      note: reason,
       updatedAt: new Date().toISOString()
     };
     
@@ -104,6 +115,7 @@ export function PayoutReconciliationTable({ canManage }: { canManage: boolean })
     
     setAdjustmentOpen(null);
     setAdjustmentAmount('');
+    setAdjustmentReason('');
     
     // Also add a cash drawer log entry for the adjustment
     storageService.addCashDrawerEntry({
@@ -177,26 +189,6 @@ export function PayoutReconciliationTable({ canManage }: { canManage: boolean })
             <Button onClick={handleExportCsv} variant="outline" className="border-slate-700 text-xs">
               <DollarSign className="w-3.5 h-3.5 mr-1.5"/>Export
             </Button>
-            {canManage && <Button onClick={() => {
-              // Generate sample reconciliation data for demo
-              const sampleRec: ReconciliationEntry = {
-                id: `rec-${Date.now()}`,
-                type: 'PAYOUT',
-                status: 'OPEN',
-                referenceId: `TICKET-${Math.floor(Math.random() * 1000)}`,
-                expectedAmount: 150.00,
-                actualAmount: 125.00,
-                variance: -25.00,
-                varianceReason: 'Cash payout shortfall',
-                createdAt: new Date().toISOString(),
-                updatedAt: new Date().toISOString()
-              };
-              storageService.saveReconciliation(sampleRec);
-              loadReconciliations();
-              toast.success('Sample reconciliation added');
-            }} className="bg-emerald-600 hover:bg-emerald-500 text-xs">
-              <Banknote className="w-3.5 h-3.5 mr-1.5"/>Add sample
-            </Button>}
           </div>
         </div>
       </section>
@@ -250,11 +242,12 @@ export function PayoutReconciliationTable({ canManage }: { canManage: boolean })
                             <DollarSign className="w-3 h-3 mr-1"/>Adjust
                           </Button>
                         )}
-                        {rec.status === 'ADJUSTED' && (
+                        {rec.status !== 'OPEN' && (
                           <Button 
                             size="sm" 
                             variant="outline"
                             className="h-8 text-xs border-slate-700"
+                            onClick={() => setViewing(rec)}
                           >
                             <Check className="w-3 h-3 mr-1"/>View
                           </Button>
@@ -267,54 +260,7 @@ export function PayoutReconciliationTable({ canManage }: { canManage: boolean })
             </Table>
           ) : (
             <p className="p-6 text-center text-slate-500">
-              No reconciliation entries match the current filters.
-              {canManage && (
-                <Button 
-                  className="mt-3 bg-emerald-600 hover:bg-emerald-500 text-xs"
-                  onClick={() => {
-                    // Add a few sample entries
-                    const samples = [
-                      {
-                        type: 'PAYOUT' as const,
-                        referenceId: `TICKET-${Math.floor(Math.random() * 1000)}`,
-                        expectedAmount: 200.00,
-                        actualAmount: 175.00,
-                        variance: -25.00,
-                        varianceReason: 'Underpaid ticket'
-                      },
-                      {
-                        type: 'CASH_DRAWER' as const,
-                        referenceId: `CD-${Math.floor(Math.random() * 100)}`,
-                        expectedAmount: 500.00,
-                        actualAmount: 520.00,
-                        variance: 20.00,
-                        varianceReason: 'Overage in cash drawer'
-                      }
-                    ];
-                    
-                    samples.forEach(sample => {
-                      const rec: ReconciliationEntry = {
-                        id: `rec-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-                        type: sample.type,
-                        status: 'OPEN',
-                        referenceId: sample.referenceId,
-                        expectedAmount: sample.expectedAmount,
-                        actualAmount: sample.actualAmount,
-                        variance: sample.variance,
-                        varianceReason: sample.varianceReason,
-                        createdAt: new Date().toISOString(),
-                        updatedAt: new Date().toISOString()
-                      };
-                      storageService.saveReconciliation(rec);
-                    });
-                    
-                    loadReconciliations();
-                    toast.success('Sample data added');
-                  }}
-                >
-                  Add sample data
-                </Button>
-              )}
+              No payout differences to review.
             </p>
           )}
         </CardContent>
@@ -367,8 +313,8 @@ export function PayoutReconciliationTable({ canManage }: { canManage: boolean })
               <div className="mt-4">
                 <Label>Adjustment reason</Label>
                 <Input 
-                  value={adjustmentOpen.note || ''}
-                  onChange={(e) => {/* In a real app, we'd update the note */}}
+                  value={adjustmentReason}
+                  onChange={(e) => setAdjustmentReason(e.target.value)}
                   className="h-10 bg-slate-950 border-slate-700"
                   placeholder="Reason for this adjustment..."
                 />
@@ -389,6 +335,17 @@ export function PayoutReconciliationTable({ canManage }: { canManage: boolean })
                 </Button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+      {viewing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className="max-w-md w-full rounded-lg border border-slate-700 bg-slate-900 p-6 text-slate-100">
+            <h3 className="text-lg font-bold">Saved adjustment</h3>
+            <p className="mt-2 text-sm text-slate-300">Reference: {viewing.referenceId}</p>
+            <p className="mt-1 text-sm text-slate-300">Expected ${viewing.expectedAmount.toFixed(2)} · Actual ${viewing.actualAmount.toFixed(2)} · Variance {viewing.variance.toFixed(2)}</p>
+            <p className="mt-3 text-sm">{viewing.note || viewing.varianceReason || 'No reason was saved.'}</p>
+            <div className="mt-6 flex justify-end"><Button variant="outline" className="border-slate-700" onClick={() => setViewing(null)}>Close</Button></div>
           </div>
         </div>
       )}

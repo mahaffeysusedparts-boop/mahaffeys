@@ -544,7 +544,7 @@ export default function CamerasPage() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-2xl font-bold text-white tracking-tight">
-                  Camera Feeds & Video Stream Station
+                  IP Cameras
                 </h1>
                 <Badge className="bg-sky-500/20 text-sky-300 border-sky-500/40 text-xs gap-1">
                   <Radio className="w-3 h-3 text-sky-400 animate-pulse" /> LIVE STREAM HUB

@@ -127,6 +127,12 @@ export default function SettingsPage({ embedded = false }: { embedded?: boolean 
   const importFileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => sharedStorage.subscribe(setConnectionStatus), []);
+  useEffect(() => {
+    const id = window.location.hash.replace('#', '');
+    if (!id) return;
+    const timer = window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }), 50);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const handleChange = (field: keyof YardSettings, value: any) => {
     setSettings((prev) => ({ ...prev, [field]: value }));
@@ -382,7 +388,7 @@ server {
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
       {!embedded && <Navbar />}
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      <main className="flex flex-1 max-w-5xl w-full mx-auto flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 [&>*]:order-3">
         <IntakeRequirementsSettings />
         {authService.getCurrentUser()?.role === 'admin' && <PaymentSafeguardsSettings />}
         {authService.getCurrentUser()?.role === 'admin' && <BinDeductionSettings />}
@@ -397,7 +403,7 @@ server {
         />
 
         {/* Header Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900 p-5 rounded-2xl border border-slate-800 shadow-xl">
+        <div className="!order-none flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-slate-900 p-5 rounded-2xl border border-slate-800 shadow-xl min-w-0">
           <div>
             <div className="flex items-center gap-2">
               <Settings className="w-6 h-6 text-emerald-400" />
@@ -560,7 +566,7 @@ server {
         </Card>
 
         {/* Section 2: Business Profile */}
-        <Card className="bg-slate-900 border-slate-800 text-white shadow-lg">
+        <Card id="yard-name" className="!order-1 scroll-mt-24 bg-slate-900 border-slate-800 text-white shadow-lg">
           <CardHeader className="py-3 px-4 bg-slate-950/60 border-b border-slate-800">
             <CardTitle className="text-sm font-bold tracking-wide uppercase text-slate-300 flex items-center gap-2">
               <FileText className="w-4 h-4 text-emerald-400" /> Yard Business Information
@@ -971,10 +977,10 @@ server {
         </Card>
 
         {/* Section 3.5: Scale Configuration */}
-        <Card className="bg-slate-900 border-slate-800 text-white shadow-lg">
+        <Card id="scales" className="!order-2 scroll-mt-24 bg-slate-900 border-slate-800 text-white shadow-lg">
           <CardHeader className="py-3 px-4 bg-slate-950/60 border-b border-slate-800">
             <CardTitle className="text-sm font-bold tracking-wide uppercase text-slate-300 flex items-center gap-2">
-              <Scale className="w-4 h-4 text-emerald-400" /> Scale Configuration — Multi-Platform Setup
+              <Scale className="w-4 h-4 text-emerald-400" /> Scales
             </CardTitle>
           </CardHeader>
 
@@ -1199,7 +1205,7 @@ server {
         <Card className="bg-slate-900 border-slate-800 text-white shadow-lg">
           <CardHeader className="py-3 px-4 bg-slate-950/60 border-b border-slate-800 flex flex-row items-center justify-between">
             <CardTitle className="text-sm font-bold tracking-wide uppercase text-slate-300 flex items-center gap-2">
-              <ScrollText className="w-4 h-4 text-rose-400" /> Weight Activity Journal
+              <ScrollText className="w-4 h-4 text-rose-400" /> Scale activity
             </CardTitle>
             <Link to="/scale-log">
               <Button variant="outline" size="sm" className="border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs">

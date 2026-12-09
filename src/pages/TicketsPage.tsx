@@ -152,7 +152,7 @@ export default function TicketsPage() {
             <div className="flex items-center gap-2">
               <Receipt className="w-6 h-6 text-emerald-400" />
               <h1 className="text-2xl font-bold text-white tracking-tight">
-                Intake Ticket & Payout Ledger
+                Ticket Ledger
               </h1>
             </div>
             <p className="text-xs text-slate-400 mt-1">

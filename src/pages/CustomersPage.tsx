@@ -22,7 +22,7 @@ const emptyForm: CustomerInput = {
   phone: '',
   idType: 'Driver License',
   idNumber: '',
-  idState: 'GA',
+  idState: 'SC',
   address: '',
   vehicleLicensePlate: '',
   isCommercial: false,
@@ -238,7 +238,7 @@ export default function CustomersPage() {
                 <Button variant="outline" onClick={() => void loadCustomers()} className="rounded-xl border-slate-700 bg-slate-800 text-white hover:bg-slate-700"><RefreshCw className="mr-2 h-4 w-4" /> Try again</Button>
               </div>
             ) : customers.length === 0 ? (
-              <div className="p-12 text-center text-xs text-slate-500">No customers match this search.</div>
+              <div className="p-12 text-center text-sm text-slate-400">{search.trim() ? 'No customers match this search.' : 'No customers yet.'}</div>
             ) : (
               <div className="overflow-x-auto">
                 <Table>

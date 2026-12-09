@@ -34,15 +34,15 @@ test('Phone navigation opens consolidated settings and analytics and preserves o
   const settings = page.getByRole('navigation', { name: 'Settings sections' });
   await expect(settings.getByRole('link')).toHaveCount(5);
   await settings.getByRole('link', { name: 'User access', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'User Management & Workstation Access Control' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'User access' })).toBeVisible();
   await expect(page.locator('header')).toHaveCount(1);
   await page.goto('/reports');
   await expect(page).toHaveURL(/\/analytics\?section=reports$/);
-  await expect(page.getByRole('heading', { name: 'Reports & analytics' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Reports', exact: true })).toBeVisible();
   const analytics = page.getByRole('navigation', { name: 'Analytics sections' });
   await expect(analytics.getByRole('link')).toHaveCount(5);
   await analytics.getByRole('link', { name: 'Operations review', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Operations hiccups & payout reconciliation' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Operations review' })).toBeVisible();
   await page.goto('/pricing');
   await expect(page).toHaveURL(/\/settings\?section=pricing$/);
   await expect(settings.getByRole('link', { name: 'Pricing & parts' })).toHaveAttribute('aria-current', 'page');
@@ -54,7 +54,7 @@ test('Scale operators only see permitted analytics and cannot open reports direc
   const sections = page.getByRole('navigation', { name: 'Analytics sections' });
   await expect(sections.getByRole('link')).toHaveCount(1);
   await expect(sections.getByRole('link', { name: 'Scale activity' })).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('heading', { name: 'Weight Activity Journal' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Scale activity' })).toBeVisible();
   await page.goto('/analytics?section=reports');
   await expect(page.getByRole('heading', { name: 'No access to Reports' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Reports & analytics' })).toHaveCount(0);

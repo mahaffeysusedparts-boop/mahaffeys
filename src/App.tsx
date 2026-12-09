@@ -3,7 +3,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useSearchParams } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import { ProtectedRoute } from "./components/auth/ProtectedRoute";
 import { LoadingSpinner } from "./components/layout/LoadingSpinner";
@@ -18,7 +18,14 @@ const IntakePage = lazy(() => import("./pages/IntakePage"));
 const BinInspectionPage = lazy(() => import("./pages/BinInspectionPage"));
 const PublicInventoryPage = lazy(() => import("./pages/PublicInventoryPage"));
 const PublicVehicleDetailPage = lazy(() => import("./pages/PublicVehicleDetailPage"));
-const PublicVehicleInventoryPage = lazy(() => import("./pages/PublicVehicleInventoryPage"));
+function RetiredVehiclesRedirect() {
+  const [params] = useSearchParams();
+  const vin = params.get("vin");
+  if (vin) return <Navigate to={`/inventory/vehicle/${encodeURIComponent(vin)}`} replace />;
+  const search = params.get("search");
+  if (search) return <Navigate to={`/inventory?search=${encodeURIComponent(search)}`} replace />;
+  return <Navigate to="/inventory" replace />;
+}
 const PublicPartsPricesPage = lazy(() => import('./pages/PublicPartsPricesPage'));
 const TicketsPage = lazy(() => import("./pages/TicketsPage"));
 const CustomersPage = lazy(() => import("./pages/CustomersPage"));
@@ -72,7 +79,7 @@ const App = () => (
               {/* PUBLIC YARD PARTS CATALOG EXCEPTION (Guest Accessible) */}
               <Route path="/inventory" element={<PublicInventoryPage />} />
               <Route path="/inventory/vehicle/:vin" element={<PublicVehicleDetailPage />} />
-              <Route path="/vehicles" element={<PublicVehicleInventoryPage />} />
+              <Route path="/vehicles" element={<RetiredVehiclesRedirect />} />
               <Route path="/parts-prices" element={<PublicPartsPricesPage />} />
 
               {/* PROTECTED WORKSTATION ROUTES - Wrapped with Error Boundary */}

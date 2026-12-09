@@ -541,9 +541,11 @@ export default function PublicInventoryPage() {
           ) : !isLoading && inventory.total === 0 ? (
             <Card className="bg-slate-900 border-slate-800 text-slate-400 p-12 text-center space-y-3">
               <AlertCircle className="w-10 h-10 mx-auto text-slate-600" />
-              <p className="text-sm font-semibold text-white">No vehicles found matching your criteria</p>
+              <p className="text-sm font-semibold text-white">{activeFilterCount ? 'No vehicles found matching your criteria' : 'No cars on the lot yet'}</p>
               <p className="text-xs text-slate-500 max-w-md mx-auto">
-                Try clearing your search filters or set a vehicle request alert to get notified when a matching car enters the intake station.
+                {activeFilterCount
+                  ? 'Try clearing your search filters or set a vehicle request alert to get notified when a matching car enters the intake station.'
+                  : 'Cars show up here after they are added on Junk Yard Cars.'}
               </p>
               <Button
                 size="sm"
