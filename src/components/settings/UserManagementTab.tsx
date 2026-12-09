@@ -20,12 +20,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useConfirm } from "@/hooks/useConfirm";
-import { authService } from "@/services/authService";
-import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export const UserManagementTab: React.FC = () => {
-  const { allUsers, approveUser, rejectUser, updateUserStatus, updateUserRole, deleteUser, refreshUsers, user: currentUser } = useAuth();
+  const { allUsers, approveUser, rejectUser, updateUserStatus, updateUserRole, deleteUser, user: currentUser } = useAuth();
   const { confirm, ConfirmDialogComponent } = useConfirm({
     title: "Remove User",
     description: "Are you sure you want to remove this user? This action cannot be undone.",
@@ -38,9 +35,6 @@ export const UserManagementTab: React.FC = () => {
   const activeUsers = allUsers.filter((u) => u.status !== "pending");
 
   const [roleEdits, setRoleEdits] = useState<Record<string, UserRole>>({});
-  const [pinUser, setPinUser] = useState<UserAccount | null>(null);
-  const [pinValue, setPinValue] = useState("");
-  const [pinSaving, setPinSaving] = useState(false);
 
   const handleApprove = (userId: string, currentReqRole: UserRole) => {
     const assignedRole = roleEdits[userId] || currentReqRole;
@@ -62,26 +56,6 @@ export const UserManagementTab: React.FC = () => {
   const handleRoleChange = (userId: string, newRole: UserRole) => {
     updateUserRole(userId, newRole);
     toast.success(`User role updated to ${newRole.replace("_", " ").toUpperCase()}`);
-  };
-
-  const savePin = async (pin: string | null) => {
-    if (!pinUser) return;
-    if (pin !== null && !/^[0-9]{4,6}$/.test(pin)) {
-      toast.error("PIN must be 4 to 6 digits");
-      return;
-    }
-    setPinSaving(true);
-    try {
-      await authService.setUserPin(pinUser.id, pin);
-      await refreshUsers();
-      toast.success(pin ? `PIN saved for ${pinUser.fullName}` : `PIN removed for ${pinUser.fullName}`);
-      setPinUser(null);
-      setPinValue("");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not save the PIN");
-    } finally {
-      setPinSaving(false);
-    }
   };
 
   const handleDelete = async (userId: string, userName: string) => {
@@ -260,9 +234,6 @@ export const UserManagementTab: React.FC = () => {
                     </TableCell>
 
                     <TableCell className="text-right space-x-1">
-                      <Button size="sm" variant="ghost" onClick={() => { setPinUser(u); setPinValue(""); }} className="h-7 text-xs text-sky-300 hover:text-sky-200">
-                        {u.hasPin ? "Change PIN" : "Set PIN"}
-                      </Button>
                       <Button
                         size="sm"
                         variant="ghost"
@@ -297,21 +268,6 @@ export const UserManagementTab: React.FC = () => {
       </Card>
 
       <ConfirmDialogComponent />
-      <Dialog open={!!pinUser} onOpenChange={(open) => { if (!open && !pinSaving) setPinUser(null); }}>
-        <DialogContent className="rounded-2xl border-slate-700 bg-slate-950 text-white">
-          <DialogHeader>
-            <DialogTitle>Yard PIN for {pinUser?.fullName}</DialogTitle>
-            <DialogDescription className="text-slate-300">
-              PIN sign-in only works on the yard network. The password still works everywhere. The PIN is not shown again after you save it.
-            </DialogDescription>
-          </DialogHeader>
-          <Input value={pinValue} onChange={(event) => setPinValue(event.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="off" aria-label="New PIN" placeholder="4 to 6 digits" className="h-12 border-slate-700 bg-slate-900 text-base tracking-[0.4em] text-white" />
-          <DialogFooter className="gap-2">
-            {pinUser?.hasPin && <Button type="button" variant="outline" disabled={pinSaving} onClick={() => void savePin(null)} className="border-slate-600 text-slate-100">Remove PIN</Button>}
-            <Button type="button" disabled={pinSaving} onClick={() => void savePin(pinValue)} className="bg-emerald-600 text-white hover:bg-emerald-500">Save PIN</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 };
