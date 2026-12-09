@@ -84,7 +84,7 @@ export function parseCidrList(value: string | undefined, fallback: string) {
 }
 
 export const DEFAULT_PIN_ALLOWED_CIDRS = "192.168.1.0/24,127.0.0.1/32,::1/128";
-export const DEFAULT_PIN_TRUSTED_PROXIES = "127.0.0.1/32,::1/128";
+export const DEFAULT_PIN_TRUSTED_PROXIES = "127.0.0.1/32,::1/128,172.16.0.0/12";
 
 export function pinAllowedCidrs() {
   return parseCidrList(process.env.PIN_ALLOWED_CIDRS, DEFAULT_PIN_ALLOWED_CIDRS);
