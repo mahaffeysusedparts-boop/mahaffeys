@@ -14,6 +14,7 @@ interface AuthContextType {
   hasAdminInSystem: boolean;
   pendingUsersCount: number;
   login: (username: string, password: string) => Promise<void>;
+  loginWithPin: (username: string, pin: string) => Promise<void>;
   logout: () => Promise<void>;
   register: (data: { fullName: string; username: string; password: string; role: UserRole; email?: string }) => Promise<void>;
   setupAdmin: (data: { fullName: string; username: string; password: string; email?: string }) => Promise<void>;
@@ -75,6 +76,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = async (username: string, password: string) => {
     const loggedInUser = await authService.login(username, password);
+    if (loggedInUser.status === "approved") {
+      const updatedAt = await sharedStorage.hydrate();
+      syncService.noteHydrated(updatedAt);
+      syncService.start();
+    }
+    syncState();
+  };
+
+  const loginWithPin = async (username: string, pin: string) => {
+    const loggedInUser = await authService.loginWithPin(username, pin);
     if (loggedInUser.status === "approved") {
       const updatedAt = await sharedStorage.hydrate();
       syncService.noteHydrated(updatedAt);
@@ -145,6 +156,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       hasAdminInSystem,
       pendingUsersCount,
       login,
+      loginWithPin,
       logout,
       register,
       setupAdmin,

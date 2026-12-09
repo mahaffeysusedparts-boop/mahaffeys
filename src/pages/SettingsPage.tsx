@@ -243,6 +243,7 @@ server {
         proxy_pass http://127.0.0.1:8080;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $connection_upgrade;
         proxy_buffering off;
@@ -256,6 +257,7 @@ server {
         proxy_set_header Connection $connection_upgrade;
         proxy_set_header Host $host;
         proxy_cache_bypass $http_upgrade;
+        proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
@@ -875,8 +877,8 @@ server {
                 const allPages = PAGE_KEYS.filter((key) => {
                   if (role === 'admin') return true;
                   if (role === 'yard_manager') return true;
-                  if (role === 'scale_operator') return ['dashboard', 'intake', 'scale-log', 'tickets', 'cash-drawer', 'customers', 'cameras'].includes(key);
-                  if (role === 'yard_employee') return ['dashboard', 'yard-map', 'pull-a-part', 'containers', 'public-inventory'].includes(key);
+                  if (role === 'scale_operator') return ['dashboard', 'intake', 'scale-log', 'tickets', 'cash-drawer', 'customers', 'cameras', 'learn'].includes(key);
+                  if (role === 'yard_employee') return ['dashboard', 'yard-map', 'pull-a-part', 'containers', 'public-inventory', 'learn'].includes(key);
                   return false;
                 });
                 return (

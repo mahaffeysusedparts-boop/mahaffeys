@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
+import { authService } from "@/services/authService";
 import { UserRole } from "@/types/scrap";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,11 +14,11 @@ import { Scale, ShieldCheck, UserPlus, LogIn, Lock, Sparkles, AlertCircle, Wrenc
 import { toast } from "sonner";
 
 export default function LoginPage() {
-  const { hasAdminInSystem, login, register, setupAdmin, isAuthenticated, isApproved, isLoading, serverError } = useAuth();
+  const { hasAdminInSystem, login, loginWithPin, register, setupAdmin, isAuthenticated, isApproved, isLoading, serverError } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
-  const from = (location.state as any)?.from?.pathname || "/";
+  const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname || "/";
 
   React.useEffect(() => {
     if (isLoading) return;
@@ -36,6 +37,14 @@ export default function LoginPage() {
     }
   }, [hasAdminInSystem, isAuthenticated, isApproved, isLoading, location.pathname, navigate, from]);
 
+  React.useEffect(() => {
+    let active = true;
+    void authService.pinNetwork()
+      .then((status) => { if (active) setPinSignIn(status.pinSignIn); })
+      .catch(() => { if (active) setPinSignIn(false); });
+    return () => { active = false; };
+  }, []);
+
   // First-Time Setup State
   const [setupFullName, setSetupFullName] = useState("");
   const [setupUsername, setSetupUsername] = useState("admin");
@@ -45,6 +54,9 @@ export default function LoginPage() {
   // Login State
   const [loginUsername, setLoginUsername] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
+  const [pinSignIn, setPinSignIn] = useState(false);
+  const [usePin, setUsePin] = useState(false);
+  const [loginPin, setLoginPin] = useState("");
 
   // Register State
   const [regFullName, setRegFullName] = useState("");
@@ -75,8 +87,8 @@ export default function LoginPage() {
         description: "The shared database is initialized and ready.",
       });
       navigate("/", { replace: true });
-    } catch (err: any) {
-      toast.error(err.message || "Failed to create Admin account");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to create Admin account");
     }
   };
 
@@ -91,8 +103,23 @@ export default function LoginPage() {
       await login(loginUsername, loginPassword);
       toast.success("Sign in successful!");
       navigate(from, { replace: true });
-    } catch (err: any) {
-      toast.error(err.message || "Login failed");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Login failed");
+    }
+  };
+
+  const handlePinLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!loginUsername.trim() || !/^[0-9]{4,6}$/.test(loginPin)) {
+      toast.error("Enter your username and a 4 to 6 digit PIN");
+      return;
+    }
+    try {
+      await loginWithPin(loginUsername.trim(), loginPin);
+      toast.success("Sign in successful!");
+      navigate(from, { replace: true });
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "PIN sign-in failed");
     }
   };
 
@@ -119,8 +146,8 @@ export default function LoginPage() {
         description: "Your account is awaiting approval by an Administrator.",
       });
       navigate("/pending-approval", { replace: true });
-    } catch (err: any) {
-      toast.error(err.message || "Registration failed");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Registration failed");
     }
   };
 
@@ -280,6 +307,30 @@ export default function LoginPage() {
                     <LogIn className="w-4 h-4" /> Sign In to Workstation
                   </Button>
                 </form>
+                {pinSignIn && !usePin && (
+                  <Button type="button" variant="outline" onClick={() => setUsePin(true)} className="h-11 w-full rounded-xl border-slate-700 bg-slate-950 text-xs font-bold text-emerald-300 hover:bg-slate-800 hover:text-white">
+                    Sign in with PIN
+                  </Button>
+                )}
+                {pinSignIn && usePin && (
+                  <form onSubmit={handlePinLogin} className="space-y-4 border-t border-slate-800 pt-4 text-xs">
+                    <p className="text-slate-300">PIN sign-in works on the yard Wi-Fi and the office network. Off the yard, use the password above.</p>
+                    <div>
+                      <Label className="text-slate-300">Username *</Label>
+                      <Input value={loginUsername} onChange={(e) => setLoginUsername(e.target.value)} autoComplete="username" className="mt-1 h-11 bg-slate-950 border-slate-800 text-base text-white" />
+                    </div>
+                    <div>
+                      <Label className="text-slate-300">PIN *</Label>
+                      <Input value={loginPin} onChange={(e) => setLoginPin(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="off" aria-label="PIN" placeholder="4 to 6 digits" className="mt-1 h-11 bg-slate-950 border-slate-800 text-base tracking-[0.4em] text-white" />
+                    </div>
+                    <Button type="submit" className="h-11 w-full bg-emerald-600 text-xs font-extrabold text-white hover:bg-emerald-500">
+                      Sign in with PIN
+                    </Button>
+                    <Button type="button" variant="ghost" onClick={() => { setUsePin(false); setLoginPin(""); }} className="h-11 w-full text-xs text-slate-300 hover:bg-slate-800 hover:text-white">
+                      Use password instead
+                    </Button>
+                  </form>
+                )}
               </TabsContent>
 
               {/* TAB 2: REQUEST ACCESS REGISTRATION */}
