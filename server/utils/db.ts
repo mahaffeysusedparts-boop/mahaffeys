@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { PGlite } from '@electric-sql/pglite';
 import { buyingPriceSchema } from './buyingPriceSchema';
 import { isLocalPreview, localPreviewDirectory } from './databaseMode';
+import { ensureLearnTables } from './learnSchema';
 import { notificationSchema } from './phoneNotificationSchema';
 
 let pool: Promise<Pool> | undefined;
@@ -223,6 +224,7 @@ async function initializeSchema() {
 
   await database.query(buyingPriceSchema);
   await database.query(notificationSchema);
+  await ensureLearnTables(database);
 
   await database.query(`
     INSERT INTO customers (

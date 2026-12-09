@@ -11,7 +11,7 @@ import { UserRole } from '@/types/scrap';
 export const PAGE_KEYS = [
   'dashboard', 'operations', 'operations-review', 'intake', 'bin-inspection', 'scale-log', 'tickets', 'cash-drawer', 'customers', 'cameras',
   'yard-map', 'pull-a-part', 'containers', 'public-inventory', 'compliance', 'pricing', 'shipments',
-  'reports', 'team', 'system-status', 'users', 'server-admin', 'settings', 'fleet',
+  'reports', 'team', 'learn', 'system-status', 'users', 'server-admin', 'settings', 'fleet',
 ] as const;
 
 export type PageKey = (typeof PAGE_KEYS)[number];
@@ -36,6 +36,7 @@ export const PAGE_LABELS: Record<PageKey, string> = {
   shipments: 'Mill Shipments',
   reports: 'Reports',
   team: 'Team Ops',
+  learn: 'Learn',
     'system-status': 'System Status',
     users: 'User Access',
     'server-admin': 'Server Admin',
@@ -47,8 +48,8 @@ export const PAGE_LABELS: Record<PageKey, string> = {
 export const ROLE_PAGE_ACCESS: Record<UserRole, PageKey[]> = {
   admin: [...PAGE_KEYS],
   yard_manager: [...PAGE_KEYS],
-  scale_operator: ['dashboard', 'intake', 'bin-inspection', 'scale-log', 'tickets', 'cash-drawer', 'customers', 'cameras'],
-    yard_employee: ['dashboard', 'bin-inspection', 'yard-map', 'pull-a-part', 'containers', 'public-inventory', 'fleet'],
+  scale_operator: ['dashboard', 'intake', 'bin-inspection', 'scale-log', 'tickets', 'cash-drawer', 'customers', 'cameras', 'learn'],
+    yard_employee: ['dashboard', 'bin-inspection', 'yard-map', 'pull-a-part', 'containers', 'public-inventory', 'fleet', 'learn'],
 };
 
 /** Route path → page key (used by the Navbar to hide links a role cannot open). */
@@ -72,6 +73,7 @@ export const PATH_TO_PAGE_KEY: Record<string, PageKey> = {
   '/shipments': 'shipments',
   '/reports': 'reports',
   '/team': 'team',
+  '/learn': 'learn',
     '/fleet': 'fleet',
     '/system-status': 'system-status',
   '/users': 'users',

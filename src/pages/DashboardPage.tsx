@@ -28,6 +28,7 @@ import {
   Zap,
   Banknote,
   Map,
+  BookOpen,
   Plus,
   RotateCcw,
   Users,
@@ -580,6 +581,7 @@ export default function DashboardPage() {
                 { title: "Scale Activity Journal", path: "/scale-log", icon: ScrollText, color: "text-rose-400" },
                 { title: "Analytics", path: "/analytics", icon: BarChart3, color: "text-amber-400" },
                 { title: "Team Operations", path: "/team", icon: ClipboardList, color: "text-sky-400" },
+                { title: "Learn", path: "/learn", icon: BookOpen, color: "text-emerald-300" },
                 ...(isAdmin
                   ? [{ title: `User Access (${pendingUsersCount} pending)`, path: "/users", icon: Shield, color: "text-amber-400" }]
                   : []),

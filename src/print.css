@@ -177,6 +177,15 @@
     background: #ffffff !important;
   }
 
+  .learn-print-sheet,
+  .learn-print-sheet * {
+    background: #fff !important;
+    color: #111 !important;
+    box-shadow: none !important;
+  }
+  .learn-print-sheet a { text-decoration: underline; }
+  body:has(.learn-print-sheet) .mobile-quick-actions { display: none !important; }
+
   .vehicle-sticker {
     page: vehicle-sticker;
     width: 4in !important;

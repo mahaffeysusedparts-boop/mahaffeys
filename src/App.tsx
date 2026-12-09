@@ -37,6 +37,7 @@ const ShipmentsPage = lazy(() => import("./pages/ShipmentsPage"));
 const TeamOpsPage = lazy(() => import("./pages/TeamOpsPage"));
 const OperationsPage = lazy(() => import("./pages/OperationsPage"));
 const FleetPage = lazy(() => import("./pages/FleetPage"));
+const LearnPage = lazy(() => import("./pages/LearnPage"));
 const WorkspacePage = lazy(() => import("./pages/WorkspacePage"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
@@ -100,6 +101,8 @@ const App = () => (
               <Route path="/shipments" element={guarded(<ShipmentsPage />, "shipments")} />
               <Route path="/team" element={guarded(<TeamOpsPage />, "team")} />
               <Route path="/fleet" element={guarded(<FleetPage />, "fleet")} />
+              <Route path="/learn" element={guarded(<LearnPage />, "learn")} />
+              <Route path="/learn/:resourceId" element={guarded(<LearnPage />, "learn")} />
               <Route path="/settings" element={guarded(<WorkspacePage kind="settings" />, undefined)} />
               <Route path="/analytics" element={guarded(<WorkspacePage kind="analytics" />, undefined)} />
 

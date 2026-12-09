@@ -53,6 +53,7 @@ import {
   ClipboardList,
   RadioTower,
   Search,
+  BookOpen,
 } from 'lucide-react';
 
 export const Navbar: React.FC = () => {
@@ -115,11 +116,16 @@ export const Navbar: React.FC = () => {
     { label: 'Analytics', path: '/analytics', icon: BarChart3 },
     { label: 'Team Ops', path: '/team', icon: ClipboardList },
     { label: 'Fleet & Tools', path: '/fleet', icon: Wrench },
+    { label: 'Learn', path: '/learn', icon: BookOpen },
     { label: 'Customers', path: '/customers', icon: Users },
     { label: 'Settings', path: '/settings', icon: Settings, badge: isAdmin ? pendingUsersCount : 0 },
   ].filter((item) => isAdmin || canOpen(item.path));
 
-  const currentPage = navItems.find(item => item.path === location.pathname)?.label ?? 'Mahaffeys';
+  const itemActive = (path: string) => path === '/learn'
+    ? location.pathname === '/learn' || location.pathname.startsWith('/learn/')
+    : location.pathname === path || (path === '/' && location.pathname === '/dashboard');
+
+  const currentPage = navItems.find(item => itemActive(item.path))?.label ?? 'Mahaffeys';
   const mobileNavItems = navItems.filter((item) =>
     item.label.toLowerCase().includes(mobileNavQuery.trim().toLowerCase()),
   );
@@ -199,7 +205,7 @@ export const Navbar: React.FC = () => {
                   <nav aria-label="Mobile navigation" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 space-y-1.5">
                     {mobileNavItems.map((item) => {
                       const Icon = item.icon;
-                      const isActive = location.pathname === item.path || (item.path === '/' && location.pathname === '/dashboard');
+                      const isActive = itemActive(item.path);
                       return (
                         <Link
                           key={item.path}
@@ -285,7 +291,7 @@ export const Navbar: React.FC = () => {
             <nav aria-label="Main navigation" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1 [scrollbar-width:thin]">
               {navItems.map((item) => {
                 const Icon = item.icon;
-                const isActive = location.pathname === item.path || (item.path === '/' && location.pathname === '/dashboard');
+                const isActive = itemActive(item.path);
                 return (
                   <Link
                     key={item.path}
@@ -317,7 +323,7 @@ export const Navbar: React.FC = () => {
               <DropdownMenuContent align="end" className="max-h-[70vh] w-64 overflow-y-auto border-slate-800 bg-slate-900 text-slate-100">
                 {navItems.map((item) => {
                   const Icon = item.icon;
-                  const isActive = location.pathname === item.path || (item.path === '/' && location.pathname === '/dashboard');
+                  const isActive = itemActive(item.path);
                   return (
                     <DropdownMenuItem key={item.path} asChild className={`min-h-11 cursor-pointer rounded-lg text-sm ${isActive ? 'bg-slate-800 text-amber-300' : ''}`}>
                       <Link to={item.path}>
@@ -439,7 +445,7 @@ export const Navbar: React.FC = () => {
         <nav aria-label="Tablet navigation" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const isActive = location.pathname === item.path || (item.path === '/' && location.pathname === '/dashboard');
+            const isActive = itemActive(item.path);
             return (
               <Link
                 key={item.path}
@@ -464,7 +470,7 @@ export const Navbar: React.FC = () => {
           <DropdownMenuContent align="end" className="max-h-[70vh] w-64 overflow-y-auto border-slate-800 bg-slate-900 text-slate-100">
             {navItems.map((item) => {
               const Icon = item.icon;
-              const isActive = location.pathname === item.path || (item.path === '/' && location.pathname === '/dashboard');
+              const isActive = itemActive(item.path);
               return (
                 <DropdownMenuItem key={item.path} asChild className={`min-h-11 cursor-pointer rounded-lg text-sm ${isActive ? 'bg-slate-800 text-amber-300' : ''}`}>
                   <Link to={item.path}><Icon className="mr-2 h-4 w-4" />{item.label}</Link>

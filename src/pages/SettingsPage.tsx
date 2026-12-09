@@ -875,8 +875,8 @@ server {
                 const allPages = PAGE_KEYS.filter((key) => {
                   if (role === 'admin') return true;
                   if (role === 'yard_manager') return true;
-                  if (role === 'scale_operator') return ['dashboard', 'intake', 'scale-log', 'tickets', 'cash-drawer', 'customers', 'cameras'].includes(key);
-                  if (role === 'yard_employee') return ['dashboard', 'yard-map', 'pull-a-part', 'containers', 'public-inventory'].includes(key);
+                  if (role === 'scale_operator') return ['dashboard', 'intake', 'scale-log', 'tickets', 'cash-drawer', 'customers', 'cameras', 'learn'].includes(key);
+                  if (role === 'yard_employee') return ['dashboard', 'yard-map', 'pull-a-part', 'containers', 'public-inventory', 'learn'].includes(key);
                   return false;
                 });
                 return (
