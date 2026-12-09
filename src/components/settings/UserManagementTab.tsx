@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useConfirm } from "@/hooks/useConfirm";
+import { StaffPinDialog } from "@/components/auth/PinDialogs";
 
 export const UserManagementTab: React.FC = () => {
   const { allUsers, approveUser, rejectUser, updateUserStatus, updateUserRole, deleteUser, user: currentUser } = useAuth();
@@ -35,6 +36,7 @@ export const UserManagementTab: React.FC = () => {
   const activeUsers = allUsers.filter((u) => u.status !== "pending");
 
   const [roleEdits, setRoleEdits] = useState<Record<string, UserRole>>({});
+  const [pinUser, setPinUser] = useState<UserAccount | null>(null);
 
   const handleApprove = (userId: string, currentReqRole: UserRole) => {
     const assignedRole = roleEdits[userId] || currentReqRole;
@@ -234,6 +236,9 @@ export const UserManagementTab: React.FC = () => {
                     </TableCell>
 
                     <TableCell className="text-right space-x-1">
+                      <Button size="sm" variant="ghost" onClick={() => setPinUser(u)} className="h-7 text-xs text-sky-300 hover:text-sky-200">
+                        {u.hasPin ? "Change PIN" : "Set PIN"}
+                      </Button>
                       <Button
                         size="sm"
                         variant="ghost"
@@ -268,6 +273,7 @@ export const UserManagementTab: React.FC = () => {
       </Card>
 
       <ConfirmDialogComponent />
+      <StaffPinDialog open={!!pinUser} onOpenChange={(open) => { if (!open) setPinUser(null); }} preset={pinUser ? { id: pinUser.id, fullName: pinUser.fullName, hasPin: pinUser.hasPin } : null} />
     </div>
   );
 };

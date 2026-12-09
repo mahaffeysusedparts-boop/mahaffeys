@@ -6,6 +6,7 @@ import { buyingPriceSchema } from './buyingPriceSchema';
 import { isLocalPreview, localPreviewDirectory } from './databaseMode';
 import { ensureLearnTables } from './learnSchema';
 import { notificationSchema } from './phoneNotificationSchema';
+import { pinSchemaSql } from './pinSchema';
 
 let pool: Promise<Pool> | undefined;
 let embedded: PGlite | undefined;
@@ -225,6 +226,7 @@ async function initializeSchema() {
   await database.query(buyingPriceSchema);
   await database.query(notificationSchema);
   await ensureLearnTables(database);
+  await database.query(pinSchemaSql);
 
   await database.query(`
     INSERT INTO customers (

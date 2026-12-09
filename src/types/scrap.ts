@@ -47,6 +47,8 @@ export interface UserAccount {
   updatedAt?: string;
   approvedBy?: string;
   approvedAt?: string;
+  /** Set on the admin user list. The PIN itself is never included. */
+  hasPin?: boolean;
 }
 
 export interface AuthSession {

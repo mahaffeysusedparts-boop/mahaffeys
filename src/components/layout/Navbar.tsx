@@ -7,6 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { ScaleConfigModal } from '../scale/ScaleConfigModal';
 import { ScaleQuickSwitcher } from '../scale/ScaleQuickSwitcher';
 import { QuickSearchButton } from './QuickSearch';
+import { MyPinDialog, StaffPinDialog } from '@/components/auth/PinDialogs';
 import { SyncStatusIndicator } from './SyncStatusIndicator';
 import { hasPageAccess, PATH_TO_PAGE_KEY } from '@/utils/pageAccess';
 import { canOpenWorkspace } from '@/utils/workspaceSections';
@@ -66,6 +67,8 @@ export const Navbar: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileNavQuery, setMobileNavQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [myPinOpen, setMyPinOpen] = useState(false);
+  const [staffPinOpen, setStaffPinOpen] = useState(false);
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -413,6 +416,14 @@ export const Navbar: React.FC = () => {
                       </Badge>
                     </div>
                     <DropdownMenuSeparator className="bg-slate-800" />
+                    <DropdownMenuItem onClick={() => setMyPinOpen(true)} className="min-h-11 rounded-lg cursor-pointer text-sm">
+                      My PIN
+                    </DropdownMenuItem>
+                    {(user.role === "admin" || user.role === "yard_manager") && (
+                      <DropdownMenuItem onClick={() => setStaffPinOpen(true)} className="min-h-11 rounded-lg cursor-pointer text-sm">
+                        Set someone's PIN
+                      </DropdownMenuItem>
+                    )}
                     {isAdmin && (
                       <>
                         <DropdownMenuItem onClick={() => navigate("/settings?section=users")} className="min-h-11 rounded-lg cursor-pointer text-sm">
@@ -483,6 +494,8 @@ export const Navbar: React.FC = () => {
       </header>
 
       <ScaleConfigModal open={configOpen} onOpenChange={setConfigOpen} />
+      <MyPinDialog open={myPinOpen} onOpenChange={setMyPinOpen} />
+      <StaffPinDialog open={staffPinOpen} onOpenChange={setStaffPinOpen} />
     </>
   );
 };

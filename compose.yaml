@@ -87,6 +87,10 @@ services:
       NITRO_GO2RTC_STREAMS: ${NITRO_GO2RTC_STREAMS:-}
       NITRO_DATABASE_URL: postgresql://mahaffeys:${POSTGRES_PASSWORD}@postgres:5432/mahaffeys
       NITRO_COOKIE_SECURE: ${NITRO_COOKIE_SECURE:-false}
+      # PIN sign-in. The nginx container is the proxy, so its Docker address
+      # (in 172.16.0.0/12) may set X-Real-IP. Yard clients are still 192.168.1.0/24.
+      PIN_ALLOWED_CIDRS: ${PIN_ALLOWED_CIDRS:-192.168.1.0/24,127.0.0.1/32,::1/128}
+      PIN_TRUSTED_PROXIES: ${PIN_TRUSTED_PROXIES:-127.0.0.1/32,::1/128,172.16.0.0/12}
       NITRO_STORAGE_AGENT_URL: http://storage-agent:3010
       NITRO_HOST_CONTROL_ENABLED: ${NITRO_HOST_CONTROL_ENABLED:-false}
       NITRO_VISION_WORKER_URL: http://vision-worker:8000

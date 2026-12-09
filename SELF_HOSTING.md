@@ -31,9 +31,13 @@ Add the following values to the file:
 POSTGRES_PASSWORD=replace-with-a-long-random-password
 APP_PORT=8080
 NITRO_COOKIE_SECURE=false
+# Optional. PIN sign-in defaults to the 192.168.1.0/24 yard LAN.
+# The nginx container is trusted as a proxy via 172.16.0.0/12. See docs/pin-signin.md.
+# PIN_ALLOWED_CIDRS=192.168.1.0/24,127.0.0.1/32,::1/128
+# PIN_TRUSTED_PROXIES=127.0.0.1/32,::1/128,172.16.0.0/12
 ```
 
-Use a unique database password and never commit the real `.env` file. Keep `NITRO_COOKIE_SECURE=false` for LAN-only HTTP access; change it to `true` when the site is later served over HTTPS.
+Use a unique database password and never commit the real `.env` file. Keep `NITRO_COOKIE_SECURE=false` for LAN-only HTTP access; change it to `true` when the site is later served over HTTPS. PIN sign-in is documented in [docs/pin-signin.md](docs/pin-signin.md).
 
 ### 3. Build and Run
 
