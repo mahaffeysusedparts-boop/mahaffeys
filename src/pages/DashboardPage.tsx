@@ -43,6 +43,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { PhotoIntakeCard } from "@/components/photo-intake/PhotoIntakeCard";
+import { YardAttention } from "@/components/dashboard/YardAttention";
 import { getNmvtisStatus, shouldShowNmvtisWarning } from "@/utils/complianceUtils";
 import { canOpenWorkspace } from "@/utils/workspaceSections";
 import { formatUsd, moneyTone } from "@/utils/money";
@@ -432,6 +433,7 @@ export default function DashboardPage() {
         )}
 
         <PhotoIntakeCard />
+        <YardAttention showFleet={canOpen("/fleet")} showCerts={user?.role === "admin" || user?.role === "yard_manager"} />
 
         {/* NMVTIS cadence alert tile — amber when due soon, rose when overdue */}
         {(() => {

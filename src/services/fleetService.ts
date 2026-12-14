@@ -1,5 +1,7 @@
 import { storageService } from "./storageService";
 import type { EquipmentItem, MaintenanceLogEntry, ToolItem, ToolCheckout } from "@/types/scrap";
+import { machineAttention } from "@/utils/serviceSchedule";
+import { yardDate } from "@/utils/yardDates";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -26,12 +28,22 @@ export function getEquipmentDueInfo(
   item: EquipmentItem,
   thresholdDays: number = 7
 ): EquipmentDueInfo {
+  const attention = machineAttention(item, yardDate(new Date()), thresholdDays);
   const due = parseDate(item.nextServiceDue);
-  if (!due) return { item, daysUntilDue: null, isOverdue: false, isDueSoon: false };
+  if (!due) {
+    return {
+      item,
+      daysUntilDue: null,
+      isOverdue: attention.window === "overdue",
+      isDueSoon: attention.window === "due_soon",
+    };
+  }
   const now = new Date();
   const days = daysBetween(now, due);
-  const isOverdue = due < now;
-  const isDueSoon = !isOverdue && days <= thresholdDays;
+  const dateOverdue = due < now;
+  const dateSoon = !dateOverdue && days <= thresholdDays;
+  const isOverdue = dateOverdue || attention.window === "overdue";
+  const isDueSoon = !isOverdue && (dateSoon || attention.window === "due_soon");
   return { item, daysUntilDue: Math.round(days), isOverdue, isDueSoon };
 }
 
@@ -54,6 +66,7 @@ export interface MaintenancePayload {
   cost?: number;
   vendor?: string;
   downtimeHours?: number;
+  serviceItemId?: string;
 }
 
 export function addMaintenanceLog(payload: MaintenancePayload): MaintenanceLogEntry {
@@ -68,6 +81,7 @@ export function addMaintenanceLog(payload: MaintenancePayload): MaintenanceLogEn
     cost: payload.cost,
     vendor: payload.vendor,
     downtimeHours: payload.downtimeHours,
+    serviceItemId: payload.serviceItemId,
   };
   storageService.saveMaintenanceLog(log);
 
@@ -82,6 +96,12 @@ export function addMaintenanceLog(payload: MaintenancePayload): MaintenanceLogEn
       const due = new Date(log.completedAt);
       due.setDate(due.getDate() + updated.serviceIntervalDays);
       updated.nextServiceDue = due.toISOString();
+    }
+    if (payload.serviceItemId && updated.serviceItems) {
+      const servicedOn = yardDate(log.completedAt);
+      updated.serviceItems = updated.serviceItems.map((service) => service.id === payload.serviceItemId
+        ? { ...service, lastServiceHours: payload.meterReading ?? updated.meterReading, lastServiceDate: servicedOn }
+        : service);
     }
     storageService.saveEquipment(updated);
   }

@@ -45,7 +45,7 @@ export const pushSubscriptionSchema = z.object({
 });
 export const endpointHash = (endpoint: string) => createHash('sha256').update(endpoint).digest('hex');
 
-export async function sendPhonePush(userIds: string[], title: string, body: string) {
+export async function sendPhonePush(userIds: string[], title: string, body: string, url = "/settings?section=notifications") {
   if (isLocalPreview()) return { accepted: 0, failed: 0, localPreview: true };
   const keys = await pushKeys();
   const devices = (await query<{ endpoint_hash: string; subscription: webpush.PushSubscription }>(
@@ -57,7 +57,7 @@ export async function sendPhonePush(userIds: string[], title: string, body: stri
   // keep the push timeout from multiplying and delaying scale desk commands.
   await Promise.all(devices.map(async device => {
     try {
-      await webpush.sendNotification(device.subscription, JSON.stringify({ title, body, url: '/settings?section=notifications' }), {
+      await webpush.sendNotification(device.subscription, JSON.stringify({ title, body, url }), {
         TTL: 3600, timeout: 3000,
         vapidDetails: { subject: process.env.NITRO_PUSH_SUBJECT || 'https://mahaffeysusedparts.com', publicKey: keys.public_key, privateKey: keys.private_key },
       });

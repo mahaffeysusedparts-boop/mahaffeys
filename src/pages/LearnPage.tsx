@@ -14,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/context/AuthContext";
+import { AssignedTraining } from "@/components/learn/AssignedTraining";
 import { learnService, type LearnDraft, type LearnKind, type LearnResource } from "@/services/learnService";
 
 function canManage(role?: string) {
@@ -83,6 +84,7 @@ export default function LearnPage() {
               </div>
               {manage && <Button onClick={() => setEditing("new")} className="h-11 rounded-xl bg-emerald-600 font-bold text-white hover:bg-emerald-500"><Plus className="mr-2 h-4 w-4" />Add resource</Button>}
             </header>
+            <AssignedTraining />
             <label className="relative mt-4 block">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
               <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search guides" aria-label="Search guides" className="h-12 rounded-xl border-slate-700 bg-slate-900 pl-11 text-base text-white placeholder:text-slate-500" />

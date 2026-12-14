@@ -12,6 +12,7 @@ const ALLOWED_KEYS = new Set([
   "mahaffeys_shipments", "mahaffeys_mills", "mahaffeys_timeclock", "mahaffeys_checklists", "mahaffeys_tasks", "mahaffeys_equipment", "mahaffeys_maintenance_logs", "mahaffeys_rate_history",
   "mahaffeys_tools", "mahaffeys_tool_checkouts",
   "mahaffeys_operations_goals", "mahaffeys_operations_alert_rules", "mahaffeys_operations_alerts", "mahaffeys_operations_summaries",
+  "mahaffeys_scale_events", "mahaffeys_scale_journal_epoch",
 ]);
 
 const DEFAULT_LIMIT = 2000;

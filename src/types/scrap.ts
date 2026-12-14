@@ -716,6 +716,15 @@ export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'DONE';
 export type TaskPriority = 'LOW' | 'NORMAL' | 'HIGH';
 export interface YardTask { id: string; title: string; assigneeName?: string; priority: TaskPriority; status: TaskStatus; dueDate?: string; createdAt: string; }
 
+export interface ServiceItem {
+  id: string;
+  name: string;
+  intervalHours?: number;
+  intervalDays?: number;
+  lastServiceHours?: number;
+  lastServiceDate?: string;
+}
+
 export interface EquipmentItem {
   id: string;
   name: string;
@@ -723,7 +732,8 @@ export interface EquipmentItem {
   meterLabel: string;
   meterReading: number;
   lastServiceDate?: string;
-  nextServiceDue: string;
+  /** Blank until a service date is set. A blank date is not overdue. */
+  nextServiceDue?: string;
   // New optional fields for Fleet & Tools
   category?: 'Loader' | 'Forklift' | 'Tow Truck' | 'Crusher' | 'Other';
   make?: string;
@@ -735,6 +745,16 @@ export interface EquipmentItem {
   serviceIntervalHours?: number;
   serviceIntervalDays?: number;
   notes?: string;
+  serviceItems?: ServiceItem[];
+  /** Learn resource ids for this machine's manuals. */
+  learnResourceIds?: string[];
+  /** Certification type that authorizes a pre-use check (bobcat, track_hoe, front_end_loader). */
+  signoffTypeId?: string;
+  preUseChecklist?: string[];
+  failedPreUseCheck?: boolean;
+  failedPreUseSummary?: string;
+  /** Set when a failed pre-use check is what marked the machine down. */
+  downReason?: 'pre_use_check';
 }
 
 export interface MaintenanceLogEntry {
@@ -749,6 +769,7 @@ export interface MaintenanceLogEntry {
   cost?: number;
   vendor?: string;
   downtimeHours?: number;
+  serviceItemId?: string;
 }
 
 export type ToolStatus = 'Available' | 'Out' | 'Missing' | 'Retired';

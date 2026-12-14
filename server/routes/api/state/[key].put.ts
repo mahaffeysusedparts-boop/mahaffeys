@@ -5,6 +5,7 @@ import { auditFor, recordAudit } from "../../../utils/audit";
 import { withTransaction } from "../../../utils/db";
 import { protectFinancialState } from '../../../utils/financialState';
 import { METAL_PRICE_LAYOUT_KEY } from '../../../../src/utils/metalPriceLayout';
+import { stateWriteDenial } from '../../../../src/utils/stateAccess';
 
 const ALLOWED_KEYS = new Set([
   "mahaffeys_metals", METAL_PRICE_LAYOUT_KEY, "mahaffeys_car_rates", "mahaffeys_customers", "mahaffeys_tickets",
@@ -14,12 +15,15 @@ const ALLOWED_KEYS = new Set([
   "mahaffeys_shipments", "mahaffeys_mills", "mahaffeys_timeclock", "mahaffeys_checklists", "mahaffeys_tasks", "mahaffeys_equipment", "mahaffeys_maintenance_logs", "mahaffeys_rate_history",
   "mahaffeys_tools", "mahaffeys_tool_checkouts",
   "mahaffeys_operations_goals", "mahaffeys_operations_alert_rules", "mahaffeys_operations_alerts", "mahaffeys_operations_summaries",
+  "mahaffeys_scale_events", "mahaffeys_scale_journal_epoch",
 ]);
 
 export default defineHandler(async (event) => {
   const user = await requireUser(event);
   const key = getRouterParam(event, "key");
   if (!key || !ALLOWED_KEYS.has(key)) throw createError({ statusCode: 400, statusMessage: "Invalid shared data key" });
+  const denial = stateWriteDenial(user.role, key);
+  if (denial) throw createError({ statusCode: 403, statusMessage: denial });
   const body = await readBody<{ value?: unknown }>(event, { limit: 500 * 1024 * 1024 });
   if (!("value" in body)) throw createError({ statusCode: 400, statusMessage: "A value is required" });
   const now = new Date();

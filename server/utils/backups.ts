@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { withTransaction } from "./db";
 import { canonicalBackupTables, weightTicketBackupTables } from './buyingPriceSchema';
+import { dumpSupplementalTables } from './supplementalBackup';
 import { lockFinancialState } from './financialState';
 import { isLocalPreview, localPreviewDirectory } from './databaseMode';
 
@@ -51,6 +52,7 @@ export async function runBackup(): Promise<BackupResult> {
       const rows = await client.query(`SELECT * FROM "${table}"`);
       tables[table] = rows.rows.map((row)=>Object.fromEntries(Object.entries(row).map(([key,value])=>[key,Buffer.isBuffer(value)?{base64:value.toString('base64')}:value])));
     }
+    await dumpSupplementalTables(client, tables);
     return JSON.parse(JSON.stringify({state,tables})) as {state:Record<string,unknown>;tables:Record<string,unknown[]>};
   });
   const keyCounts = Object.fromEntries(Object.entries(data.state).map(([key,value])=>[key,Array.isArray(value)?value.length:1]));
