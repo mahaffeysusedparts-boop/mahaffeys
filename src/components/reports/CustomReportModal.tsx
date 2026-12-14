@@ -161,7 +161,7 @@ export const CustomReportModal: React.FC<CustomReportModalProps> = ({ open, onOp
       (result, tx) => {
         const name = tx.scaleName || "Unstamped";
         const entry = result[name] || { name, scaleIn: 0, scaleOut: 0 };
-        if (tx.type === "SCALE_IN") entry.scaleIn += 1;
+        if (tx.type === "SCALE_IN" || tx.type === "SPLIT_GROSS") entry.scaleIn += 1;
         else entry.scaleOut += 1;
         result[name] = entry;
         return result;

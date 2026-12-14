@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createError } from 'nitro/h3';
-import { canonicalBackupTables } from './buyingPriceSchema';
+import { canonicalBackupTables, weightTicketBackupTables } from './buyingPriceSchema';
 import { readBackupFile } from './backups';
 import { withTransaction } from './db';
 import { legacyFinancialFields, lockFinancialState, putState, stableFinancialJSON, stateValue } from './financialState';
@@ -39,7 +39,14 @@ export async function restoreServerBackup(fileName: string,userId: string) {
     const restoredDrawer = Array.isArray(backup.state.mahaffeys_cash_drawer)?backup.state.mahaffeys_cash_drawer:[];
     const drawerHashes = new Set(restoredDrawer.map(rowHash));
     if (drawer.some((row)=>!drawerHashes.has(rowHash(row)))) reject('Restore would remove recorded cash-drawer evidence. Use a newer snapshot.');
-    for (const table of canonicalBackupTables) {
+    for (const table of weightTicketBackupTables) {
+      const saved = backup.tables[table];
+      if (!Array.isArray(saved)) continue;
+      const current = wireRows((await client.query(`SELECT * FROM "${table}"`)).rows);
+      const hashes = new Set(saved.map(rowHash));
+      if (current.some((row)=>!hashes.has(rowHash(row)))) reject(`Restore would lose or change saved ${table}. Weight tickets are kept.`);
+    }
+    for (const table of [...canonicalBackupTables, ...weightTicketBackupTables.filter((table)=>Array.isArray(backup.tables[table]))]) {
       const columns = (await client.query('SELECT column_name,data_type FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=$1',[table])).rows;
       const validColumns = new Set(columns.map((row)=>row.column_name));
       const jsonColumns = new Set(columns.filter((row)=>['json','jsonb'].includes(row.data_type)).map((row)=>row.column_name));

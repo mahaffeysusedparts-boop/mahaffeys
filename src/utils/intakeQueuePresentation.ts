@@ -1,4 +1,5 @@
 import type { Ticket } from '../types/scrap';
+import { hasOpenSplit } from './splitWeigh';
 
 export function intakeAge(timestamp: string | undefined, now: number): string {
   const start = timestamp ? Date.parse(timestamp) : NaN;
@@ -11,6 +12,7 @@ export function intakeAge(timestamp: string | undefined, now: number): string {
 }
 export function queueStage(ticket: Ticket): string {
   if (ticket.pendingPlatformCapture) return 'Review platform batch';
+  if (hasOpenSplit(ticket.pendingSplitWeigh)) return 'Weighing in parts';
   if (ticket.scaleGrossInWeight != null && ticket.scaleTareOutWeight != null) return 'Confirm material grade';
   if (ticket.scaleGrossInWeight != null) return 'On yard · awaiting OUT';
   if (ticket.buying?.activeCycleId) return 'Active cycle · verification needed';

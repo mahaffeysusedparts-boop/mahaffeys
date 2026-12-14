@@ -122,7 +122,7 @@ export default function ReportsPage({ embedded = false }: { embedded?: boolean }
     active.forEach((ticket) => (ticket.weightTransactions || []).forEach((tx) => {
       const name = tx.scaleName || 'Unstamped';
       const entry = byName.get(name) ?? { name, scaleIn: 0, scaleOut: 0 };
-      if (tx.type === 'SCALE_IN') entry.scaleIn += 1; else entry.scaleOut += 1;
+      if (tx.type === 'SCALE_IN' || tx.type === 'SPLIT_GROSS') entry.scaleIn += 1; else entry.scaleOut += 1;
       byName.set(name, entry);
     }));
     return [...byName.values()].sort((a, b) => (b.scaleIn + b.scaleOut) - (a.scaleIn + a.scaleOut));

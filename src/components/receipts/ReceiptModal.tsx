@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { CheckPrintModal } from '@/components/receipts/CheckPrintModal';
 import { NetworkPrintButton } from '@/components/settings/NetworkPrintButton';
 import { BinReviewEvidence } from '@/components/intake/BinInspectionSummary';
+import { splitWeightText } from '@/utils/splitWeigh';
 import {
   Dialog,
   DialogContent,
@@ -215,6 +216,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ ticket, open, onOpen
                       </span>
                       {line.binReview && <div className="mt-2 text-[9px] font-normal text-slate-800"><BinReviewEvidence review={line.binReview} /><p>Measured net {line.netWeight.toLocaleString()} lb − items {line.deductionLbs.toLocaleString()} lb = payable {line.billableWeight.toLocaleString()} lb</p></div>}
                       {line.missingBinReview && <p className="mt-2 text-[9px] font-normal text-slate-800">No bin review; no item deduction. Explicitly acknowledged by {line.missingBinReview.actorName} at {new Date(line.missingBinReview.acknowledgedAt).toLocaleString()}.</p>}
+                      {line.splitWeight && <div className="mt-1 text-[9px] font-semibold uppercase text-slate-800">{splitWeightText(line.splitWeight).map((text) => <p key={text}>{text}</p>)}</div>}
                     </td>
                     <td className="py-1 text-right">{line.grossWeight.toLocaleString()} lb</td>
                     <td className="py-1 text-right">{line.tareWeight.toLocaleString()} lb</td>
@@ -244,6 +246,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ ticket, open, onOpen
             <p className="text-[8px] text-slate-500">
               IN (gross) and OUT (tare) are certified platform-scale readings captured at weigh-in and weigh-out.
               NET is the billable weight after any contamination deduction.
+              {ticket.splitWeighed ? ' A split weight lists each part and the total.' : ''}
             </p>
           </div>
         )}

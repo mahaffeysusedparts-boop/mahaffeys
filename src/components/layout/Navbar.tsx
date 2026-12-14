@@ -112,6 +112,7 @@ export const Navbar: React.FC = () => {
     { label: 'Compliance & NMVTIS', path: '/compliance', icon: ShieldCheck },
     { label: 'Cameras', path: '/cameras', icon: Camera },
     { label: 'Ticket Ledger', path: '/tickets', icon: Receipt },
+    { label: 'Weight Tickets', path: '/weight-tickets', icon: Scale },
     { label: 'Containers', path: '/containers', icon: Truck },
     { label: 'Cash Drawer', path: '/cash-drawer', icon: Banknote },
     { label: 'Yard Map', path: '/yard-map', icon: Map },

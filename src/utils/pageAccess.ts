@@ -61,6 +61,7 @@ export const PATH_TO_PAGE_KEY: Record<string, PageKey> = {
   '/bin-inspection': 'bin-inspection',
   '/scale-log': 'scale-log',
   '/tickets': 'tickets',
+  '/weight-tickets': 'tickets',
   '/cash-drawer': 'cash-drawer',
   '/customers': 'customers',
   '/cameras': 'cameras',
