@@ -34,6 +34,7 @@ const CamerasPage = lazy(() => import("./pages/CamerasPage"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
 const PendingApprovalPage = lazy(() => import("./pages/PendingApprovalPage"));
 const ShipmentsPage = lazy(() => import("./pages/ShipmentsPage"));
+const CopartPage = lazy(() => import("./pages/CopartPage"));
 const TeamOpsPage = lazy(() => import("./pages/TeamOpsPage"));
 const OperationsPage = lazy(() => import("./pages/OperationsPage"));
 const FleetPage = lazy(() => import("./pages/FleetPage"));
@@ -99,6 +100,7 @@ const App = () => (
               <Route path="/operations" element={guarded(<OperationsPage />, "operations")} />
               <Route path="/operations-review" element={guarded(<Navigate to="/analytics?section=operations" replace />, "operations-review")} />
               <Route path="/shipments" element={guarded(<ShipmentsPage />, "shipments")} />
+              <Route path="/copart" element={guarded(<CopartPage />, "copart")} />
               <Route path="/team" element={guarded(<TeamOpsPage />, "team")} />
               <Route path="/fleet" element={guarded(<FleetPage />, "fleet")} />
               <Route path="/learn" element={guarded(<LearnPage />, "learn")} />

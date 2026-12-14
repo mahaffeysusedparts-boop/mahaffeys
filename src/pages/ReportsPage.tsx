@@ -13,6 +13,7 @@ import {
   Activity, CarFront, Download, FileText, Printer, Receipt, Scale, TrendingDown, TrendingUp, Users, Wallet,
 } from 'lucide-react';
 import { CustomReportModal } from '@/components/reports/CustomReportModal';
+import { TrueProfitPanel } from '@/components/reports/TrueProfitPanel';
 import { displayPersonName } from '@/utils/displayName';
 
 const money = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number.isFinite(value) ? value : 0);
@@ -217,6 +218,8 @@ export default function ReportsPage({ embedded = false }: { embedded?: boolean }
             </Card>
           ))}
         </div>
+
+        <TrueProfitPanel days={days} />
 
         <Tabs defaultValue="overview">
           <TabsList className="bg-slate-900 h-auto flex-wrap gap-1">

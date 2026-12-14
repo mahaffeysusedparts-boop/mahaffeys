@@ -55,6 +55,7 @@ import {
   RadioTower,
   Search,
   BookOpen,
+  Gavel,
 } from 'lucide-react';
 
 export const Navbar: React.FC = () => {
@@ -116,6 +117,7 @@ export const Navbar: React.FC = () => {
     { label: 'Cash Drawer', path: '/cash-drawer', icon: Banknote },
     { label: 'Yard Map', path: '/yard-map', icon: Map },
     { label: 'Mill Shipments', path: '/shipments', icon: Truck },
+    { label: 'Copart', path: '/copart', icon: Gavel },
     { label: 'Analytics', path: '/analytics', icon: BarChart3 },
     { label: 'Team Ops', path: '/team', icon: ClipboardList },
     { label: 'Fleet & Tools', path: '/fleet', icon: Wrench },
