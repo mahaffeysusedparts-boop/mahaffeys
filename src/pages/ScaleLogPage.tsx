@@ -212,7 +212,7 @@ export default function ScaleLogPage({ embedded = false }: { embedded?: boolean 
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-2xl font-bold text-white tracking-tight">Weight Activity Journal</h1>
+                <h1 className="text-2xl font-bold text-white tracking-tight">Scale activity</h1>
                 <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-[10px] font-mono uppercase tracking-widest">
                   Auto-Logged
                 </Badge>

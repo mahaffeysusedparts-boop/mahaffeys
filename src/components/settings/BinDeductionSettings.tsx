@@ -15,7 +15,7 @@ export function BinDeductionSettings() {
       </p>
       {presets.query.isPending && <p>Loading presets…</p>}
       {presets.query.isError && <p role="alert">Could not load presets. <Button type="button" className="ml-2 h-11 rounded-xl" onClick={() => presets.query.refetch()}>Retry</Button></p>}
-      {catalog && <>
+      {catalog?.items && <>
         <p className="text-sm">Catalog revision {presets.query.data?.revision ?? catalog.revision}</p>
         <BinPresetBoard tone="dark" catalog={catalog} onCatalogChange={presets.update} />
         <div className="flex flex-wrap gap-3 pb-16 xl:pb-0">

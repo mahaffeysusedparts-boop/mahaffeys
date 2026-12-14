@@ -53,7 +53,7 @@ test('Administrator inspects network settings and confirms an app-only restart',
   const calls = await mockServer(page);
   await page.goto('/settings?section=server');
   const panel = page.getByRole('region', { name: 'Guarded host management' });
-  await expect(panel.getByText('Host connected', { exact: true })).toBeVisible();
+  await expect(panel.getByText('Connected to this server', { exact: true })).toBeVisible();
   await panel.getByRole('button', { name: 'Run diagnostics', exact: true }).click();
   await expect(page.getByTestId('host-diagnostic-report')).toContainText('eno1 UP');
   await panel.getByRole('button', { name: 'Restart app', exact: true }).click();
@@ -69,7 +69,7 @@ test('Administrator verifies a revision before deploying and can roll back its j
   const calls = await mockServer(page);
   await page.goto('/settings?section=server');
   const panel = page.getByRole('region', { name: 'Guarded host management' });
-  await expect(panel.getByText('Host connected', { exact: true })).toBeVisible();
+  await expect(panel.getByText('Connected to this server', { exact: true })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Deploy verified plan', exact: true })).toBeDisabled();
   await panel.getByLabel('Exact Git commit').fill('a'.repeat(40));
   await panel.getByRole('button', { name: 'Verify revision', exact: true }).click();
@@ -91,7 +91,7 @@ test('Unavailable host connector disables live actions while keeping existing ad
   const calls = await mockServer(page, false);
   await page.goto('/settings?section=server');
   const panel = page.getByRole('region', { name: 'Guarded host management' });
-  await expect(panel.getByText('Host connector unavailable', { exact: true })).toBeVisible();
+  await expect(panel.getByText('Not connected to this server', { exact: true })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Restart app', exact: true })).toBeDisabled();
   await expect(panel.getByRole('button', { name: 'Run diagnostics', exact: true })).toBeDisabled();
   await expect(panel.getByRole('link', { name: 'Manage app settings' })).toBeVisible();

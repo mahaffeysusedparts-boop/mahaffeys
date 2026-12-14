@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatUsd, moneyTone } from "@/utils/money";
+import { blankBillCounts, blankCashAdd } from "@/utils/cashCount";
 
 export default function CashDrawerPage() {
   const [logs, setLogs] = useState<CashDrawerLog[]>([]);
@@ -44,17 +45,16 @@ export default function CashDrawerPage() {
   const [auditExpectedBalance,setAuditExpectedBalance] = useState<number|null>(null);
   const [zReportOpen, setZReportOpen] = useState(false);
 
-  // Replenish form
-  const [addAmount, setAddAmount] = useState(2000);
-  const [addNotes, setAddNotes] = useState("Armored vault cash replenishment");
-
-  // Reconcile physical bill count state
-  const [bills100, setBills100] = useState(25);
-  const [bills50, setBills50] = useState(10);
-  const [bills20, setBills20] = useState(40);
-  const [bills10, setBills10] = useState(20);
-  const [bills5, setBills5] = useState(10);
-  const [bills1, setBills1] = useState(50);
+  const blankCash = blankCashAdd();
+  const blankBills = blankBillCounts();
+  const [addAmount, setAddAmount] = useState(blankCash.amount);
+  const [addNotes, setAddNotes] = useState(blankCash.notes);
+  const [bills100, setBills100] = useState(blankBills.bills100);
+  const [bills50, setBills50] = useState(blankBills.bills50);
+  const [bills20, setBills20] = useState(blankBills.bills20);
+  const [bills10, setBills10] = useState(blankBills.bills10);
+  const [bills5, setBills5] = useState(blankBills.bills5);
+  const [bills1, setBills1] = useState(blankBills.bills1);
 
   const loadData = () => {
     setLogs(storageService.getCashDrawerLogs());
@@ -71,15 +71,19 @@ export default function CashDrawerPage() {
 
   // Add Cash Replenishment
   const handleAddCash = async () => {
-    if (addAmount <= 0 || !Number.isFinite(addAmount)) {
+    const amount = Number(addAmount);
+    if (amount <= 0 || !Number.isFinite(amount)) {
       toast.error("Please enter a valid cash amount");
       return;
     }
-    try {await recordDrawerEntry({type:'VAULT_REPLENISHMENT',amount:Math.abs(addAmount),notes:addNotes,expectedBalance:currentBalance});}
+    try {await recordDrawerEntry({type:'VAULT_REPLENISHMENT',amount:Math.abs(amount),notes:addNotes,expectedBalance:currentBalance});}
     catch(error) {toast.error(error instanceof Error?error.message:'Drawer update was not confirmed; refresh before another physical cash transfer');return;}
     loadData();
     setAddModalOpen(false);
-    toast.success(`Added $${addAmount.toFixed(2)} to Cash Drawer Vault`);
+    toast.success(`Added $${amount.toFixed(2)} to the cash drawer`);
+    const reset = blankCashAdd();
+    setAddAmount(reset.amount);
+    setAddNotes(reset.notes);
   };
 
   // Reconcile Audit
@@ -113,7 +117,6 @@ export default function CashDrawerPage() {
       <Navbar />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-        <BuyingPaymentsPanel onPaid={loadData}/>
         {/* Header Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900 p-5 rounded-2xl border border-slate-800 shadow-xl">
           <div className="flex items-center gap-3">
@@ -123,14 +126,14 @@ export default function CashDrawerPage() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-2xl font-bold text-white tracking-tight">
-                  Paymaster Cash Drawer & Vault Station
+                  Cash Drawer
                 </h1>
                 <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-xs">
                   REAL-TIME BALANCING
                 </Badge>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Manage cash floats, automatic payout disbursements, armored vault additions, and physical bill counts
+                Count the drawer, add cash, and close the day. Payment rules are noted below.
               </p>
             </div>
           </div>
@@ -145,7 +148,7 @@ export default function CashDrawerPage() {
             </Button>
 
             <Button
-              onClick={() => {setAuditExpectedBalance(currentBalance);setReconcileModalOpen(true);}}
+              onClick={() => { const fresh = blankBillCounts(); setBills100(fresh.bills100); setBills50(fresh.bills50); setBills20(fresh.bills20); setBills10(fresh.bills10); setBills5(fresh.bills5); setBills1(fresh.bills1); setAuditExpectedBalance(currentBalance); setReconcileModalOpen(true); }}
               variant="outline"
               className="border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold gap-1.5"
             >
@@ -153,7 +156,7 @@ export default function CashDrawerPage() {
             </Button>
 
             <Button
-              onClick={() => setAddModalOpen(true)}
+              onClick={() => { const fresh = blankCashAdd(); setAddAmount(fresh.amount); setAddNotes(fresh.notes); setAddModalOpen(true); }}
               className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs gap-1.5 shadow-lg shadow-emerald-950"
             >
               <Vault className="w-4 h-4" /> Add Cash Float
@@ -170,7 +173,7 @@ export default function CashDrawerPage() {
                 <p className={`text-3xl font-black font-mono mt-1 ${moneyTone(currentBalance, "text-emerald-400")}`}>
                   {formatUsd(currentBalance)}
                 </p>
-                <p className="text-[11px] text-slate-500 mt-1">Available for customer cash vouchers</p>
+                <p className="text-[11px] text-slate-500 mt-1">Cash on hand for payouts</p>
               </div>
               <div className="p-3.5 rounded-2xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                 <Banknote className="w-8 h-8" />
@@ -203,7 +206,7 @@ export default function CashDrawerPage() {
           <Card className="bg-slate-900 border-slate-800 text-white">
             <CardContent className="p-5 flex items-center justify-between">
               <div>
-                <p className="text-xs text-slate-400 font-medium">Vault Additions Today</p>
+                <p className="text-xs text-slate-400 font-medium">Cash added today</p>
                 <p className="text-2xl font-black text-sky-400 font-mono mt-1">
                   $
                   {todaysLogs
@@ -219,6 +222,8 @@ export default function CashDrawerPage() {
             </CardContent>
           </Card>
         </div>
+
+        <BuyingPaymentsPanel onPaid={loadData}/>
 
         {/* Transaction History Log Table */}
         <Card className="bg-slate-900 border-slate-800 text-white shadow-xl overflow-hidden">
@@ -304,7 +309,7 @@ export default function CashDrawerPage() {
         <DialogContent className="bg-slate-950 text-slate-100 border-slate-800 sm:max-w-[420px]">
           <DialogHeader>
             <DialogTitle className="text-base font-bold text-white flex items-center gap-2">
-              <Vault className="w-5 h-5 text-emerald-400" /> Vault Cash Replenishment
+              <Vault className="w-5 h-5 text-emerald-400" /> Add cash
             </DialogTitle>
           </DialogHeader>
 
@@ -314,7 +319,7 @@ export default function CashDrawerPage() {
               <Input
                 type="number"
                 value={addAmount}
-                onChange={(e) => setAddAmount(parseFloat(e.target.value) || 0)}
+                onChange={(e) => setAddAmount(e.target.value)}
                 className="bg-slate-900 border-slate-800 text-emerald-400 font-bold font-mono text-base mt-1"
               />
             </div>

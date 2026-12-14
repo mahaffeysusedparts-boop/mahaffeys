@@ -164,7 +164,7 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-2xl font-bold text-white tracking-tight">
-                  User Management & Workstation Access Control
+                  User access
                 </h1>
                 <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-xs">
                   ADMIN SECURITY
@@ -508,21 +508,23 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
             <div className="space-y-3.5 py-2">
               <div className="space-y-1.5">
                 <Label htmlFor="new-full-name" className="text-xs text-slate-300">Full name</Label>
-                <Input id="new-full-name" value={createForm.fullName} onChange={(e) => setCreateForm({ ...createForm, fullName: e.target.value })} placeholder="Jane Operator" className="bg-slate-950 border-slate-700 text-white text-sm" />
+                <Input id="new-full-name" value={createForm.fullName} onChange={(e) => setCreateForm({ ...createForm, fullName: e.target.value })} placeholder="" className="bg-slate-950 border-slate-700 text-white text-sm" />
+                <p className="mt-1 text-[11px] text-slate-400">The person’s real name.</p>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label htmlFor="new-username" className="text-xs text-slate-300">Username</Label>
-                  <Input id="new-username" value={createForm.username} onChange={(e) => setCreateForm({ ...createForm, username: e.target.value })} placeholder="joperator" className="bg-slate-950 border-slate-700 text-white text-sm" />
+                  <Input id="new-username" value={createForm.username} onChange={(e) => setCreateForm({ ...createForm, username: e.target.value })} placeholder="" className="bg-slate-950 border-slate-700 text-white text-sm" />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="new-email" className="text-xs text-slate-300">Email (optional)</Label>
-                  <Input id="new-email" type="email" value={createForm.email} onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })} placeholder="jane@yard.com" className="bg-slate-950 border-slate-700 text-white text-sm" />
+                  <Input id="new-email" type="email" value={createForm.email} onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })} placeholder="" className="bg-slate-950 border-slate-700 text-white text-sm" />
                 </div>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="new-password" className="text-xs text-slate-300">Temporary password (min 8 characters)</Label>
-                <Input id="new-password" type="password" value={createForm.password} onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })} placeholder="••••••••" className="bg-slate-950 border-slate-700 text-white text-sm" />
+                <Input id="new-password" type="password" value={createForm.password} onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })} placeholder="" className="bg-slate-950 border-slate-700 text-white text-sm" />
+                <p className="mt-1 text-[11px] text-slate-400">At least 8 characters. The box is empty until you type.</p>
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs text-slate-300">Role &amp; permissions</Label>

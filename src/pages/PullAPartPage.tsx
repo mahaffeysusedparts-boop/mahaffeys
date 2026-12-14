@@ -73,6 +73,8 @@ import {
 import { BulkVehicleUploadModal } from "@/components/inventory/BulkVehicleUploadModal";
 import { toast } from "sonner";
 import { Link, useSearchParams } from 'react-router-dom';
+import { gatePassFee, gatePassIdNumber, gatePassLabel } from '@/utils/gatePass';
+import { formatUsd } from '@/utils/money';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchYardVehicles } from '@/services/vehicleRecordService';
 import { VehicleScannerDialog } from '@/components/inventory/VehicleScannerDialog';
@@ -420,9 +422,17 @@ export default function PullAPartPage() {
     setCoreCustId("");
   };
 
+  const admissionFee = gatePassFee(storageService.getSettings().admissionFeeUsd);
+
   const handleIssuePass = () => {
-    if (!passCustName.trim()) {
-      toast.error("Puller name is required for yard admission pass");
+    const name = passCustName.trim();
+    const idNumber = gatePassIdNumber(passCustId);
+    if (!name) {
+      toast.error("Enter the visitor's name");
+      return;
+    }
+    if (!idNumber) {
+      toast.error("Enter the ID number from their license");
       return;
     }
     if (!waiverSigned) {
@@ -431,12 +441,13 @@ export default function PullAPartPage() {
     }
 
     const currentOp = storageService.getSettings().operatorName;
+    const feePaid = gatePassFee(storageService.getSettings().admissionFeeUsd);
     const newPass: AdmissionPass = {
       id: `pass-${Date.now()}`,
-      customerName: passCustName,
-      customerIdNumber: passCustId || "DL-VERIFIED",
+      customerName: name,
+      customerIdNumber: idNumber,
       passDate: new Date().toISOString(),
-      feePaid: 2.00,
+      feePaid,
       waiverSigned: true,
       operatorName: currentOp,
     };
@@ -444,7 +455,7 @@ export default function PullAPartPage() {
     storageService.saveAdmissionPass(newPass);
     loadData();
     setPassModalOpen(false);
-    toast.success(`Issued $2.00 Gate Pass Wristband for ${passCustName}!`);
+    toast.success(feePaid > 0 ? `Issued ${formatUsd(feePaid)} gate pass for ${name}` : `Issued a free gate pass for ${name}`);
     setPassCustName("");
     setPassCustId("");
   };
@@ -494,7 +505,7 @@ export default function PullAPartPage() {
         className="hidden"
       />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      <main className="min-w-0 flex-1 max-w-7xl w-full mx-auto overflow-x-hidden px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         
         {/* Header Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900 p-5 rounded-2xl border border-slate-800 shadow-xl">
@@ -505,7 +516,7 @@ export default function PullAPartPage() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-2xl font-bold text-white tracking-tight">
-                  Parts Processor & Yard Workstation
+                  Junk Yard Cars
                 </h1>
                 <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-xs">
                   DISMANTLING & INVENTORY
@@ -542,7 +553,7 @@ export default function PullAPartPage() {
               onClick={() => setPassModalOpen(true)}
               className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs gap-1.5 shadow-lg shadow-amber-950"
             >
-              <TicketIcon className="w-4 h-4" /> Issue $2.00 Gate Pass
+              <TicketIcon className="w-4 h-4" /> {gatePassLabel(admissionFee)}
             </Button>
             <Button
               onClick={() => setCoreModalOpen(true)}
@@ -639,7 +650,7 @@ export default function PullAPartPage() {
 
         {/* Main Tabs Suite */}
         <Tabs defaultValue="finder" className="space-y-6">
-          <TabsList className="bg-slate-900 border border-slate-800 p-1 rounded-xl">
+          <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 rounded-xl border border-slate-800 bg-slate-900 p-1">
             <TabsTrigger value="finder" className="data-[state=active]:bg-amber-600 data-[state=active]:text-white text-xs gap-1.5">
               <Car className="w-3.5 h-3.5" /> Yard Vehicle Inventory & Dismantling Workstation ({vehicles.length})
             </TabsTrigger>
@@ -691,7 +702,7 @@ export default function PullAPartPage() {
                       placeholder="Search vehicle, VIN, origin..."
                       value={vehSearch}
                       onChange={(e) => setVehSearch(e.target.value)}
-                      className="bg-slate-950 border-slate-800 text-xs pl-8 w-64"
+                      className="w-full bg-slate-950 border-slate-800 text-xs pl-8 sm:w-64"
                     />
                   </div>
                   <Button
@@ -713,6 +724,7 @@ export default function PullAPartPage() {
               </CardHeader>
 
               <CardContent className="p-0">
+                <div className="overflow-x-auto">
                 <Table>
                   <TableHeader className="bg-slate-950">
                     <TableRow className="border-slate-800 text-xs">
@@ -901,6 +913,7 @@ export default function PullAPartPage() {
                     )}
                   </TableBody>
                 </Table>
+                </div>
               </CardContent>
             </Card>
           </TabsContent>
@@ -965,7 +978,7 @@ export default function PullAPartPage() {
               <CardHeader className="py-4 px-6 bg-slate-950/60 border-b border-slate-800 flex items-center justify-between">
                 <div>
                   <CardTitle className="text-base font-bold text-white flex items-center gap-2">
-                    <TicketIcon className="w-5 h-5 text-purple-400" /> Pull-A-Part $2.00 Yard Gate Admission Wristbands
+                    <TicketIcon className="w-5 h-5 text-purple-400" /> {gatePassLabel(admissionFee).replace('Issue ', '')}
                   </CardTitle>
                 </div>
                 <Button

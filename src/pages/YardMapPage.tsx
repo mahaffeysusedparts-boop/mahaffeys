@@ -45,7 +45,7 @@ export default function YardMapPage() {
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">Yard Map Builder</h1>
+                  <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">Yard Map</h1>
                   <Badge className="rounded-full border-sky-500/30 bg-sky-500/10 text-sky-300"><Sparkles className="mr-1 h-3 w-3" /> Interactive</Badge>
                 </div>
                 <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-400">Design the yard visually, position cars and scrap storage, then connect each marker to live inventory.</p>

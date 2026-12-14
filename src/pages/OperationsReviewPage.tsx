@@ -84,7 +84,7 @@ export default function OperationsReviewPage({ embedded = false }: { embedded?: 
             <div>
               <p className="font-mono text-[10px] uppercase tracking-wider text-emerald-400">Operational review</p>
               <h1 className="text-2xl font-black sm:text-3xl tracking-tight">
-                Operations hiccups &amp; payout reconciliation
+                Operations review
               </h1>
               <p className="mt-1 text-xs text-slate-400">
                 Review operational issues and reconcile financial discrepancies

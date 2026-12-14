@@ -44,9 +44,9 @@ export function MobileQuickActions() {
   ];
 
   return (
-    <div className="mobile-quick-actions fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 flex flex-col items-end gap-3 xl:hidden">
+    <div className="mobile-quick-actions fixed left-[max(1rem,env(safe-area-inset-left))] bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 flex flex-col items-start gap-3 xl:hidden">
       {/* Only mount expanded links when they can be seen and used. */}
-      {open && <div className="flex max-h-[65dvh] flex-col items-end gap-2.5 overflow-y-auto">
+      {open && <div className="flex max-h-[65dvh] flex-col items-start gap-2.5 overflow-y-auto">
         {actions.filter(action => action.to === '/inventory' || (user?.status === 'approved' && hasPageAccess(user.role, PATH_TO_PAGE_KEY[action.to], storageService.getSettings().rolePageAccess))).map((action) => {
           const Icon = action.icon;
           return (

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { Navbar } from "@/components/layout/Navbar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -29,14 +30,16 @@ export function FleetPage() {
   const overdueCheckouts = getOverdueCheckouts();
 
   return (
-    <div className="space-y-6">
+    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <Navbar />
+    <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <Wrench className="h-7 w-7" />
             Fleet & Tools
           </h1>
-          <p className="text-muted-foreground">
+          <p className="text-slate-400">
             Equipment service schedules, maintenance history, and tool checkout tracking.
           </p>
         </div>
@@ -113,6 +116,7 @@ export function FleetPage() {
         tools={tools}
         onSaved={() => { setRefreshKey((k) => k + 1); }}
       />
+    </main>
     </div>
   );
 }

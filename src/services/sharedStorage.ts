@@ -106,7 +106,7 @@ function removeLegacyDemoData(key: string, value: unknown): unknown {
   if (key === "mahaffeys_settings" && isRecord(value) && value.yardName === "Apex Metal & Auto Recyclers") {
     return {
       ...value,
-      yardName: "My Recycling Yard",
+      yardName: "Mahaffey's Used Cars & Parts",
       address: "",
       cityStateZip: "",
       phone: "",

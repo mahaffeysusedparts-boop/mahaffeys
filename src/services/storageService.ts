@@ -33,6 +33,7 @@ import type {
   YardMapItem,
 } from "@/types/scrap";
 import { METAL_PRICE_LAYOUT_KEY, readMetalPriceLayout } from "@/utils/metalPriceLayout";
+import { DEFAULT_YARD_NAME } from "@/utils/staffLinks";
 import type {
   ReconciliationEntry,
   OperationalHiccup,
@@ -135,7 +136,7 @@ function clearKeys(keys: string[]): void {
 const MAX_SCALE_EVENTS = 500;
 
 const DEFAULT_SETTINGS: YardSettings = {
-  yardName: "My Recycling Yard",
+  yardName: DEFAULT_YARD_NAME,
   address: "",
   cityStateZip: "",
   phone: "",

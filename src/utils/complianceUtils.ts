@@ -369,6 +369,16 @@ export function isNmvtisBannerActive(status: NmvtisStatus): boolean {
   return status.isOverdue || status.daysUntilDue <= 7;
 }
 
+/** A report is current only after a batch has been exported and the next due date has not passed. */
+export function isNmvtisReportCurrent(status: NmvtisStatus): boolean {
+  return status.lastBatchDate != null && !status.isOverdue;
+}
+
+/** Do not warn about a federal deadline when no vehicles are waiting to be reported. */
+export function shouldShowNmvtisWarning(status: NmvtisStatus, pendingVehicles: number): boolean {
+  return pendingVehicles > 0 && isNmvtisBannerActive(status);
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // NMVTIS readiness & report lifecycle
 // ─────────────────────────────────────────────────────────────────────────────

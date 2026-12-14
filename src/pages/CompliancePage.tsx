@@ -9,7 +9,8 @@ import {
   downloadFile,
   getCurrentOperatorName,
   getNmvtisStatus,
-  isNmvtisBannerActive,
+  isNmvtisReportCurrent,
+  shouldShowNmvtisWarning,
 } from "@/utils/complianceUtils";
 import { buildEvidencePackage, downloadEvidencePackage, EVIDENCE_MAX_TICKETS } from "@/utils/evidencePackage";
 import {
@@ -158,7 +159,8 @@ export const CompliancePage: React.FC = () => {
   );
 
   const nmvtisStatus = getNmvtisStatus(logs, yardSettings);
-  const nmvtisBannerActive = isNmvtisBannerActive(nmvtisStatus);
+  const nmvtisBannerActive = shouldShowNmvtisWarning(nmvtisStatus, pendingCount);
+  const nmvtisReportCurrent = isNmvtisReportCurrent(nmvtisStatus);
 
   const reportedCount = readinessSummary.pendingExport;
   const confirmedCount = vehicleTickets.filter((t) => calculateReadiness(t).isConfirmed).length;
@@ -425,11 +427,13 @@ export const CompliancePage: React.FC = () => {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-2xl font-black text-white tracking-tight">
-                  NMVTIS Compliance & Legal Hub
+                  Compliance & NMVTIS
                 </h1>
+                {nmvtisReportCurrent && (
                 <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40 text-xs">
-                  FEDERAL AUTO SALVAGE COMPLIANT
+                  Report is current
                 </Badge>
+                )}
               </div>
               <p className="text-xs text-slate-400 mt-1">
                 National Motor Vehicle Title Information System (NMVTIS) Batch Reporter & State Anti-Theft Registry
@@ -503,7 +507,7 @@ export const CompliancePage: React.FC = () => {
               size="sm"
               onClick={() => setReportAllOpen(true)}
               disabled={pendingCount === 0}
-              className={`text-white font-bold text-xs shrink-0 ${
+              className={`text-white font-bold text-xs shrink-0 disabled:opacity-40 ${
                 nmvtisStatus.isOverdue ? "bg-rose-600 hover:bg-rose-500" : "bg-amber-600 hover:bg-amber-500"
               }`}
             >

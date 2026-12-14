@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   getNmvtisStatus,
   isNmvtisBannerActive,
+  isNmvtisReportCurrent,
+  shouldShowNmvtisWarning,
   calculateReadiness,
   getReportStatus,
   validateExportBatch,
@@ -190,6 +192,24 @@ describe('getNmvtisStatus', () => {
       new Date('2026-01-10T10:00:00')
     );
     expect(isNmvtisBannerActive(status)).toBe(false);
+  });
+
+  it('does not call the yard compliant or overdue when no cars are waiting', () => {
+    const overdue = getNmvtisStatus([], settings({ nmvtisReportingDayOfMonth: 1 }), new Date('2026-12-08T15:00:00'));
+    expect(overdue.isOverdue).toBe(true);
+    expect(isNmvtisReportCurrent(overdue)).toBe(false);
+    expect(shouldShowNmvtisWarning(overdue, 0)).toBe(false);
+    expect(shouldShowNmvtisWarning(overdue, 2)).toBe(true);
+  });
+
+  it('calls the report current only after a batch that is not past due', () => {
+    const current = getNmvtisStatus(
+      [log('2026-12-01T15:00:00Z')],
+      settings({ nmvtisReportingDayOfMonth: 1 }),
+      new Date('2026-12-08T15:00:00'),
+    );
+    expect(isNmvtisReportCurrent(current)).toBe(true);
+    expect(shouldShowNmvtisWarning(current, 1)).toBe(false);
   });
 });
 

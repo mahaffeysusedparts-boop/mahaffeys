@@ -312,7 +312,7 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
               </h1>
             </div>
             <p className="text-xs text-slate-400 mt-1">
-              Live yard rate sheets for scrap metal grades ($/lb), car salvage ($/ton), and catalytic converter OEM precious metal estimates
+                    Scrap metal prices, car prices, and the catalytic converter code list. The code list is the yard’s own list, not a live metal market.
             </p>
           </div>
 
@@ -514,40 +514,6 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
 
           {/* TAB 3: CATALYTIC CONVERTER OEM SERIAL LOOKUP */}
           <TabsContent value="cats" className="space-y-6">
-            
-            {/* Live Precious Metals Spot Prices Bar */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <Card className="bg-slate-900 border-purple-500/30 text-white">
-                <CardContent className="p-4 flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">PLATINUM (Pt) SPOT</span>
-                    <p className="text-xl font-black text-purple-300 font-mono mt-0.5">$982.50 / oz</p>
-                  </div>
-                  <Badge className="bg-purple-950 text-purple-300 border-purple-500/40">Pt 78</Badge>
-                </CardContent>
-              </Card>
-
-              <Card className="bg-slate-900 border-purple-500/30 text-white">
-                <CardContent className="p-4 flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">PALLADIUM (Pd) SPOT</span>
-                    <p className="text-xl font-black text-sky-300 font-mono mt-0.5">$1,045.00 / oz</p>
-                  </div>
-                  <Badge className="bg-sky-950 text-sky-300 border-sky-500/40">Pd 46</Badge>
-                </CardContent>
-              </Card>
-
-              <Card className="bg-slate-900 border-purple-500/30 text-white">
-                <CardContent className="p-4 flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">RHODIUM (Rh) SPOT</span>
-                    <p className="text-xl font-black text-emerald-300 font-mono mt-0.5">$4,750.00 / oz</p>
-                  </div>
-                  <Badge className="bg-emerald-950 text-emerald-300 border-emerald-500/40">Rh 45</Badge>
-                </CardContent>
-              </Card>
-            </div>
-
             {/* Main Table & Search */}
             <Card className="bg-slate-900 border-slate-800 text-white shadow-xl overflow-hidden">
               <CardHeader className="py-4 px-6 bg-slate-950/60 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

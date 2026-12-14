@@ -126,7 +126,7 @@ export default function ContainersPage() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-2xl font-bold text-white tracking-tight">
-                  Roll-Off Dumpster & Commercial Dispatch Hub
+                  Containers
                 </h1>
                 <Badge className="bg-indigo-500/20 text-indigo-300 border-indigo-500/40 text-xs">
                   COMMERCIAL FLEET

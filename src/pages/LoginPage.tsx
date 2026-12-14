@@ -51,10 +51,12 @@ export default function LoginPage() {
   const [setupUsername, setSetupUsername] = useState("admin");
   const [setupPassword, setSetupPassword] = useState("");
   const [setupEmail, setSetupEmail] = useState("");
+  const [setupError, setSetupError] = useState("");
 
   // Login State
   const [loginUsername, setLoginUsername] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
+  const [loginError, setLoginError] = useState("");
   const [pinSignIn, setPinSignIn] = useState(false);
   const [usePin, setUsePin] = useState(false);
   const [pinBusy, setPinBusy] = useState(false);
@@ -65,15 +67,17 @@ export default function LoginPage() {
   const [regPassword, setRegPassword] = useState("");
   const [regEmail, setRegEmail] = useState("");
   const [regRole, setRegRole] = useState<UserRole>("scale_operator");
+  const [registerError, setRegisterError] = useState("");
 
   const handleSetupAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSetupError("");
     if (!setupFullName.trim() || !setupUsername.trim() || !setupPassword) {
-      toast.error("All required fields must be filled");
+      setSetupError("Name, username, and password are required.");
       return;
     }
     if (setupPassword.length < 8) {
-      toast.error("Password must be at least 8 characters");
+      setSetupError("Password must be at least 8 characters.");
       return;
     }
 
@@ -95,8 +99,9 @@ export default function LoginPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    setLoginError("");
     if (!loginUsername.trim() || !loginPassword) {
-      toast.error("Username and password are required");
+      setLoginError("Username and password are required.");
       return;
     }
 
@@ -124,12 +129,13 @@ export default function LoginPage() {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
+    setRegisterError("");
     if (!regFullName.trim() || !regUsername.trim() || !regPassword) {
-      toast.error("Please fill in all required fields");
+      setRegisterError("Name, username, and password are required.");
       return;
     }
     if (regPassword.length < 8) {
-      toast.error("Password must be at least 8 characters");
+      setRegisterError("Password must be at least 8 characters.");
       return;
     }
 
@@ -183,10 +189,10 @@ export default function LoginPage() {
             <Scale className="w-8 h-8 text-white" />
           </div>
           <h1 className="text-3xl font-extrabold text-white tracking-tight font-mono">
-            Mahaffeys Local
+            Mahaffey's
           </h1>
           <p className="text-xs text-slate-400">
-            Industrial Scrap Yard Scale, Auto Salvage & Compliance Suite
+            Used Cars & Parts · Lancaster, SC
           </p>
         </div>
 
@@ -214,7 +220,7 @@ export default function LoginPage() {
                   <Input
                     value={setupFullName}
                     onChange={(e) => setSetupFullName(e.target.value)}
-                    placeholder="e.g. Marcus Vance (Owner)"
+                    placeholder=""
                     className="bg-slate-950 border-slate-800 text-white text-xs mt-1 h-10"
                   />
                 </div>
@@ -236,9 +242,11 @@ export default function LoginPage() {
                       type="password"
                       value={setupPassword}
                       onChange={(e) => setSetupPassword(e.target.value)}
-                      placeholder="••••••••"
+                      placeholder=""
                       className="bg-slate-950 border-slate-800 text-white text-xs mt-1 h-10"
                     />
+                    <p className="mt-1 text-[11px] text-slate-400">At least 8 characters.</p>
+                    {setupError && <p role="alert" className="mt-1 text-[11px] text-amber-300">{setupError}</p>}
                   </div>
                 </div>
 
@@ -248,7 +256,7 @@ export default function LoginPage() {
                     type="email"
                     value={setupEmail}
                     onChange={(e) => setSetupEmail(e.target.value)}
-                    placeholder="admin@mahaffeys.local"
+                    placeholder=""
                     className="bg-slate-950 border-slate-800 text-white text-xs mt-1 h-10"
                   />
                 </div>
@@ -283,7 +291,7 @@ export default function LoginPage() {
                     <Input
                       value={loginUsername}
                       onChange={(e) => setLoginUsername(e.target.value)}
-                      placeholder="e.g. admin or scale_tech1"
+                      placeholder=""
                       className="bg-slate-950 border-slate-800 text-white text-xs mt-1 h-10"
                     />
                   </div>
@@ -294,9 +302,10 @@ export default function LoginPage() {
                       type="password"
                       value={loginPassword}
                       onChange={(e) => setLoginPassword(e.target.value)}
-                      placeholder="••••••••"
+                      placeholder=""
                       className="bg-slate-950 border-slate-800 text-white text-xs mt-1 h-10"
                     />
+                    {loginError && <p role="alert" className="mt-1 text-[11px] text-amber-300">{loginError}</p>}
                   </div>
 
                   <Button
@@ -322,7 +331,7 @@ export default function LoginPage() {
                     <Input
                       value={regFullName}
                       onChange={(e) => setRegFullName(e.target.value)}
-                      placeholder="e.g. Sam Taylor"
+                      placeholder=""
                       className="bg-slate-950 border-slate-800 text-white text-xs mt-1 h-10"
                     />
                   </div>
@@ -333,7 +342,7 @@ export default function LoginPage() {
                       <Input
                         value={regUsername}
                         onChange={(e) => setRegUsername(e.target.value)}
-                        placeholder="e.g. scale_sam"
+                        placeholder=""
                         className="bg-slate-950 border-slate-800 text-white font-mono text-xs mt-1 h-10"
                       />
                     </div>
@@ -344,11 +353,13 @@ export default function LoginPage() {
                         type="password"
                         value={regPassword}
                         onChange={(e) => setRegPassword(e.target.value)}
-                        placeholder="••••••••"
-                        className="bg-slate-950 border-slate-800 text-white text-xs mt-1 h-10"
-                      />
-                    </div>
+                      placeholder=""
+                      className="bg-slate-950 border-slate-800 text-white text-xs mt-1 h-10"
+                    />
+                    <p className="mt-1 text-[11px] text-slate-400">At least 8 characters.</p>
+                    {registerError && <p role="alert" className="mt-1 text-[11px] text-amber-300">{registerError}</p>}
                   </div>
+                </div>
 
                   <div>
                     <Label className="text-slate-300">Requested Role *</Label>
@@ -370,7 +381,7 @@ export default function LoginPage() {
                       type="email"
                       value={regEmail}
                       onChange={(e) => setRegEmail(e.target.value)}
-                      placeholder="sam@mahaffeys.local"
+                      placeholder=""
                       className="bg-slate-950 border-slate-800 text-white text-xs mt-1 h-10"
                     />
                   </div>

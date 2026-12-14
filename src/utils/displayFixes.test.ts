@@ -32,6 +32,11 @@ describe('display fixes', () => {
     expect(isYardClosedDay(previousOpenDay(sunday))).toBe(false);
   });
 
+  it('keeps an evening punch on the Lancaster day, not the next UTC day', () => {
+    const afterSevenEastern = new Date('2026-12-09T00:30:00.000Z');
+    expect(yardDate(afterSevenEastern)).toBe('2026-12-08');
+  });
+
   it('treats reordered keys as the same stored record', () => {
     expect(sameState({ b: 1, a: { d: 2, c: 3 } }, { a: { c: 3, d: 2 }, b: 1 })).toBe(true);
     expect(sameState([{ id: 'a' }], [{ id: 'b' }])).toBe(false);
