@@ -10,7 +10,7 @@ import { UserRole } from '@/types/scrap';
 
 export const PAGE_KEYS = [
   'dashboard', 'operations', 'operations-review', 'intake', 'bin-inspection', 'scale-log', 'tickets', 'cash-drawer', 'customers', 'cameras',
-  'yard-map', 'pull-a-part', 'containers', 'public-inventory', 'compliance', 'pricing', 'shipments',
+  'yard-map', 'pull-a-part', 'containers', 'public-inventory', 'compliance', 'pricing', 'shipments', 'copart',
   'reports', 'team', 'learn', 'system-status', 'users', 'server-admin', 'settings', 'fleet',
 ] as const;
 
@@ -34,6 +34,7 @@ export const PAGE_LABELS: Record<PageKey, string> = {
   compliance: 'Compliance & NMVTIS',
   pricing: 'Pricing / Metal Rates',
   shipments: 'Mill Shipments',
+  copart: 'Copart',
   reports: 'Reports',
   team: 'Team Ops',
   learn: 'Learn',
@@ -72,6 +73,7 @@ export const PATH_TO_PAGE_KEY: Record<string, PageKey> = {
   '/compliance': 'compliance',
   '/pricing': 'pricing',
   '/shipments': 'shipments',
+  '/copart': 'copart',
   '/reports': 'reports',
   '/team': 'team',
   '/learn': 'learn',

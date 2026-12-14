@@ -8,6 +8,7 @@ import { ensureLearnTables } from './learnSchema';
 import { ensureWorkforceTables } from './workforceSchema';
 import { notificationSchema } from './phoneNotificationSchema';
 import { pinSchemaSql } from './pinSchema';
+import { yardCloseoutSchema } from './yardCloseoutSchema';
 
 let pool: Promise<Pool> | undefined;
 let embedded: PGlite | undefined;
@@ -231,6 +232,7 @@ async function initializeSchema() {
   await database.query(pinSchemaSql);
   const { seedStarterBinPresets } = await import('./binInspections');
   await seedStarterBinPresets(database);
+  await database.query(yardCloseoutSchema);
 
   await database.query(`
     INSERT INTO customers (

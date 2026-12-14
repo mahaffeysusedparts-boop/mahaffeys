@@ -163,6 +163,10 @@ export const supplementalBackupTables: Array<{ table: string; key: string }> = [
   { table: "employee_emergency_contacts", key: "id" },
   { table: "employee_documents", key: "id" },
   { table: "workforce_alert_markers", key: "yard_date" },
+  { table: "end_of_day_entries", key: "business_date" },
+  { table: "copart_lots", key: "lot_number" },
+  { table: "copart_settings", key: "singleton" },
+  { table: "yard_closeout_migrations", key: "version" },
 ];
 
 type SqlClient = Pick<Pool, "query">;

@@ -13,6 +13,7 @@ import {
   Activity, CarFront, Download, FileText, Printer, Receipt, Scale, TrendingDown, TrendingUp, Users, Wallet,
 } from 'lucide-react';
 import { CustomReportModal } from '@/components/reports/CustomReportModal';
+import { TrueProfitPanel } from '@/components/reports/TrueProfitPanel';
 import { displayPersonName } from '@/utils/displayName';
 import { yardDate } from '@/utils/yardDates';
 import { previousReportWindow, reportWindow } from '@/utils/reportWindow';
@@ -47,7 +48,7 @@ export default function ReportsPage({ embedded = false }: { embedded?: boolean }
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
   }, []);
 
-  const { active, previousActive, settled, metrics, windowLabel, chartDays } = useMemo(() => {
+  const { active, previousActive, settled, metrics, windowLabel, chartDays, profitFrom, profitTo } = useMemo(() => {
     const preset = (range === '1' || range === '7' || range === '30' || range === '365' ? range : '30') as '1' | '7' | '30' | '365';
     const window = reportWindow(preset);
     const previous = previousReportWindow(preset);
@@ -71,6 +72,8 @@ export default function ReportsPage({ embedded = false }: { embedded?: boolean }
       metrics: { ...derived, completedTickets: activeTickets.length, payouts, shipmentRevenue, grossMargin: shipmentRevenue - payouts, vehiclesProcessed: activeTickets.filter((ticket) => ticket.ticketType === 'CAR_SALVAGE').length },
       windowLabel: window.label,
       chartDays: window.days.slice(-30),
+      profitFrom: window.days[0] ?? yardDate(new Date()),
+      profitTo: window.days[window.days.length - 1] ?? yardDate(new Date()),
     };
   }, [tickets, shipments, vehicles, range]);
 
@@ -215,6 +218,8 @@ export default function ReportsPage({ embedded = false }: { embedded?: boolean }
             </Card>
           ))}
         </div>
+
+        <TrueProfitPanel from={profitFrom} to={profitTo} />
 
         <Tabs defaultValue="overview">
           <TabsList className="bg-slate-900 h-auto flex-wrap gap-1">
