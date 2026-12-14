@@ -5,7 +5,7 @@ import { requireUser, type PublicUser } from './auth';
 import { query, withTransaction } from './db';
 import { auditFor, recordAudit } from './audit';
 import { lockFinancialState, putState, stateValue } from './financialState';
-import { serverScale } from './scale';
+import { readingForScale, serverScale } from './scale';
 import { normalizeWeight, validateScaleReading, validatedBreakdown, validatedItemBreakdown } from '../../src/utils/weighingContract';
 import { repriceScrapLine } from '../../src/utils/weightCalculations';
 import { consumeBinReview } from './binInspections';
@@ -29,7 +29,8 @@ const equal = (a: unknown, b: unknown) => canonical(a) === canonical(b);
 const weight = z.number().finite().nonnegative().max(1000000000);
 const captureSchema = z.object({ id: z.string().uuid(), scaleId: z.string().max(120).nullable(), originalWeight: weight,
   originalUnit: z.enum(['LBS','KG']), normalizedLbs: weight, actorId: z.string(), capturedAt: z.string().datetime(),
-  stable: z.boolean(), source: z.enum(['SCALE','MANUAL']), replacesCaptureId: z.string().uuid().optional() }).strict();
+  stable: z.boolean(), source: z.enum(['SCALE','MANUAL']), replacesCaptureId: z.string().uuid().optional(),
+  evidencePhotoUrl: z.string().max(300).optional(), evidenceCapturedAt: z.string().datetime().optional() }).strict();
 export const buyingCommandSchema = z.object({
   action: z.enum(['CREATE','ADOPT','SAVE','UPDATE_SELLER','FINALIZE','FINALIZE_AND_PAY','PAY','VOID']), id: z.string().trim().min(1).max(120),
   revision: z.number().int().nonnegative(), idempotencyKey: z.string().uuid(),
@@ -100,7 +101,7 @@ async function validateSave(client: PoolClient, previous: Ticket, submitted: Tic
       if (!capture.stable) fail('Wait for a stable scale reading before logging weight');
       // Browser-connected scales supply their own readings, not the host serial feed.
       if (scale.connectionType === 'SERVER') {
-        const live = serverScale.getStatus();
+        const live = (capture.scaleId && readingForScale(capture.scaleId)) || serverScale.getStatus();
         if (!live.connected || !live.updatedAt || Date.now()-Date.parse(live.updatedAt) > 5000 || !live.isStable || Math.abs(normalizeWeight(live.weight,live.unit)-capture.normalizedLbs) > (scale.resolutionLbs ?? 1)) fail('Server scale reading is stale, unstable or conflicts with capture');
       }
     }

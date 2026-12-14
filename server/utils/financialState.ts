@@ -6,6 +6,7 @@ import { trackVehicleMapChanges } from './vehicleMapHistory';
 import { mergeInventory } from './inventory';
 import type { PullYardVehicle, Ticket, YardMapItem } from '../../src/types/scrap';
 import { METAL_PRICE_LAYOUT_KEY } from '../../src/utils/metalPriceLayout';
+import { SCALE_EVENTS_KEY, SCALE_JOURNAL_EPOCH_KEY, mergeScaleEvents } from '../../src/utils/scaleJournal';
 
 export async function lockFinancialState(client: PoolClient) {
   await client.query('SELECT pg_advisory_xact_lock(114680)');
@@ -71,6 +72,20 @@ export async function protectFinancialState(client: PoolClient, key: string, inc
   if (['mahaffeys_metals','mahaffeys_car_rates','mahaffeys_cat_codes',METAL_PRICE_LAYOUT_KEY].includes(key)) {
     if (!['admin','yard_manager'].includes(actorRole)) throw createError({statusCode:403,statusMessage:'Buying rate/grade changes require a manager or administrator'});
     await lockFinancialState(client);return incoming;
+  }
+  if (key === SCALE_EVENTS_KEY) {
+    if (!Array.isArray(incoming)) throw createError({ statusCode: 400, statusMessage: 'Scale journal must be a list of readings' });
+    const previous = await stateValue<unknown[]>(client, key, []);
+    const epoch = await stateValue<string | null>(client, SCALE_JOURNAL_EPOCH_KEY, null);
+    return mergeScaleEvents(previous, incoming, typeof epoch === 'string' ? epoch : null);
+  }
+  if (key === SCALE_JOURNAL_EPOCH_KEY) {
+    if (typeof incoming !== 'string' || !Number.isFinite(Date.parse(incoming)) || Date.parse(incoming) > Date.now() + 60_000) {
+      throw createError({ statusCode: 400, statusMessage: 'Scale journal clear time is invalid' });
+    }
+    const events = await stateValue<unknown[]>(client, SCALE_EVENTS_KEY, []);
+    await putState(client, SCALE_EVENTS_KEY, mergeScaleEvents(events, [], incoming), actorId ?? null);
+    return incoming;
   }
   if (key==='mahaffeys_settings') {
     await lockFinancialState(client);

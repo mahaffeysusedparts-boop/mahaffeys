@@ -9,6 +9,7 @@ FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production
 ENV NITRO_HOST=0.0.0.0
 ENV NITRO_PORT=3000
+ENV NITRO_BACKUP_DIR=/data/backups
 WORKDIR /app
 COPY --from=build /app/.output ./.output
 RUN apt-get update \
@@ -20,9 +21,11 @@ RUN apt-get update \
         ffmpeg \
     && ffmpeg -version > /dev/null \
     && rm -rf /var/lib/apt/lists/* \
-    && chown -R node:node /app \
+    && mkdir -p /data/backups \
+    && chown -R node:node /app /data \
     && test "$(id -u node)" = 1000 \
     && test "$(id -g node)" = 1000
+VOLUME ["/data"]
 USER node
 EXPOSE 3000
 CMD ["node", ".output/server/index.mjs"]

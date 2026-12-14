@@ -9,7 +9,7 @@ vi.mock('./auth', () => ({ requireUser: vi.fn() }));
 vi.mock('./audit', () => ({ recordAudit: mocks.audit, auditFor: (user: PublicUser, entry: object) => ({ ...entry, userId: user.id, userName: user.fullName }) }));
 vi.mock('./intakeOwnership', () => ({ ensureIntakeOwnership: vi.fn(), lockIntakeOwnership: vi.fn() }));
 vi.mock('./financialState', () => ({ lockFinancialState: vi.fn(), stateValue: async () => [mocks.ticket], putState: mocks.putState }));
-vi.mock('./scale', () => ({ serverScale: {} }));
+vi.mock('./scale', () => ({ serverScale: {}, readingForScale: () => null }));
 vi.mock('./binInspections', () => ({ consumeBinReview: vi.fn() }));
 vi.mock('./intakeCreation', async () => {
   const { z } = await import('zod');

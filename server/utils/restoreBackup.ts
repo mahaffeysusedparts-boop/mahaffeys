@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createError } from 'nitro/h3';
-import { canonicalBackupTables } from './buyingPriceSchema';
+import { canonicalBackupTables, supplementalBackupTables } from './buyingPriceSchema';
 import { readBackupFile } from './backups';
 import { withTransaction } from './db';
 import { legacyFinancialFields, lockFinancialState, putState, stableFinancialJSON, stateValue } from './financialState';
@@ -8,14 +8,24 @@ import { legacyFinancialFields, lockFinancialState, putState, stableFinancialJSO
 const reject = (message: string): never => {throw createError({statusCode:409,statusMessage:message});};
 const rowHash = (row: unknown) => createHash('sha256').update(stableFinancialJSON(row)).digest('hex');
 const wireRows = (rows:Array<Record<string,unknown>>) => JSON.parse(JSON.stringify(rows.map((row)=>Object.fromEntries(Object.entries(row).map(([key,value])=>[key,Buffer.isBuffer(value)?{base64:value.toString('base64')}:value]))))) as Array<Record<string,unknown>>;
-const mutableKeys:Record<string,string> = {customers:'id',scrap_buying_tickets:'ticket_id',scrap_buying_cycles:'id',scrap_buying_passes:'id',price_sheet_drafts:'id',price_sheet_active:'singleton'};
+const mutableKeys:Record<string,string> = {customers:'id',scrap_buying_tickets:'ticket_id',scrap_buying_cycles:'id',scrap_buying_passes:'id',price_sheet_drafts:'id',price_sheet_active:'singleton',users:'id',user_pins:'user_id',learn_resources:'id',learn_seed_markers:'seed_key'};
+const supplemental = new Set<string>(supplementalBackupTables);
+
+export function decodeBackupCell(dataType: string, value: unknown): unknown {
+  if (dataType === 'bytea' && value && typeof value === 'object' && 'base64' in value && typeof (value as {base64?: unknown}).base64 === 'string') {
+    return Buffer.from((value as {base64: string}).base64, 'base64');
+  }
+  return value;
+}
 
 export async function restoreServerBackup(fileName: string,userId: string) {
   const file = await readBackupFile(fileName,128*1024*1024);
   if (!file) throw createError({statusCode:404,statusMessage:'Backup file not found'});
   if (file.sizeBytes>128*1024*1024) reject('Snapshot is too large for in-app restore. Use the yard’s database recovery procedure.');
   const backup = JSON.parse(file.content) as {meta:{format:string;checksum:string};state:Record<string,unknown>;tables:Record<string,Array<Record<string,unknown>>>};
-  if (backup.meta?.format!=='mahaffeys-app-state-v2' || !backup.state || !backup.tables || canonicalBackupTables.some((table)=>!Array.isArray(backup.tables[table]))) reject('Restore requires a complete v2 server snapshot containing buying, customer and price-sheet tables. Workstation JSON exports are not financial/database backups.');
+  const requiredTables = canonicalBackupTables.filter((table) => !supplemental.has(table));
+  if (backup.meta?.format!=='mahaffeys-app-state-v2' || !backup.state || !backup.tables || requiredTables.some((table)=>!Array.isArray(backup.tables[table]))) reject('Restore requires a complete v2 server snapshot containing buying, customer and price-sheet tables. Workstation JSON exports are not financial/database backups.');
+  const tablesToRestore = canonicalBackupTables.filter((table) => Array.isArray(backup.tables[table]));
   const checksum = createHash('sha256').update(JSON.stringify({state:backup.state,tables:backup.tables})).digest('hex');
   if (checksum!==backup.meta.checksum) reject('Backup checksum failed; nothing was restored');
   return withTransaction(async (client) => {
@@ -23,7 +33,7 @@ export async function restoreServerBackup(fileName: string,userId: string) {
     await client.query('SELECT pg_advisory_xact_lock(114682)');
     const slot = await client.query('SELECT pg_try_advisory_xact_lock(114681) AS acquired');
     if (!slot.rows[0].acquired) reject('Wait for active PDF extraction to finish before restoring');
-    for (const table of canonicalBackupTables) {
+    for (const table of tablesToRestore) {
       if (mutableKeys[table]) continue;
       const current = wireRows((await client.query(`SELECT * FROM "${table}"`)).rows);
       const hashes = new Set(backup.tables[table].map(rowHash));
@@ -39,14 +49,18 @@ export async function restoreServerBackup(fileName: string,userId: string) {
     const restoredDrawer = Array.isArray(backup.state.mahaffeys_cash_drawer)?backup.state.mahaffeys_cash_drawer:[];
     const drawerHashes = new Set(restoredDrawer.map(rowHash));
     if (drawer.some((row)=>!drawerHashes.has(rowHash(row)))) reject('Restore would remove recorded cash-drawer evidence. Use a newer snapshot.');
-    for (const table of canonicalBackupTables) {
+    for (const table of tablesToRestore) {
       const columns = (await client.query('SELECT column_name,data_type FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=$1',[table])).rows;
       const validColumns = new Set(columns.map((row)=>row.column_name));
+      const columnTypes = new Map(columns.map((row)=>[row.column_name, row.data_type]));
       const jsonColumns = new Set(columns.filter((row)=>['json','jsonb'].includes(row.data_type)).map((row)=>row.column_name));
       for (const row of backup.tables[table]) {
         const keys=Object.keys(row);
         if (!keys.length || keys.some((key)=>!validColumns.has(key))) reject(`Invalid ${table} snapshot columns`);
-        const values = keys.map((key)=>table==='price_sheet_documents' && key==='content'?Buffer.from((row[key] as {base64:string}).base64,'base64'):jsonColumns.has(key)?JSON.stringify(row[key]):row[key]);
+        const values = keys.map((key) => {
+          const decoded = decodeBackupCell(String(columnTypes.get(key)), row[key]);
+          return jsonColumns.has(key) ? JSON.stringify(decoded) : decoded;
+        });
         const conflictKey = mutableKeys[table];
         const conflict = conflictKey?`ON CONFLICT("${conflictKey}") DO UPDATE SET ${keys.filter((key)=>key!==conflictKey).map((key)=>`"${key}"=EXCLUDED."${key}"`).join(',')}`:'ON CONFLICT DO NOTHING';
         await client.query(`INSERT INTO "${table}" (${keys.map((key)=>`"${key}"`).join(',')}) VALUES(${keys.map((_,index)=>`$${index+1}`).join(',')}) ${conflict}`,values);

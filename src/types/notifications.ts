@@ -7,6 +7,7 @@ export const NOTIFICATION_ACTIONS = {
   'customer.changed': 'Customer created, edited or merged',
   'settings.changed': 'Yard settings changed',
   'operator.login': 'Operator signed in',
+  'owner.daily_digest': 'Daily owner digest',
 } as const;
 export type NotificationAction = keyof typeof NOTIFICATION_ACTIONS;
 export interface NotificationRule {

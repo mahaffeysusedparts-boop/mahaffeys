@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { storageService } from '@/services/storageService';
 import { Ticket, CashDrawerLog } from '@/types/scrap';
+import { addYardDays, yardDate, yardDayStart } from '@/utils/yardDates';
 import { downloadCsv } from '@/utils/exportUtils';
 import {
   Dialog,
@@ -20,19 +21,8 @@ interface EndOfDayReportProps {
   initialDate?: string;
 }
 
-function toLocalYmd(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
 function dayRange(ymd: string): { start: number; end: number } {
-  const [y, m, d] = ymd.split('-').map(Number);
-  return {
-    start: new Date(y, m - 1, d).getTime(),
-    end: new Date(y, m - 1, d + 1).getTime(),
-  };
+  return { start: yardDayStart(ymd), end: yardDayStart(addYardDays(ymd, 1)) };
 }
 
 const inDay = (iso: string, range: { start: number; end: number }) => {
@@ -150,7 +140,7 @@ const lbsFmt = (n: number) => `${Math.round(n).toLocaleString()} lb`;
  * payout mix, cash drawer reconciliation and scale activity for one day.
  */
 export const EndOfDayReport: React.FC<EndOfDayReportProps> = ({ open, onOpenChange, initialDate }) => {
-  const [ymd, setYmd] = useState(initialDate || toLocalYmd(new Date()));
+  const [ymd, setYmd] = useState(initialDate || yardDate(new Date()));
 
   const summary = useMemo(() => (open ? buildSummary(ymd) : null), [ymd, open]);
 
@@ -205,8 +195,8 @@ export const EndOfDayReport: React.FC<EndOfDayReportProps> = ({ open, onOpenChan
               <Input
                 type="date"
                 value={ymd}
-                max={toLocalYmd(new Date())}
-                onChange={(e) => setYmd(e.target.value || toLocalYmd(new Date()))}
+                max={yardDate(new Date())}
+                onChange={(e) => setYmd(e.target.value || yardDate(new Date()))}
                 className="bg-slate-900 border-slate-800 text-white text-xs h-9 w-[150px]"
               />
               <Button onClick={handleExportCsv} variant="outline" size="sm" className="border-slate-700 bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs font-semibold">
@@ -326,7 +316,7 @@ export const EndOfDayReport: React.FC<EndOfDayReportProps> = ({ open, onOpenChan
                 <p className="font-black text-[13px]">{lbsFmt(summary.scale.removedLbs)}</p>
               </div>
             </div>
-            <p className="text-[9px] text-slate-600 mt-1">Total traffic across platforms: {lbsFmt(summary.scale.totalCrossedLbs)}</p>
+            <p className="text-[9px] text-slate-600 mt-1">On and off combined (not the paid net weight): {lbsFmt(summary.scale.totalCrossedLbs)}</p>
           </section>
 
           {/* Signatures */}

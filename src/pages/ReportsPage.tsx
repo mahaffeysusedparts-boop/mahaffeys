@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { CustomReportModal } from '@/components/reports/CustomReportModal';
 import { displayPersonName } from '@/utils/displayName';
+import { yardDate } from '@/utils/yardDates';
+import { previousReportWindow, reportWindow } from '@/utils/reportWindow';
 
 const money = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number.isFinite(value) ? value : 0);
 const colors = ['#34d399', '#fbbf24', '#60a5fa', '#f472b6', '#a78bfa'];
@@ -26,7 +28,6 @@ const deltaPct = (current: number, previous: number) => {
 export default function ReportsPage({ embedded = false }: { embedded?: boolean }) {
   const [range, setRange] = useState('30');
   const [customReportOpen, setCustomReportOpen] = useState(false);
-  const days = Number(range);
 
   // Live data — reports refresh automatically as workstations record activity.
   const [tickets, setTickets] = useState(() => storageService.getTickets());
@@ -46,39 +47,40 @@ export default function ReportsPage({ embedded = false }: { embedded?: boolean }
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
   }, []);
 
-  const { active, previousActive, settled, metrics, windowLabel } = useMemo(() => {
-    const now = Date.now();
-    const windowMs = days * 86400000;
+  const { active, previousActive, settled, metrics, windowLabel, chartDays } = useMemo(() => {
+    const preset = (range === '1' || range === '7' || range === '30' || range === '365' ? range : '30') as '1' | '7' | '30' | '365';
+    const window = reportWindow(preset);
+    const previous = previousReportWindow(preset);
+    const inWindow = (iso: string, bounds: { start: number; end: number }) => {
+      const time = Date.parse(iso);
+      return time >= bounds.start && time < bounds.end;
+    };
     const completed = tickets.filter((ticket) => ticket.status === 'COMPLETED');
-    const activeTickets = completed.filter((ticket) => new Date(ticket.createdAt).getTime() >= now - windowMs);
-    const previousTickets = completed.filter((ticket) => {
-      const timestamp = new Date(ticket.createdAt).getTime();
-      return timestamp >= now - 2 * windowMs && timestamp < now - windowMs;
-    });
+    const activeTickets = completed.filter((ticket) => inWindow(ticket.createdAt, window));
+    const previousTickets = completed.filter((ticket) => inWindow(ticket.createdAt, previous));
     const settledShipments = shipments.filter(
-      (shipment) => shipment.status !== 'VOIDED' && shipment.settlement && new Date(shipment.settlement.settledAt).getTime() >= now - windowMs,
+      (shipment) => shipment.status !== 'VOIDED' && shipment.settlement && inWindow(shipment.settlement.settledAt, window),
     );
+    const payouts = activeTickets.reduce((total, ticket) => total + ticket.finalPayout, 0);
+    const shipmentRevenue = settledShipments.reduce((total, shipment) => total + (shipment.settlement?.amountPaid ?? 0), 0);
     const derived = deriveOperationsMetrics({ tickets: activeTickets, shipments: settledShipments, vehicles, openQueueCount: 0, delayedTaskCount: 0 });
     return {
       active: activeTickets,
       previousActive: previousTickets,
       settled: settledShipments,
-      metrics: derived,
-      windowLabel: days === 1 ? 'today' : days === 365 ? 'this year' : `last ${days} days`,
+      metrics: { ...derived, completedTickets: activeTickets.length, payouts, shipmentRevenue, grossMargin: shipmentRevenue - payouts, vehiclesProcessed: activeTickets.filter((ticket) => ticket.ticketType === 'CAR_SALVAGE').length },
+      windowLabel: window.label,
+      chartDays: window.days.slice(-30),
     };
-  }, [tickets, shipments, vehicles, days]);
+  }, [tickets, shipments, vehicles, range]);
 
   const trend = useMemo(() => {
-    const points = Math.min(days, 30);
-    return Array.from({ length: points }, (_, index) => {
-      const date = new Date(Date.now() - (points - 1 - index) * 86400000).toDateString();
-      return {
-        day: index === points - 1 ? 'Today' : new Date(date).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' }),
-        payout: active.filter((ticket) => new Date(ticket.createdAt).toDateString() === date).reduce((total, ticket) => total + ticket.finalPayout, 0),
-        revenue: settled.filter((shipment) => new Date(shipment.settlement!.settledAt).toDateString() === date).reduce((total, shipment) => total + shipment.settlement!.amountPaid, 0),
-      };
-    });
-  }, [active, settled, days]);
+    return chartDays.map((date) => ({
+      day: date === yardDate(new Date()) ? 'Today' : date.slice(5),
+      payout: active.filter((ticket) => yardDate(ticket.createdAt) === date).reduce((total, ticket) => total + ticket.finalPayout, 0),
+      revenue: settled.filter((shipment) => yardDate(shipment.settlement!.settledAt) === date).reduce((total, shipment) => total + shipment.settlement!.amountPaid, 0),
+    }));
+  }, [active, settled, chartDays]);
 
   const cats = useMemo(() => (
     Object.entries(
@@ -129,19 +131,15 @@ export default function ReportsPage({ embedded = false }: { embedded?: boolean }
   }, [active]);
 
   const scaleTraffic = useMemo(() => {
-    const windowMs = days * 86400000;
-    const events = scaleEvents.filter((event) => new Date(event.detectedAt).getTime() >= Date.now() - windowMs);
-    const points = Math.min(days, 30);
-    return Array.from({ length: points }, (_, index) => {
-      const date = new Date(Date.now() - (points - 1 - index) * 86400000).toDateString();
-      const dayEvents = events.filter((event) => new Date(event.detectedAt).toDateString() === date);
+    return chartDays.map((date) => {
+      const dayEvents = scaleEvents.filter((event) => yardDate(event.detectedAt) === date);
       return {
-        day: index === points - 1 ? 'Today' : new Date(date).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' }),
+        day: date === yardDate(new Date()) ? 'Today' : date.slice(5),
         onLbs: dayEvents.filter((e) => e.direction === 'ADDED').reduce((total, e) => total + e.deltaLbs, 0),
         offLbs: dayEvents.filter((e) => e.direction === 'REMOVED').reduce((total, e) => total + e.deltaLbs, 0),
       };
     });
-  }, [scaleEvents, days]);
+  }, [scaleEvents, chartDays]);
 
   const totalLbsOn = scaleTraffic.reduce((total, day) => total + day.onLbs, 0);
   const previousPayout = previousActive.reduce((total, ticket) => total + ticket.finalPayout, 0);

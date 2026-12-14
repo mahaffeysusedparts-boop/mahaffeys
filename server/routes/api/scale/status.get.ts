@@ -1,7 +1,8 @@
 import { defineHandler } from "nitro";
 import { getQuery } from "nitro/h3";
 import { useRuntimeConfig } from "nitro/runtime-config";
-import { serverScale } from "../../../utils/scale";
+import { connectionKey, decideScalePoll } from "../../../utils/scaleConnection";
+import { readingForConnection, rememberScaleReading, serverScale } from "../../../utils/scale";
 import { getScaleConfig } from "../../../utils/scaleConfig";
 
 // All-scales registry — one entry per platform the workstations have polled,
@@ -34,11 +35,25 @@ export default defineHandler(async (event) => {
     baudRate: Number.isFinite(configuredBaudRate) && configuredBaudRate > 0 ? configuredBaudRate : 2400,
   });
 
-  await serverScale.start(config);
-  const status = serverScale.getStatus();
+  const decision = decideScalePoll(query, config);
+  const status = decision.kind === "offline"
+    ? {
+        connected: false,
+        connectionType: "serial" as const,
+        weight: 0,
+        unit: "LBS" as const,
+        isStable: false,
+        isZero: true,
+        scanning: false,
+        errorMessage: decision.reason,
+      }
+    : decision.key === connectionKey(config) && !query.portName
+      ? (await serverScale.start(decision.config), serverScale.getStatus())
+      : await readingForConnection(decision.key, decision.config);
 
   // Track which platform this poll was for so the registry stays current.
   const scaleId = typeof query.scaleId === "string" ? query.scaleId : undefined;
+  if (scaleId) rememberScaleReading(scaleId, status);
   if (scaleId) {
     scaleRegistry.set(scaleId, {
       scaleId,
@@ -58,7 +73,7 @@ export default defineHandler(async (event) => {
     const lastSeenMs = entry.lastSeenAt ? now - new Date(entry.lastSeenAt).getTime() : Infinity;
     return {
       ...entry,
-      connected: entry.connected && status.connected && lastSeenMs < REGISTRY_FRESH_MS,
+      connected: entry.connected && lastSeenMs < REGISTRY_FRESH_MS,
     };
   });
 
