@@ -1,15 +1,15 @@
 import { createError, type H3Event } from 'nitro/h3';
-import type { PoolClient } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { requireUser } from './auth';
 import { query, withTransaction } from './db';
 import { lockFinancialState } from './financialState';
 import { DEFAULT_BIN_CATALOG, type BinDeductionCatalog, type BinReview, type BinCycle, type BinReviewAcknowledgment } from '../../src/types/binDeductions';
-import { binCatalogSchema, binSubmissionSchema, resolveBinSelections } from '../../src/utils/binDeductionRules';
+import { binCatalogSchema, binSubmissionSchema, mergeStarterPresets, resolveBinSelections } from '../../src/utils/binDeductionRules';
 import { itemDeductionTotal, validatedItemBreakdown } from '../../src/utils/weighingContract';
 const fail = (message: string, statusCode = 409): never => { throw createError({ statusCode, statusMessage: message }); };
-export async function binUser(event: H3Event, write = false, admin = false) {
+export async function binUser(event: H3Event, _write = false, admin = false) {
   const user = await requireUser(event);
-  if (user.status !== 'approved' || !['admin','yard_manager','yard_employee','scale_operator'].includes(user.role) || (write && user.role === 'scale_operator') || (admin && user.role !== 'admin')) fail('Bin inspection action is not permitted', 403);
+  if (user.status !== 'approved' || !['admin','yard_manager','yard_employee','scale_operator'].includes(user.role) || (admin && user.role !== 'admin')) fail('Bin inspection action is not permitted', 403);
   return user;
 }
 export async function binCatalog(client?: PoolClient): Promise<BinDeductionCatalog> {
@@ -29,18 +29,52 @@ export async function binQueue(cycleId?: string): Promise<BinCycle[]> {
   return result.rows.map(row => ({ cycleId: row.id, ticketId: row.ticket_id, number: row.number, sellerName: row.document.customerName, plate: row.document.vehicleLicensePlate ?? '', inLbs: Number(row.in_lbs ?? row.document.scaleGrossInWeight ?? 0), open: row.stage === 'DRAFT' && ['AWAITING_OUT','REVIEW'].includes(row.status), review: row.review ?? null }));
 }
 export async function saveBinCatalog(event: H3Event, body: unknown) {
-  const user = await binUser(event, true, true);
+  const user = await binUser(event, true);
   const parsed = binCatalogSchema.safeParse(body);
   if (!parsed.success) fail(parsed.error.issues.map(issue => issue.message).join('; '), 400);
+  const catalogInput = parsed.data;
+  if (!catalogInput) fail('Invalid catalog', 400);
   return withTransaction(async client => {
     await lockFinancialState(client);
     const current = await binCatalog(client);
-    if (current.revision !== parsed.data.revision) fail('Catalog changed; reload before saving');
-    if (current.items.some(item => !parsed.data.items.some(next => next.id === item.id))) fail('Disable existing items instead of deleting or renaming their IDs', 400);
-    const next = { ...parsed.data, revision: current.revision + 1 };
+    if (current.revision !== catalogInput.revision) fail('Catalog changed; reload before saving');
+    const starterPresetsVersion = Math.max(catalogInput.starterPresetsVersion ?? 0, current.starterPresetsVersion ?? 0);
+    const next: BinDeductionCatalog = { revision: current.revision + 1, items: catalogInput.items, ...(starterPresetsVersion > 0 ? { starterPresetsVersion } : {}) };
     await client.query('INSERT INTO bin_deduction_catalog(revision,document,actor_id) VALUES($1,$2::jsonb,$3)', [next.revision, JSON.stringify(next), user.id]);
     return next;
   });
+}
+/** One-time, non-destructive preset seed. Existing catalog rows and every ticket stay as they were. */
+export async function seedStarterBinPresets(database: Pool) {
+  const client = await database.connect();
+  try {
+    await client.query('BEGIN');
+    const claimed = await client.query('INSERT INTO buying_price_migrations(version) VALUES (4) ON CONFLICT DO NOTHING RETURNING version');
+    if (claimed.rows.length) {
+      const current = await client.query('SELECT document FROM bin_deduction_catalog ORDER BY revision DESC LIMIT 1');
+      const document = current.rows[0]?.document;
+      if (document) {
+        const parsed = binCatalogSchema.safeParse(document);
+        if (!parsed.success) {
+          await client.query('ROLLBACK');
+          console.warn('[bin-deductions] Saved catalog was left unchanged because it could not be read. Starter presets will be tried again on the next start.');
+          return;
+        }
+        const merged = mergeStarterPresets(parsed.data);
+        if (merged.changed) {
+          const next = { ...merged.catalog, revision: parsed.data.revision + 1 };
+          await client.query('INSERT INTO bin_deduction_catalog(revision,document,actor_id) VALUES($1,$2::jsonb,$3)', [next.revision, JSON.stringify(next), 'yard-rule-defaults']);
+          if (merged.added > 0) console.log(`[bin-deductions] Added ${merged.added} starter container presets. Saved deduction weights were not changed.`);
+        }
+      }
+    }
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 export async function submitBinReview(event: H3Event, body: unknown) {
   const user = await binUser(event, true);

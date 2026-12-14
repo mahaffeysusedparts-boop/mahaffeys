@@ -20,6 +20,8 @@ import { computeWeightBreakdown, computeItemWeightBreakdown, buildScrapTicketLin
 import { normalizeWeight, validateScaleReading } from '@/utils/weighingContract';
 import { useBinInspection } from '@/hooks/useBinInspection';
 import { BinInspectionSummary } from './BinInspectionSummary';
+import { BinReviewEditor } from '@/components/bin-inspection/BinReviewEditor';
+import { PlatformContainerTare } from '@/components/bin-inspection/BinPresetBoard';
 import type { BinReviewAcknowledgment } from '@/types/binDeductions';
 import type { WeightCapture, WeighingType } from '@/types/scrapBuying';
 import { WeighingTypeSelector } from './WeighingTypeSelector';
@@ -178,7 +180,8 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
 
   const [notes, setNotes] = useState('');
   const binQuery = useBinInspection(activeTicket?.buying?.activeCycleId);
-  const binReview = binQuery.isError ? null : binQuery.data?.cycles[0]?.review;
+  const binCycle = binQuery.isError ? undefined : binQuery.data?.cycles[0];
+  const binReview = binQuery.isError ? null : binCycle?.review;
   const [missingBinAcknowledged, setMissingBinAcknowledged] = useState(false);
   const binConfirmBusy = useRef(false);
   useEffect(() => { setMissingBinAcknowledged(false); }, [activeTicket?.buying?.activeCycleId]);
@@ -1252,11 +1255,21 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
                             <SelectContent className="border-slate-800 bg-slate-900 text-white">
                               <SelectItem value="NONE">No container tare — gross equals net</SelectItem>
                               <SelectItem value="SCALE_TARE">Scale-applied tare ({fmtLbs(scaleTareLbs)} LBS) — subtract once from gross</SelectItem>
-                              <SelectItem value="MANUAL">Manual container tare — gross reading required</SelectItem>
+                              <SelectItem value="MANUAL">Container tare — pick presets or enter pounds</SelectItem>
                             </SelectContent>
                           </Select>
-                          {singleTareMode === 'MANUAL' && (
-                            <Input type="number" min={0} value={singleManualTare} onChange={(e) => setSingleManualTare(e.target.value)} placeholder="Tare in LBS" className="h-11 border-slate-800 bg-slate-950 font-mono text-white" />
+                          {singleTareMode === 'SCALE_TARE' ? (
+                            <p className="text-xs text-slate-300">Scale tare is selected. Switch to container tare to pick bins, drums, and other presets.</p>
+                          ) : (
+                            <PlatformContainerTare
+                              tareText={singleManualTare}
+                              manual={singleTareMode === 'MANUAL'}
+                              scaleTareActive={scale.tareWeight > 0}
+                              onTareLbs={(pounds) => {
+                                if (pounds > 0) { setSingleTareMode('MANUAL'); setSingleManualTare(String(pounds)); }
+                                else { setSingleManualTare(''); setSingleTareMode('NONE'); }
+                              }}
+                            />
                           )}
                         </div>
                         <Button onClick={handleSingleCapture} disabled={!scale.connected || !scale.isStable || currentLbs <= 0} className="h-16 w-full gap-2 bg-violet-600 text-base font-extrabold text-white hover:bg-violet-500 disabled:bg-slate-800 disabled:text-slate-500">
@@ -1439,6 +1452,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
                   )}
 
                   {weighingMode === 'VEHICLE_IN_OUT' && activeTicket.buying?.activeCycleId && <BinInspectionSummary review={binReview} unconfirmed={binQuery.isError || binQuery.isPending} acknowledge={missingBinAcknowledged} onAcknowledge={setMissingBinAcknowledged} />}
+                  {weighingMode === 'VEHICLE_IN_OUT' && binCycle?.open && <BinReviewEditor cycle={binCycle} embedded />}
                   {weighState === 'PENDING_GRADE' && (
                     <div id="scale-material-review" tabIndex={-1} className="scroll-mt-6 space-y-4">
                       <div className="grid grid-cols-3 gap-2 font-mono">

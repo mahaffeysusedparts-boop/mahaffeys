@@ -38,20 +38,29 @@ describe('cycle-scoped dedicated bin APIs', () => {
     mocks.user.mockResolvedValue({role:'yard_employee',status});
     await expect(submitBinReview(event,body())).rejects.toThrow('not permitted'); expect(mocks.reviews).toHaveLength(0);
   });
-  it('rejects anonymous users and keeps scale role read-only', async () => {
+  it('rejects anonymous users', async () => {
     mocks.user.mockRejectedValueOnce(new Error('Sign in required')); await expect(binUser(event)).rejects.toThrow();
-    mocks.user.mockResolvedValue({role:'scale_operator',status:'approved'});
-    await expect(binUser(event)).resolves.toMatchObject({role:'scale_operator'});
-    await expect(submitBinReview(event,body())).rejects.toThrow('not permitted');
-    await expect(saveBinCatalog(event,DEFAULT_BIN_CATALOG)).rejects.toThrow('not permitted');
   });
-  it('requires administrator and expected catalog revision', async () => {
-    await expect(saveBinCatalog(event,DEFAULT_BIN_CATALOG)).rejects.toThrow('not permitted');
-    mocks.user.mockResolvedValue({id:'admin',fullName:'Admin',role:'admin',status:'approved'});
+  it('lets the scale operator edit presets and record a review without rewriting the saved review', async () => {
+    mocks.user.mockResolvedValue({id:'scale',fullName:'Scale Operator',role:'scale_operator',status:'approved'});
+    const review = await submitBinReview(event, body());
+    expect(review).toMatchObject({ totalLbs: 300, items: [expect.objectContaining({ itemId: 'tire', poundsPerUnit: 150 })] });
+    const saved = await saveBinCatalog(event, { ...DEFAULT_BIN_CATALOG, items: DEFAULT_BIN_CATALOG.items.filter(item => item.id !== 'tanks').map(item => item.id === 'tire' ? { ...item, pounds: 175 } : item) });
+    expect(saved.revision).toBe(2);
+    expect(saved.items.find(item => item.id === 'tire')).toMatchObject({ pounds: 175, name: 'Tire' });
+    expect(saved.items.some(item => item.id === 'tanks')).toBe(false);
+    expect(saved.items.find(item => item.id === 'dirt')).toMatchObject({ pounds: 5 });
+    expect(mocks.reviews[0]).toEqual(review);
+    expect(mocks.query.mock.calls.some(([sql]) => String(sql).includes('UPDATE scrap_buying_tickets'))).toBe(false);
+  });
+  it('keeps the expected catalog revision and still allows removing a preset', async () => {
+    await expect(binUser(event, true, true)).rejects.toThrow('not permitted');
     const next = await saveBinCatalog(event,{...DEFAULT_BIN_CATALOG,items:DEFAULT_BIN_CATALOG.items.map(item=>({...item,enabled:false}))});
     expect(next.revision).toBe(2);
     await expect(saveBinCatalog(event,DEFAULT_BIN_CATALOG)).rejects.toThrow('changed');
-    await expect(saveBinCatalog(event,{revision:2,items:[DEFAULT_BIN_CATALOG.items[0]]})).rejects.toThrow('Disable');
+    const removed = await saveBinCatalog(event,{ revision: 2, starterPresetsVersion: DEFAULT_BIN_CATALOG.starterPresetsVersion, items: [DEFAULT_BIN_CATALOG.items[0]] });
+    expect(removed.items).toEqual([expect.objectContaining({ id: 'dirt', pounds: 5, name: 'Dirt, Mud, & Excessive Rust' })]);
+    expect(removed.starterPresetsVersion).toBe(DEFAULT_BIN_CATALOG.starterPresetsVersion);
   });
   it.each(['REVIEWED','CANCELLED'])('rejects corrections to %s cycle', async status => { mocks.cycle.status=status; await expect(submitBinReview(event,body())).rejects.toThrow('closed'); });
   it('rejects wrong cycle, paid tickets, catalog changes and arbitrary ticket fields', async () => {

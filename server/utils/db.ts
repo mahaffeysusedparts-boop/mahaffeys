@@ -227,6 +227,8 @@ async function initializeSchema() {
   await database.query(notificationSchema);
   await ensureLearnTables(database);
   await database.query(pinSchemaSql);
+  const { seedStarterBinPresets } = await import('./binInspections');
+  await seedStarterBinPresets(database);
 
   await database.query(`
     INSERT INTO customers (

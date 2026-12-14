@@ -43,7 +43,7 @@ function syntheticServer() {
         else if (path === '/api/scrap-buying/requirements') response={revision:1,requirePhotos:false,requirePhone:false,requireAddress:false,requireSellerId:false,requireVehiclePlate:false,requireExplicitReview:false};
         else if (path === '/api/scrap-buying/eligibility') response={allowedMethods:[],selectableMethods:[],reasons:[],permitRequired:false,documentationRequired:false};
         else if (path === '/api/scrap-buying/bin-deduction-catalog') {
-          if (method === 'PUT') { expect(role).toBe('admin'); const body=route.request().postDataJSON(); expect(body.revision).toBe(catalog.revision); catalog={...body,revision:catalog.revision+1}; }
+          if (method === 'PUT') { expect(['admin','yard_manager','scale_operator','yard_employee']).toContain(role); const body=route.request().postDataJSON(); expect(body.revision).toBe(catalog.revision); catalog={...body,revision:catalog.revision+1}; }
           response=catalog;
         } else if (path === '/api/scrap-buying/bin-inspections') {
           if (method === 'POST') {
@@ -165,17 +165,21 @@ test('An empty server review is distinct from missing review and needs no missin
   } finally { await Promise.all(contexts.map(context=>context.close())); }
 });
 
-test('Administrator saves a revised fixed weight and scale operators only read inspections', async ({browser}) => {
+test('Administrator edits a preset weight in place and the scale operator can use it', async ({browser}) => {
   const contexts=await Promise.all([browser.newContext(),browser.newContext()]);
   try {
     const server=syntheticServer(); await server.attach(contexts[0],'admin'); await server.attach(contexts[1],'scale_operator');
     const admin=await contexts[0].newPage(); await admin.goto('/settings');
-    await admin.getByRole('spinbutton',{name:'Item 2 pounds',exact:true}).fill('175');
-    await admin.getByRole('button',{name:'Save bin deduction items',exact:true}).click();
+    const tire=admin.getByRole('textbox',{name:'Tire pounds',exact:true});
+    await tire.fill('175');
+    await tire.blur();
+    await expect(admin.getByText('Preset list saved',{exact:true})).toBeVisible();
     await expect(admin.getByText('Catalog revision 2',{exact:true})).toBeVisible();
     const scale=await contexts[1].newPage(); await scale.goto('/bin-inspection');
     await scale.getByRole('button',{name:/Ticket BIN-SYNC · Load 1/}).click();
-    await expect(scale.getByText('Read-only: this review cannot be edited.',{exact:true})).toBeVisible();
-    await expect(scale.getByRole('button',{name:'Submit bin review',exact:true})).toHaveCount(0);
+    await expect(scale.getByText('175 lb each',{exact:true})).toBeVisible();
+    await expect(scale.getByRole('button',{name:'Submit bin review',exact:true})).toBeVisible();
+    await expect(scale.getByText('Read-only: this review cannot be edited.',{exact:true})).toHaveCount(0);
+    await expect(scale.getByText('Estimate',{exact:true}).first()).toBeVisible();
   } finally { await Promise.all(contexts.map(context=>context.close())); }
 });
