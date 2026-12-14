@@ -335,6 +335,8 @@ export interface ScrapTicketLine {
   billableWeight: number;
   ratePerLb: number;
   lineTotal: number;
+  /** Parts that were added together when the truck did not fit on the scale. */
+  splitWeight?: import('../utils/splitWeigh').SplitWeightRecord;
 }
 
 export type VisionScanPurpose = 'vehicle' | 'plate' | 'scrap';
@@ -456,6 +458,10 @@ export interface Ticket {
   scaleGrossInAt?: string;
   scaleTareOutWeight?: number;
   scaleTareOutAt?: string;
+  /** Parts still being weighed, or the finished parts for the open load. */
+  pendingSplitWeigh?: import('../utils/splitWeigh').PendingSplitWeigh;
+  /** True when this ticket has a load that was weighed in parts. */
+  splitWeighed?: boolean;
   weightTransactions?: WeightTransaction[];
 
   grossTotal: number;
@@ -479,11 +485,14 @@ export interface Ticket {
 
 export interface WeightTransaction {
   id: string;
-  type: 'SCALE_IN' | 'SCALE_OUT' | 'SINGLE_WEIGHT';
+  type: 'SCALE_IN' | 'SCALE_OUT' | 'SINGLE_WEIGHT' | 'SPLIT_GROSS' | 'SPLIT_TARE';
   weightLbs: number;
   recordedAt: string;
   operatorName?: string;
   capture?: import('./scrapBuying').WeightCapture;
+  /** Name of one part when this reading is a split-weigh stage. */
+  splitLabel?: string;
+  photoUrl?: string;
   /** Platform that captured this reading — audit trail for multi-scale yards. */
   scaleName?: string;
 }
@@ -609,6 +618,8 @@ export interface YardSettings {
 
   /** Per-role page access overrides (page keys from utils/pageAccess). */
   rolePageAccess?: Partial<Record<UserRole, string[]>>;
+  /** Print a yard office copy with every weight ticket. The saved ticket is kept either way. Defaults on. */
+  printWeightTicketYardCopy?: boolean;
 }
 
 export type ShipmentStatus = 'STAGED' | 'IN_TRANSIT' | 'DELIVERED' | 'SETTLED' | 'DISCREPANCY' | 'VOIDED';

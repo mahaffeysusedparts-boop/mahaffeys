@@ -48,6 +48,11 @@ describe('mode-aware current cycle progress', () => {
     expect(result.nextAction).toContain('confirm this batch');
     expect(scrapIntakeProgress({ ...base, mode: 'SPLIT_GROUPS' }).blockers.some(issue => issue.label.includes('disabled'))).toBe(true);
   });
+  it('keeps a truck that is being weighed in parts on the scale step', () => {
+    const result = scrapIntakeProgress({ ...base, ticket: ticket({ pendingSplitWeigh: { gross: { side: 'GROSS', stages: [], finished: false } } }) });
+    expect(result.nextAction).toContain('in parts');
+    expect(result.blockers.some((issue) => issue.label.includes('Finish or explicitly cancel'))).toBe(true);
+  });
   it('saved evidence does not change for unsaved corrections and failed saves', () => {
     const result = scrapIntakeProgress({ ...base, ticket: ticket({ scrapLines: [{}] as Ticket['scrapLines'] }), unsaved: true, saveFailed: true });
     expect(result.assessment.verified).toBe(true);

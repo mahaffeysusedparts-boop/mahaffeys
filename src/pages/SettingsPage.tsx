@@ -686,6 +686,10 @@ server {
                   className="bg-slate-950 border-slate-800 text-white text-xs mt-1"
                 />
               </div>
+              <label className="flex items-start gap-3 rounded-xl border border-slate-700 bg-slate-950 p-3 text-sm text-slate-200 sm:col-span-2">
+                <input type="checkbox" className="mt-1 h-5 w-5 accent-emerald-500" checked={settings.printWeightTicketYardCopy !== false} onChange={(event) => handleChange('printWeightTicketYardCopy', event.target.checked)} />
+                <span><b>Print a yard copy of each weight ticket.</b> The driver still gets a customer copy. Turn this off to print only one page. The saved ticket stays in Weight Tickets either way.</span>
+              </label>
             </div>
           </CardContent>
         </Card>

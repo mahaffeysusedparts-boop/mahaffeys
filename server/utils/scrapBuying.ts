@@ -7,6 +7,7 @@ import { auditFor, recordAudit } from './audit';
 import { lockFinancialState, putState, stateValue } from './financialState';
 import { readingForScale, serverScale } from './scale';
 import { normalizeWeight, validateScaleReading, validatedBreakdown, validatedItemBreakdown } from '../../src/utils/weighingContract';
+import { activeStages, describeSplitEdit, hasOpenSplit, splitRecord, splitTotalLbs, ticketIsSplitWeighed, type SplitStage } from '../../src/utils/splitWeigh';
 import { repriceScrapLine } from '../../src/utils/weightCalculations';
 import { consumeBinReview } from './binInspections';
 import { intakeRequirementReview } from '../../src/utils/intakeRequirements';
@@ -64,6 +65,36 @@ export async function buyingUser(event: H3Event) {
   return user;
 }
 
+async function assertStageCapture(captureInput: unknown, user: PublicUser, settings: { scales?: ScaleConfig[] }) {
+  const parsed = captureSchema.safeParse(captureInput);
+  if (!parsed.success) fail('New capture requires valid original reading metadata', 400);
+  const capture = parsed.data;
+  if (normalizeWeight(capture.originalWeight, capture.originalUnit) !== capture.normalizedLbs) fail('Capture reading metadata conflicts');
+  if (Math.abs(Date.now() - Date.parse(capture.capturedAt)) > 300000) fail('Capture expired; take a fresh reading');
+  const scale = settings.scales?.find((item) => item.id === capture.scaleId);
+  if (capture.scaleId && !scale) fail('Unknown scale');
+  if (scale && !(scale.supportedWeighingTypes ?? [scale.weighingMode === 'SINGLE_WEIGHT' ? 'PLATFORM' : 'VEHICLE_IN_OUT']).includes('VEHICLE_IN_OUT')) fail('Scale is incompatible with weighing mode');
+  validateScaleReading(capture.normalizedLbs, scale?.capacityLbs, scale?.resolutionLbs);
+  if (capture.normalizedLbs <= 0 || capture.replacesCaptureId) fail('Use an audited cancellation and new capture for corrections');
+  if (capture.source === 'SCALE') {
+    if (!scale) fail('Select a configured scale before logging a live reading');
+    if (!capture.stable) fail('Wait for a stable scale reading before logging weight');
+    if (scale.connectionType === 'SERVER') {
+      const live = serverScale.getStatus();
+      if (!live.connected || !live.updatedAt || Date.now() - Date.parse(live.updatedAt) > 5000 || !live.isStable || Math.abs(normalizeWeight(live.weight, live.unit) - capture.normalizedLbs) > (scale.resolutionLbs ?? 1)) fail('Server scale reading is stale, unstable or conflicts with capture');
+    }
+  }
+  capture.actorId = user.id;
+  return capture;
+}
+
+async function storeSplitStages(client: PoolClient, ticketId: string, cycleId: string, passId: string, stages: SplitStage[], side: 'GROSS' | 'TARE') {
+  for (const [index, stage] of stages.entries()) {
+    await client.query('INSERT INTO scrap_buying_captures(id,ticket_id,document,stage_label,stage_side,stage_order) VALUES($1,$2,$3::jsonb,$4,$5,$6)', [stage.capture.id, ticketId, JSON.stringify(stage.capture), stage.label, side, index + 1]);
+    await client.query('INSERT INTO scrap_buying_capture_context(capture_id,cycle_id,pass_id,component_label,component_order) VALUES($1,$2,$3,$4,$5)', [stage.capture.id, cycleId, passId, stage.label, index + 1]);
+  }
+}
+
 async function projectTicket(client: PoolClient, ticket: Ticket, userId: string) {
   const tickets = await stateValue<Ticket[]>(client, 'mahaffeys_tickets', []);
   await putState(client, 'mahaffeys_tickets', [...tickets.filter((row) => row.id !== ticket.id), ticket], userId);
@@ -73,7 +104,7 @@ async function validateSave(client: PoolClient, previous: Ticket, submitted: Tic
   const buying = {...previous.buying!};
   if (!Array.isArray(submitted.weightTransactions ?? []) || !Array.isArray(submitted.scrapLines ?? []) || !Array.isArray(submitted.weighingCorrections ?? [])) fail('Ticket histories must be arrays',400);
   if (submitted.id !== previous.id || submitted.ticketType !== 'SCRAP_METAL') fail('Ticket identity cannot change');
-  const editable = new Set(['notes','selectedWeighingType','pendingPlatformCapture','scaleGrossInWeight','scaleGrossInAt','scaleTareOutWeight','scaleTareOutAt','weightTransactions','scrapLines','weighingCorrections','buying']);
+  const editable = new Set(['notes','selectedWeighingType','pendingPlatformCapture','scaleGrossInWeight','scaleGrossInAt','scaleTareOutWeight','scaleTareOutAt','pendingSplitWeigh','splitWeighed','weightTransactions','scrapLines','weighingCorrections','buying']);
   for (const key of new Set([...Object.keys(previous), ...Object.keys(submitted)])) {
     if (!editable.has(key) && !equal(previous[key as keyof Ticket], submitted[key as keyof Ticket])) fail(`Protected ticket field: ${key}`);
   }
@@ -81,10 +112,68 @@ async function validateSave(client: PoolClient, previous: Ticket, submitted: Tic
   const oldTx = previous.weightTransactions ?? [];
   const tx = submitted.weightTransactions ?? [];
   if (tx.length < oldTx.length || !oldTx.every((row, index) => equal(row, tx[index]))) fail('Original captures are immutable');
-  if (tx.length > oldTx.length + 1) fail('Confirm one capture at a time');
+  const split = describeSplitEdit(previous.pendingSplitWeigh, submitted.pendingSplitWeigh);
+  if (split.kind === 'invalid') fail(split.reason, 400);
+  if (split.kind !== 'finish' && tx.length > oldTx.length + 1) fail('Confirm one capture at a time');
   const settings = await stateValue<{ scales?: ScaleConfig[] }>(client, 'mahaffeys_settings', {});
+  if (split.kind === 'start' || split.kind === 'add' || split.kind === 'exclude' || split.kind === 'redo' || split.kind === 'abandon') {
+    if (tx.length !== oldTx.length || !equal(previous.scrapLines ?? [], submitted.scrapLines ?? []) || !equal(previous.weighingCorrections ?? [], submitted.weighingCorrections ?? [])) fail('Save the part weigh on its own');
+    if (previous.scaleGrossInWeight !== submitted.scaleGrossInWeight || previous.scaleTareOutWeight !== submitted.scaleTareOutWeight || previous.scaleGrossInAt !== submitted.scaleGrossInAt || previous.scaleTareOutAt !== submitted.scaleTareOutAt || !equal(previous.pendingPlatformCapture, submitted.pendingPlatformCapture)) fail('A part weigh cannot change the finished gross or tare');
+    if (split.kind === 'start' && split.side === 'GROSS' && (previous.scaleGrossInWeight != null || previous.pendingPlatformCapture)) fail('Gross is already weighed');
+    if (split.kind === 'start' && split.side === 'TARE' && (previous.scaleGrossInWeight == null || previous.scaleTareOutWeight != null || (previous.pendingSplitWeigh?.gross && !previous.pendingSplitWeigh.gross.finished))) fail('Weigh the loaded truck before the empty truck');
+    if (split.kind === 'add' || split.kind === 'redo') {
+      const checked = await assertStageCapture(split.stage.capture, user, settings);
+      const pass = split.side === 'GROSS' ? submitted.pendingSplitWeigh?.gross : submitted.pendingSplitWeigh?.tare;
+      const saved = pass?.stages.find((stage) => stage.capture.id === checked.id);
+      if (!saved) fail('The part reading was not saved on the ticket');
+      saved.capture = checked;
+      saved.weightLbs = checked.normalizedLbs;
+    }
+    return { ...submitted, splitWeighed: ticketIsSplitWeighed(submitted) || undefined, buying };
+  }
   const addedTx = tx.slice(oldTx.length);
-  for (const row of addedTx) {
+  if (split.kind === 'finish') {
+    if (!equal(previous.scrapLines ?? [], submitted.scrapLines ?? []) || !equal(previous.weighingCorrections ?? [], submitted.weighingCorrections ?? [])) fail('Use the part total before reviewing the load');
+    if (submitted.pendingPlatformCapture) fail('A part weigh is not a platform batch');
+    const stages = split.stages;
+    const expectedType = split.side === 'GROSS' ? 'SPLIT_GROSS' : 'SPLIT_TARE';
+    if (addedTx.length !== stages.length || stages.some((stage, index) => addedTx[index]?.id !== stage.capture.id || addedTx[index].type !== expectedType || addedTx[index].weightLbs !== stage.weightLbs)) fail('Each part must be recorded with the total');
+    for (const row of addedTx) {
+      const parsed = captureSchema.safeParse(row.capture);
+      if (!parsed.success) fail('New capture requires valid original reading metadata', 400);
+      const stage = stages.find((item) => item.capture.id === row.id);
+      if (!stage || parsed.data.normalizedLbs !== stage.weightLbs || parsed.data.id !== stage.capture.id) fail('A part reading changed before the total was used');
+      if (stage.photoUrl && !/^\/api\/uploads\/[0-9a-fA-F-]{36}$/.test(stage.photoUrl)) fail('Part photo must be a saved scale picture');
+      parsed.data.actorId = user.id;
+      row.capture = parsed.data;
+      row.operatorName = user.fullName;
+      row.splitLabel = stage.label;
+      if (stage.photoUrl) row.photoUrl = stage.photoUrl;
+    }
+    const finishedAt = split.side === 'GROSS' ? submitted.pendingSplitWeigh?.gross?.finishedAt : submitted.pendingSplitWeigh?.tare?.finishedAt;
+    if (split.side === 'GROSS') {
+      if (previous.scaleGrossInWeight != null || submitted.scaleGrossInWeight !== split.totalLbs || submitted.scaleGrossInAt !== finishedAt || submitted.scaleTareOutWeight != null) fail('Gross total does not match the parts');
+    } else if (previous.scaleGrossInWeight == null || previous.scaleTareOutWeight != null || submitted.scaleGrossInWeight !== previous.scaleGrossInWeight || submitted.scaleGrossInAt !== previous.scaleGrossInAt || submitted.scaleTareOutWeight !== split.totalLbs || submitted.scaleTareOutAt !== finishedAt || split.totalLbs >= previous.scaleGrossInWeight) {
+      fail(previous.scaleGrossInWeight != null && split.totalLbs >= previous.scaleGrossInWeight ? 'OUT must be below IN' : 'Tare total does not match the parts');
+    }
+    let cycleId = buying.activeCycleId;
+    if (split.side === 'GROSS') {
+      if (cycleId) fail('An unresolved canonical cycle already exists');
+      const number = Number((await client.query('SELECT COALESCE(MAX(number),0)+1 AS next FROM scrap_buying_cycles WHERE ticket_id=$1',[previous.id])).rows[0].next);
+      cycleId = randomUUID();
+      await client.query('INSERT INTO scrap_buying_cycles(id,ticket_id,number,weighing_type,status,document) VALUES($1,$2,$3,$4,$5,$6::jsonb)',[cycleId,previous.id,number,'VEHICLE_IN_OUT','AWAITING_OUT',JSON.stringify({number,mode:'VEHICLE_IN_OUT',splitWeight:true,createdAt:new Date().toISOString()})]);
+      buying.activeCycleId = cycleId; buying.cycleNumber = number;
+    } else {
+      const cycle = (await client.query('SELECT weighing_type,status FROM scrap_buying_cycles WHERE id=$1 AND ticket_id=$2',[cycleId,previous.id])).rows[0];
+      if (!cycle || cycle.weighing_type !== 'VEHICLE_IN_OUT' || cycle.status !== 'AWAITING_OUT') fail('OUT requires its own canonical loaded pass; cancel and reweigh legacy unresolved pairs');
+      await client.query("UPDATE scrap_buying_cycles SET status='REVIEW' WHERE id=$1",[cycleId]);
+    }
+    if (!cycleId) fail('OUT requires its own canonical loaded pass; cancel and reweigh legacy unresolved pairs');
+    const passId = randomUUID();
+    await client.query('INSERT INTO scrap_buying_passes(id,cycle_id,purpose,document) VALUES($1,$2,$3,$4::jsonb)',[passId,cycleId,split.side === 'GROSS' ? 'LOADED' : 'TARE',JSON.stringify({totalLbs:split.totalLbs,complete:true,reviewed:false,splitWeight:true,stages:stages.map((stage) => ({label:stage.label,weightLbs:stage.weightLbs,photoUrl:stage.photoUrl}))})]);
+    await storeSplitStages(client, previous.id, cycleId, passId, stages, split.side);
+  }
+  for (const row of split.kind === 'finish' ? [] : addedTx) {
     const parsed = captureSchema.safeParse(row.capture);
     if (!parsed.success) fail('New capture requires valid original reading metadata', 400);
     const capture = parsed.data;
@@ -111,8 +200,10 @@ async function validateSave(client: PoolClient, previous: Ticket, submitted: Tic
       validatedBreakdown(capture.normalizedLbs, submitted.pendingPlatformCapture.tareLbs, 0, 0);
       if (!['NONE','SCALE_TARE','MANUAL'].includes(submitted.pendingPlatformCapture.tareTreatment) || (submitted.pendingPlatformCapture.tareTreatment === 'NONE' && submitted.pendingPlatformCapture.tareLbs !== 0)) fail('Invalid tare treatment');
     } else if (row.type === 'SCALE_IN') {
+      if (previous.pendingSplitWeigh?.gross) fail('This gross is being weighed in parts');
       if (previous.scaleGrossInWeight != null || previous.pendingPlatformCapture || submitted.scaleGrossInWeight !== capture.normalizedLbs || submitted.scaleGrossInAt !== capture.capturedAt) fail('IN capture conflicts with cycle');
     } else if (row.type === 'SCALE_OUT') {
+      if (previous.pendingSplitWeigh?.tare && !previous.pendingSplitWeigh.tare.finished) fail('This tare is being weighed in parts');
       if (previous.scaleGrossInWeight == null || previous.scaleTareOutWeight != null || submitted.scaleTareOutWeight !== capture.normalizedLbs || submitted.scaleTareOutAt !== capture.capturedAt) fail('OUT requires its own unresolved IN');
       if (capture.normalizedLbs >= previous.scaleGrossInWeight) fail('OUT must be below IN');
     } else fail('Unknown capture purpose');
@@ -195,8 +286,28 @@ async function validateSave(client: PoolClient, previous: Ticket, submitted: Tic
       gross = draft.capturedLbs; tare = draft.tareLbs;
       line.tareTreatment = draft.tareTreatment;
     } else if (line.weighingMode === 'VEHICLE_IN_OUT') {
-      const pair = oldTx.filter((row) => (row.type === 'SCALE_IN' && row.recordedAt === previous.scaleGrossInAt) || (row.type === 'SCALE_OUT' && row.recordedAt === previous.scaleTareOutAt));
-      if (previous.scaleGrossInWeight == null || previous.scaleTareOutWeight == null || pair.length !== 2 || sources.length !== 2 || !pair.every((row) => sources.includes(row.id)) || submitted.scaleGrossInWeight != null || submitted.scaleTareOutWeight != null) fail('Truck line needs one separately measured complete IN/OUT pair');
+      const grossParts = previous.pendingSplitWeigh?.gross?.finished ? activeStages(previous.pendingSplitWeigh.gross) : null;
+      const tareParts = previous.pendingSplitWeigh?.tare?.finished ? activeStages(previous.pendingSplitWeigh.tare) : null;
+      const ids: string[] = [];
+      if (grossParts) {
+        if (splitTotalLbs(previous.pendingSplitWeigh?.gross) !== previous.scaleGrossInWeight) fail('Split gross total does not match IN weight');
+        ids.push(...grossParts.map((stage) => stage.capture.id));
+      } else {
+        const inbound = oldTx.filter((row) => row.type === 'SCALE_IN' && row.recordedAt === previous.scaleGrossInAt);
+        if (inbound.length !== 1) fail('Truck line needs one separately measured complete IN/OUT pair');
+        ids.push(inbound[0].id);
+      }
+      if (tareParts) {
+        if (splitTotalLbs(previous.pendingSplitWeigh?.tare) !== previous.scaleTareOutWeight) fail('Split tare total does not match OUT weight');
+        ids.push(...tareParts.map((stage) => stage.capture.id));
+      } else {
+        const outbound = oldTx.filter((row) => row.type === 'SCALE_OUT' && row.recordedAt === previous.scaleTareOutAt);
+        if (outbound.length !== 1) fail('Truck line needs one separately measured complete IN/OUT pair');
+        ids.push(outbound[0].id);
+      }
+      if (previous.scaleGrossInWeight == null || previous.scaleTareOutWeight == null || sources.length !== ids.length || !ids.every((id) => sources.includes(id)) || submitted.scaleGrossInWeight != null || submitted.scaleTareOutWeight != null) fail('Truck line needs one separately measured complete IN/OUT pair');
+      const parts = splitRecord(previous.pendingSplitWeigh);
+      if (parts ? !equal(line.splitWeight, parts) : line.splitWeight) fail(parts ? 'Split weight list does not match the parts' : 'A single weigh cannot be marked split weight');
       gross = previous.scaleGrossInWeight; tare = previous.scaleTareOutWeight;
     } else fail('Legacy/unspecified or split weighing cannot create a canonical payable line');
     const resolved = await client.query('SELECT c.id,c.document FROM scrap_buying_captures c JOIN scrap_buying_capture_context x ON x.capture_id=c.id WHERE c.id=ANY($1::uuid[]) AND c.ticket_id=$2 AND x.cycle_id=$3', [sources,previous.id,previous.buying?.activeCycleId]);
@@ -217,12 +328,13 @@ async function validateSave(client: PoolClient, previous: Ticket, submitted: Tic
     buying.activeCycleId=undefined;
   }
   const cancelled = addedCorrections.some((correction) => correction.action === 'CANCEL_WEIGHING');
-  if (cancelled && (addedTx.length || newLines.length || submitted.pendingPlatformCapture || submitted.scaleGrossInWeight != null || submitted.scaleTareOutWeight != null || submitted.scaleGrossInAt || submitted.scaleTareOutAt)) fail('Cancellation must clear the unfinished cycle; capture new weights in a separate command');
+  if (cancelled && (addedTx.length || newLines.length || submitted.pendingPlatformCapture || submitted.pendingSplitWeigh || submitted.scaleGrossInWeight != null || submitted.scaleTareOutWeight != null || submitted.scaleGrossInAt || submitted.scaleTareOutAt)) fail('Cancellation must clear the unfinished cycle; capture new weights in a separate command');
   if (cancelled) {
     await client.query("UPDATE scrap_buying_cycles SET status='CANCELLED' WHERE id=$1 AND ticket_id=$2",[previous.buying?.activeCycleId,previous.id]);
     buying.activeCycleId=undefined;
   }
-  if (newLines.length && (submitted.scaleGrossInWeight != null || submitted.scaleTareOutWeight != null || submitted.scaleGrossInAt || submitted.scaleTareOutAt || submitted.pendingPlatformCapture)) fail('A reviewed line must consume and clear its source cycle');
+  if (newLines.length && (submitted.scaleGrossInWeight != null || submitted.scaleTareOutWeight != null || submitted.scaleGrossInAt || submitted.scaleTareOutAt || submitted.pendingPlatformCapture || submitted.pendingSplitWeigh)) fail('A reviewed line must consume and clear its source cycle');
+  if (split.kind === 'clear' && !newLines.length && !cancelled) fail('Split parts stay on the ticket until the load is added or the weigh is cancelled');
   if (addedTx.length) {
     const row = addedTx[0];
     if (newLines.length || addedCorrections.length) fail('Capture must be a separate command');
@@ -236,8 +348,8 @@ async function validateSave(client: PoolClient, previous: Ticket, submitted: Tic
     if (!newLines.length && !cancelled) fail('Unfinished readings cannot be reinterpreted or discarded');
   }
   if (!addedTx.length && !newLines.length && !cancelled && (!equal(previous.pendingPlatformCapture,submitted.pendingPlatformCapture) || previous.scaleGrossInWeight !== submitted.scaleGrossInWeight || previous.scaleTareOutWeight !== submitted.scaleTareOutWeight || previous.scaleGrossInAt !== submitted.scaleGrossInAt || previous.scaleTareOutAt !== submitted.scaleTareOutAt)) fail('Use a capture command for new weights');
-  if ((previous.pendingPlatformCapture || previous.scaleGrossInWeight != null) && previous.selectedWeighingType !== submitted.selectedWeighingType) fail('Finish or cancel before changing mode');
-  return { ...submitted, buying };
+  if ((previous.pendingPlatformCapture || previous.scaleGrossInWeight != null || hasOpenSplit(previous.pendingSplitWeigh)) && previous.selectedWeighingType !== submitted.selectedWeighingType) fail('Finish or cancel before changing mode');
+  return { ...submitted, splitWeighed: ticketIsSplitWeighed(submitted) || undefined, buying };
 }
 
 export async function currentBuyingPolicy(client?: PoolClient): Promise<BuyingPolicy | null> {
@@ -255,7 +367,7 @@ async function sellerEvidence(client: PoolClient, ticket: Ticket) {
 }
 
 async function finalizePurchase(client: PoolClient, ticket: Ticket, command: z.infer<typeof buyingCommandSchema>, user: PublicUser, preview = false): Promise<Ticket> {
-        if (ticket.buying!.stage !== 'DRAFT' || ticket.buying!.activeCycleId || ticket.pendingPlatformCapture || ticket.scaleGrossInWeight != null || !ticket.scrapLines?.length) fail('Finish every weighing cycle before final review');
+        if (ticket.buying!.stage !== 'DRAFT' || ticket.buying!.activeCycleId || ticket.pendingPlatformCapture || ticket.scaleGrossInWeight != null || hasOpenSplit(ticket.pendingSplitWeigh) || !ticket.scrapLines?.length) fail('Finish every weighing cycle before final review');
         const seller = await sellerEvidence(client,ticket);
         const requirements = normalizeIntakeRequirements(await stateValue<IntakeRequirements>(client, 'mahaffeys_intake_requirements', DEFAULT_INTAKE_REQUIREMENTS));
         const evidenceReview = intakeRequirementReview(requirements, { captures: ticket.complianceCaptures, phone: seller.phone, address: seller.address, sellerIdAvailable:!!seller.identity, plate:ticket.vehicleLicensePlate, reviewed:command.reviewed === true });

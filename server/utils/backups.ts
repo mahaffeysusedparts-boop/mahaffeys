@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { withTransaction } from "./db";
-import { canonicalBackupTables } from './buyingPriceSchema';
+import { canonicalBackupTables, weightTicketBackupTables } from './buyingPriceSchema';
 import { lockFinancialState } from './financialState';
 import { isLocalPreview, localPreviewDirectory } from './databaseMode';
 
@@ -47,7 +47,7 @@ export async function runBackup(): Promise<BackupResult> {
     const result = await client.query<{key:string;value:unknown}>('SELECT key,value FROM app_state ORDER BY key');
     const state = Object.fromEntries(result.rows.map((row)=>[row.key,row.value]));
     const tables: Record<string,unknown[]> = {};
-    for (const table of canonicalBackupTables) {
+    for (const table of [...canonicalBackupTables, ...weightTicketBackupTables]) {
       const rows = await client.query(`SELECT * FROM "${table}"`);
       tables[table] = rows.rows.map((row)=>Object.fromEntries(Object.entries(row).map(([key,value])=>[key,Buffer.isBuffer(value)?{base64:value.toString('base64')}:value])));
     }

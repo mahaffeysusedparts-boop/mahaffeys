@@ -2,6 +2,7 @@ import type { ComplianceCaptures, Ticket } from '../types/scrap';
 import type { IntakeRequirementFlags } from '../types/intakeRequirements';
 import type { WeighingType } from '../types/scrapBuying';
 import { INTAKE_PHOTO_FIELDS } from './intakeRequirements';
+import { hasOpenSplit } from './splitWeigh';
 
 export type StepState = 'complete' | 'current' | 'needs attention' | 'pending' | 'not applicable' | 'unverified';
 export interface EvidenceIssue { key: string; label: string; target: string; required: boolean; unknown: boolean }
@@ -55,7 +56,8 @@ export function scrapIntakeProgress(input: ScrapProgressInput) {
   const hasIn = ticket?.scaleGrossInWeight != null;
   const hasOut = ticket?.scaleTareOutWeight != null;
   const batch = !!ticket?.pendingPlatformCapture;
-  const unresolved = hasIn || batch || !!ticket?.buying?.activeCycleId;
+  const splitOpen = hasOpenSplit(ticket?.pendingSplitWeigh);
+  const unresolved = hasIn || batch || !!ticket?.buying?.activeCycleId || splitOpen;
   const lines = !!ticket?.scrapLines?.length;
   const prefix = input.collection ? 'collection' : 'scale-seller';
   const stateFor = (photos: boolean): StepState => {
@@ -87,7 +89,7 @@ export function scrapIntakeProgress(input: ScrapProgressInput) {
     steps.push({ label: 'Inspection', state: hasIn ? input.inspection === 'complete' ? 'complete' : input.inspection === 'unverified' ? 'unverified' : 'pending' : 'not applicable', target: hasIn ? 'scale-inspection' : 'scale-weighing' });
     steps.push({ label: 'Weigh-out', state: hasOut ? 'complete' : hasIn ? 'current' : 'pending', target: 'scale-weighing' });
     if (mode === 'VEHICLE_IN_OUT' && !input.collection) {
-      nextAction = hasOut ? 'Review material grade and bin deductions; confirm this load before purchase review.' : hasIn ? 'Capture OUT after unloading. Inspection pending does not prevent OUT capture.' : unresolved ? 'Verify the unresolved active cycle before continuing.' : lines ? 'Review the purchase or start another IN/OUT cycle, then check payment requirements.' : 'Capture the loaded truck IN weight.';
+      nextAction = splitOpen && !hasIn ? 'Keep weighing the loaded truck in parts, then use the gross total.' : splitOpen ? 'Keep weighing the empty truck in parts, then use the tare total.' : hasOut ? 'Review material grade and bin deductions; confirm this load before purchase review.' : hasIn ? 'Capture OUT after unloading. Inspection pending does not prevent OUT capture.' : unresolved ? 'Verify the unresolved active cycle before continuing.' : lines ? 'Review the purchase or start another IN/OUT cycle, then check payment requirements.' : 'Capture the loaded truck IN weight.';
       if (!hasIn && !lines && !unresolved) steps[2].state = 'current';
       if (hasOut && input.inspection !== 'complete' && !input.inspectionAcknowledged) blockers.push({ label: 'Acknowledge the missing bin review at material confirmation', target: 'scale-inspection' });
     }

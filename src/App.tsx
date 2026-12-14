@@ -28,6 +28,7 @@ function RetiredVehiclesRedirect() {
 }
 const PublicPartsPricesPage = lazy(() => import('./pages/PublicPartsPricesPage'));
 const TicketsPage = lazy(() => import("./pages/TicketsPage"));
+const WeightTicketsPage = lazy(() => import("./pages/WeightTicketsPage"));
 const CustomersPage = lazy(() => import("./pages/CustomersPage"));
 const CompliancePage = lazy(() =>
   import("./pages/CompliancePage").then((module) => ({ default: module.CompliancePage })),
@@ -93,6 +94,7 @@ const App = () => (
               <Route path="/compliance" element={guarded(<CompliancePage />, "compliance")} />
               <Route path="/cameras" element={guarded(<CamerasPage />, "cameras")} />
               <Route path="/tickets" element={guarded(<TicketsPage />, "tickets")} />
+              <Route path="/weight-tickets" element={guarded(<WeightTicketsPage />, "tickets")} />
               <Route path="/pricing" element={guarded(<Navigate to="/settings?section=pricing" replace />, "pricing")} />
               <Route path="/containers" element={guarded(<ContainersPage />, "containers")} />
               <Route path="/cash-drawer" element={guarded(<CashDrawerPage />, "cash-drawer")} />

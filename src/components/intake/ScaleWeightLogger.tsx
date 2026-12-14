@@ -79,6 +79,10 @@ import { ScaleQueueCard } from './ScaleQueueCard';
 import { assessScrapEvidence } from '@/utils/scrapIntakeProgress';
 import { presentIntakeQueue } from '@/utils/intakeQueuePresentation';
 import { customerService } from '@/services/customerService';
+import { SplitWeighPanel } from './SplitWeighPanel';
+import { IssueWeightTicketButton } from '@/components/weightTickets/IssueWeightTicketButton';
+import { captureScaleStagePhoto } from '@/services/scaleStagePhoto';
+import { emptySplitPass, finishPass, hasOpenSplit, openSplitSide, redoStage, splitRecord, splitWeightText, withStage, withoutStage, type SplitSide } from '@/utils/splitWeigh';
 
 const MAX_ACTIVE_LOADS = MAX_ACTIVE_INTAKES;
 
@@ -154,7 +158,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
   const autoCaptureContextRef = useRef<string | null>(null);
   // Manual capture attempted while the reading was still in MOTION — parked
   // here until the operator confirms or waits for stability.
-  const [pendingUnstable, setPendingUnstable] = useState<{ direction: 'IN' | 'OUT' | 'SINGLE'; lbs: number; capture: WeightCapture } | null>(null);
+  const [pendingUnstable, setPendingUnstable] = useState<{ direction: 'IN' | 'OUT' | 'SINGLE' | 'SPLIT'; lbs: number; capture: WeightCapture; side?: SplitSide; label?: string; replaceId?: string } | null>(null);
   const [correctionTarget, setCorrectionTarget] = useState<{ action: 'TRUCK' | 'PLATFORM' | 'LINE'; lineId?: string } | null>(null);
   const [correctionReason, setCorrectionReason] = useState('');
   const [deductionReason, setDeductionReason] = useState('');
@@ -284,12 +288,12 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
         e.preventDefault();
         cycleActiveScale();
       } else if (key === 'i') {
-        if (weighingMode === 'VEHICLE_IN_OUT' && weighState === 'AWAITING_IN') {
+        if (weighingMode === 'VEHICLE_IN_OUT' && weighState === 'AWAITING_IN' && !hasOpenSplit(activeTicket?.pendingSplitWeigh)) {
           e.preventDefault();
           handleLogIn();
         }
       } else if (key === 'o') {
-        if (weighingMode === 'VEHICLE_IN_OUT' && weighState === 'AWAITING_OUT') {
+        if (weighingMode === 'VEHICLE_IN_OUT' && weighState === 'AWAITING_OUT' && !hasOpenSplit(activeTicket?.pendingSplitWeigh)) {
           e.preventDefault();
           handleLogOut();
         }
@@ -554,7 +558,65 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
     return true;
   };
 
+  const splitPass = (side: SplitSide) => side === 'GROSS' ? activeTicket?.pendingSplitWeigh?.gross : activeTicket?.pendingSplitWeigh?.tare;
+  const writeSplit = async (side: SplitSide, pass: ReturnType<typeof emptySplitPass> | undefined) => {
+    if (!activeTicket) return false;
+    const pending = { ...(activeTicket.pendingSplitWeigh ?? {}) };
+    if (pass) pending[side === 'GROSS' ? 'gross' : 'tare'] = pass;
+    else delete pending[side === 'GROSS' ? 'gross' : 'tare'];
+    return persist({ ...activeTicket, selectedWeighingType: 'VEHICLE_IN_OUT', pendingSplitWeigh: pending.gross || pending.tare ? pending : undefined });
+  };
+  const startSplit = (side: SplitSide) => {
+    if (!activeTicket || !canEdit() || splitPass(side)) return;
+    void writeSplit(side, emptySplitPass(side));
+  };
+  const stageFromReading = async (label: string, lbs: number, capture: WeightCapture) => {
+    const photoUrl = capture.source === 'SCALE' ? await captureScaleStagePhoto(activeScale) : undefined;
+    if (capture.source === 'SCALE' && (activeScale?.evidenceCameras?.load || activeScale?.evidenceCameras?.vehicle) && !photoUrl) {
+      toast.message('Part weight saved. The scale camera did not take a picture.');
+    }
+    return { id: capture.id, sequence: 1, label, weightLbs: lbs, capturedAt: capture.capturedAt, capture, ...(photoUrl ? { photoUrl } : {}) };
+  };
+  const savePart = async (side: SplitSide, label: string, lbs: number, capture: WeightCapture, replaceId?: string) => {
+    const current = splitPass(side);
+    if (!current || !validateCapture(lbs)) return;
+    const stage = await stageFromReading(label, lbs, capture);
+    await writeSplit(side, replaceId ? redoStage(current, replaceId, stage) : withStage(current, stage));
+  };
+  const grabPart = (side: SplitSide, label: string, replaceId?: string, manualLbs?: number) => {
+    if (manualLbs && manualLbs > 0) { void savePart(side, label, manualLbs, makeCapture(manualLbs, true), replaceId); return; }
+    if (!assertScaleReady()) return;
+    const capture = makeCapture(currentLbs, false);
+    if (!scale.isStable) { setPendingUnstable({ direction: 'SPLIT', side, label, replaceId, lbs: currentLbs, capture }); return; }
+    void savePart(side, label, currentLbs, capture, replaceId);
+  };
+  const finishSplit = async (side: SplitSide) => {
+    const current = splitPass(side);
+    if (!activeTicket || !current) return;
+    const finished = finishPass(current, new Date().toISOString());
+    const transactions = finished.stages.map((stage) => ({
+      id: stage.capture.id, type: side === 'GROSS' ? 'SPLIT_GROSS' as const : 'SPLIT_TARE' as const, weightLbs: stage.weightLbs,
+      recordedAt: stage.capturedAt, operatorName: authService.getCurrentUser()?.fullName ?? storageService.getSettings().operatorName,
+      capture: stage.capture, splitLabel: stage.label, photoUrl: stage.photoUrl, scaleName: scaleService.getCurrentScale()?.name,
+    }));
+    const next: Ticket = {
+      ...activeTicket, splitWeighed: true,
+      pendingSplitWeigh: { ...(activeTicket.pendingSplitWeigh ?? {}), [side === 'GROSS' ? 'gross' : 'tare']: finished },
+      weightTransactions: [...(activeTicket.weightTransactions ?? []), ...transactions],
+      ...(side === 'GROSS'
+        ? { scaleGrossInWeight: finished.totalLbs, scaleGrossInAt: finished.finishedAt }
+        : { scaleTareOutWeight: finished.totalLbs, scaleTareOutAt: finished.finishedAt }),
+    };
+    if (side === 'TARE' && (finished.totalLbs ?? 0) >= (activeTicket.scaleGrossInWeight ?? 0)) {
+      toast.error('OUT weight must be lower than the IN weight');
+      return;
+    }
+    if (!await persist(next)) return;
+    toast.success(side === 'GROSS' ? `Gross total ${fmtLbs(finished.totalLbs)} LBS from ${finished.stages.length} parts` : `Tare total ${fmtLbs(finished.totalLbs)} LBS from ${finished.stages.length} parts`);
+  };
+
   const handleLogIn = () => {
+    if (hasOpenSplit(activeTicket?.pendingSplitWeigh)) return;
     if (!assertScaleReady()) return;
     if (!scale.isStable) {
       setPendingUnstable({ direction: 'IN', lbs: currentLbs, capture: makeCapture(currentLbs, false) });
@@ -564,6 +626,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
   };
 
   const handleLogOut = () => {
+    if (hasOpenSplit(activeTicket?.pendingSplitWeigh)) return;
     if (!assertScaleReady()) return;
     if (!scale.isStable) {
       setPendingUnstable({ direction: 'OUT', lbs: currentLbs, capture: makeCapture(currentLbs, false) });
@@ -603,7 +666,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
   // Capture the hardware-confirmed stable reading without an extra UI delay.
   useEffect(() => {
     if (operationLoading || pendingOperation || draft.loading || draft.recovery) { setAutoCapture(false); return; }
-    if (!autoCapture || !activeTicket || remoteConflict || busyRef.current || weighingMode !== 'VEHICLE_IN_OUT' || !modeCompatible) return;
+    if (!autoCapture || !activeTicket || remoteConflict || busyRef.current || weighingMode !== 'VEHICLE_IN_OUT' || !modeCompatible || hasOpenSplit(activeTicket.pendingSplitWeigh)) return;
     const context = `${activeTicket.id}:${weighingMode}:${currentScaleId}:${weighState}`;
     if (autoCaptureContextRef.current !== context) {
       setAutoCapture(false);
@@ -665,13 +728,16 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
       const breakdown = computeItemWeightBreakdown(activeTicket.scaleGrossInWeight ?? 0, activeTicket.scaleTareOutWeight ?? 0, review?.items ?? [], selectedMetal);
       const lines = activeTicket.scrapLines || [];
       const newLine = buildScrapTicketLine(breakdown, selectedMetal, nextLoadNumber, 'VEHICLE_IN_OUT');
-      newLine.sourceCaptureIds = (activeTicket.weightTransactions ?? []).filter(tx =>
-        (tx.type === 'SCALE_IN' && tx.recordedAt === activeTicket.scaleGrossInAt) ||
-        (tx.type === 'SCALE_OUT' && tx.recordedAt === activeTicket.scaleTareOutAt)).map(tx => tx.id);
+      const parts = splitRecord(activeTicket.pendingSplitWeigh);
+      if (parts) newLine.splitWeight = parts;
+      newLine.sourceCaptureIds = [
+        ...(activeTicket.pendingSplitWeigh?.gross?.finished ? activeTicket.pendingSplitWeigh.gross.stages.map((stage) => stage.capture.id) : (activeTicket.weightTransactions ?? []).filter((tx) => tx.type === 'SCALE_IN' && tx.recordedAt === activeTicket.scaleGrossInAt).map((tx) => tx.id)),
+        ...(activeTicket.pendingSplitWeigh?.tare?.finished ? activeTicket.pendingSplitWeigh.tare.stages.map((stage) => stage.capture.id) : (activeTicket.weightTransactions ?? []).filter((tx) => tx.type === 'SCALE_OUT' && tx.recordedAt === activeTicket.scaleTareOutAt).map((tx) => tx.id)),
+      ];
       if (lines.some(line => line.sourceCaptureIds?.some(id => newLine.sourceCaptureIds?.includes(id)))) throw new Error('An IN/OUT capture has already been used');
       const cycleId = activeTicket.buying?.activeCycleId;
       if (!cycleId) throw new Error('No canonical cycle; cancel and reweigh this legacy load');
-      const next: Ticket = { ...activeTicket, scrapLines: [...lines, newLine], scaleGrossInWeight: undefined, scaleGrossInAt: undefined, scaleTareOutWeight: undefined, scaleTareOutAt: undefined };
+      const next: Ticket = { ...activeTicket, scrapLines: [...lines, newLine], scaleGrossInWeight: undefined, scaleGrossInAt: undefined, scaleTareOutWeight: undefined, scaleTareOutAt: undefined, pendingSplitWeigh: undefined, splitWeighed: parts ? true : activeTicket.splitWeighed };
       const saved = await persist(next, { cycleId, reviewRevision: review?.revision ?? 0, ...(!review ? { missingReviewAcknowledged: true as const } : {}) });
       if (!saved) { await binQuery.refetch(); return; }
       setDeductionPercent(0); setDeductionReason('');
@@ -825,7 +891,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
     }] };
     if (correctionTarget.action === 'LINE') next.scrapLines = (activeTicket.scrapLines ?? []).filter((line) => line.id !== correctionTarget.lineId);
     else if (correctionTarget.action === 'PLATFORM') next.pendingPlatformCapture = undefined;
-    else { next.scaleGrossInWeight = undefined; next.scaleGrossInAt = undefined; next.scaleTareOutWeight = undefined; next.scaleTareOutAt = undefined; }
+    else { next.scaleGrossInWeight = undefined; next.scaleGrossInAt = undefined; next.scaleTareOutWeight = undefined; next.scaleTareOutAt = undefined; next.pendingSplitWeigh = undefined; }
     if (!await persist(next)) return;
     setCorrectionTarget(null);
     setSingleTareMode('NONE'); setSingleManualTare(''); setSingleManualWeight('');
@@ -873,7 +939,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
   const handleComplete = async () => {
     if (!activeTicket || !canEdit() || busyRef.current || !paymentAllowed) return;
     if (sellerDirty || draft.loading || draft.recovery) { goToIntakeField('scale-seller-editor'); return; }
-    if (!requirements.data || requirements.isError || (requirements.data.requireExplicitReview && !reviewConfirmed) || singleCapture || activeTicket.scaleGrossInWeight != null || lines.length === 0) {
+    if (!requirements.data || requirements.isError || (requirements.data.requireExplicitReview && !reviewConfirmed) || singleCapture || activeTicket.scaleGrossInWeight != null || hasOpenSplit(activeTicket.pendingSplitWeigh) || lines.length === 0) {
       toast.error('Complete every weighing cycle and satisfy the selected intake safeguards first'); return;
     }
     if (eligibility.isError || !buyingPaymentReady(eligibility.data,paymentInput)) {
@@ -1407,7 +1473,13 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
                   </div>
 
                   {/* IN / OUT state machine */}
-                  {weighState === 'AWAITING_IN' && (
+                  {weighState === 'AWAITING_IN' && openSplitSide(activeTicket.pendingSplitWeigh) === 'GROSS' && activeTicket.pendingSplitWeigh?.gross && (
+                    <SplitWeighPanel side="GROSS" pass={activeTicket.pendingSplitWeigh.gross} liveLbs={currentLbs} connected={scale.connected} busy={saveState === 'PENDING'}
+                      onGrab={(label, manualLbs) => grabPart('GROSS', label, undefined, manualLbs)} onRedo={(id, manualLbs) => grabPart('GROSS', activeTicket.pendingSplitWeigh?.gross?.stages.find((stage) => stage.id === id)?.label || 'Part', id, manualLbs)}
+                      onDelete={(id) => { const current = activeTicket.pendingSplitWeigh?.gross; if (current) void writeSplit('GROSS', withoutStage(current, id)); }}
+                      onFinish={() => void finishSplit('GROSS')} onCancel={() => void writeSplit('GROSS', undefined)} />
+                  )}
+                  {weighState === 'AWAITING_IN' && openSplitSide(activeTicket.pendingSplitWeigh) !== 'GROSS' && (
                     <div className="space-y-3">
                       <Button
                         onClick={handleLogIn}
@@ -1424,10 +1496,17 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
                         <span className="ml-1 whitespace-nowrap rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[9px] text-slate-300">Alt+I</span>
                       </p>
                       {manualEntryRow('IN')}
+                      <Button type="button" onClick={() => startSplit('GROSS')} className="min-h-16 w-full whitespace-normal rounded-xl bg-sky-700 text-lg font-extrabold text-white hover:bg-sky-600">Weigh in parts (truck too long)</Button>
                     </div>
                   )}
 
-                  {weighState === 'AWAITING_OUT' && (
+                  {weighState === 'AWAITING_OUT' && openSplitSide(activeTicket.pendingSplitWeigh) === 'TARE' && activeTicket.pendingSplitWeigh?.tare && (
+                    <SplitWeighPanel side="TARE" pass={activeTicket.pendingSplitWeigh.tare} liveLbs={currentLbs} connected={scale.connected} busy={saveState === 'PENDING'}
+                      onGrab={(label, manualLbs) => grabPart('TARE', label, undefined, manualLbs)} onRedo={(id, manualLbs) => grabPart('TARE', activeTicket.pendingSplitWeigh?.tare?.stages.find((stage) => stage.id === id)?.label || 'Part', id, manualLbs)}
+                      onDelete={(id) => { const current = activeTicket.pendingSplitWeigh?.tare; if (current) void writeSplit('TARE', withoutStage(current, id)); }}
+                      onFinish={() => void finishSplit('TARE')} onCancel={() => void writeSplit('TARE', undefined)} />
+                  )}
+                  {weighState === 'AWAITING_OUT' && openSplitSide(activeTicket.pendingSplitWeigh) !== 'TARE' && (
                     <div className="space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-950/30 px-4 py-3 font-mono text-xs">
                         <div>
@@ -1464,6 +1543,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
                         <span className="ml-1 whitespace-nowrap rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[9px] text-slate-300">Alt+O</span>
                       </p>
                       {manualEntryRow('OUT')}
+                      <Button type="button" onClick={() => startSplit('TARE')} className="min-h-16 w-full whitespace-normal rounded-xl bg-sky-700 text-lg font-extrabold text-white hover:bg-sky-600">Weigh the empty truck in parts (truck too long)</Button>
                       {gradeSelector}
                     </div>
                   )}
@@ -1489,6 +1569,8 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
                           <span className="block text-[10px] text-emerald-500">LBS</span>
                         </div>
                       </div>
+                      {splitRecord(activeTicket.pendingSplitWeigh) && <div className="rounded-xl border border-sky-700 bg-sky-950 p-3 text-sm text-sky-100">{splitWeightText(splitRecord(activeTicket.pendingSplitWeigh)).map((line) => <p key={line} className="font-semibold">{line}</p>)}</div>}
+                      <IssueWeightTicketButton ticket={activeTicket} gross={activeTicket.scaleGrossInWeight ?? 0} tare={activeTicket.scaleTareOutWeight ?? 0} weighedAt={activeTicket.scaleTareOutAt || new Date().toISOString()} weighKey={`${activeTicket.scaleGrossInAt}|${activeTicket.scaleTareOutAt}`} stages={splitRecord(activeTicket.pendingSplitWeigh)} />
 
                       {gradeSelector}
 
@@ -1567,6 +1649,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
                               <div className="flex items-center gap-2">
                                 {line.metalName}
                                 <Badge className="border border-violet-500/40 bg-violet-500/15 text-[9px] text-violet-300">{line.weighingMode === 'SINGLE_WEIGHT' ? 'PLATFORM' : line.weighingMode === 'VEHICLE_IN_OUT' ? 'TRUCK IN/OUT' : 'LEGACY / UNSPECIFIED'}</Badge>
+                                {line.splitWeight && <Badge className="border border-sky-500/40 bg-sky-500/15 text-[9px] text-sky-200">SPLIT WEIGHT</Badge>}
                               </div>
                               <span className="block text-[10px] text-slate-400">{line.metalCategory}</span>
                               {openTicketAllowsGradeEdit(activeTicket) && (
@@ -1592,6 +1675,8 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
                             </TableCell>
                             <TableCell className="text-slate-400">
                               {line.weighingMode === 'SINGLE_WEIGHT' ? `${fmtLbs(line.grossWeight)} single / ${fmtLbs(line.tareWeight)} tare` : `${fmtLbs(line.grossWeight)} / ${fmtLbs(line.tareWeight)}`}
+                              {line.splitWeight && splitWeightText(line.splitWeight).map((text) => <span key={text} className="block text-[10px] text-sky-200">{text}</span>)}
+                              <IssueWeightTicketButton ticket={activeTicket} line={line} gross={line.grossWeight} tare={line.tareWeight} weighedAt={line.capturedAt || activeTicket.createdAt} />
                             </TableCell>
                             <TableCell className="text-right text-slate-300">{fmtLbs(line.netWeight)} lb</TableCell>
                             <TableCell className="text-right text-red-400">
@@ -1640,9 +1725,10 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
                                     : 'border border-violet-500/40 bg-violet-500/15 text-violet-300'
                               }`}
                             >
-                              {tx.type === 'SCALE_IN' ? 'IN' : tx.type === 'SCALE_OUT' ? 'OUT' : 'SINGLE'}
+                              {tx.type === 'SCALE_IN' ? 'IN' : tx.type === 'SCALE_OUT' ? 'OUT' : tx.type === 'SPLIT_GROSS' ? 'GROSS PART' : tx.type === 'SPLIT_TARE' ? 'TARE PART' : 'SINGLE'}
                             </Badge>
                             <span className="font-bold text-white">{fmtLbs(tx.weightLbs)} LBS</span>
+                            {tx.splitLabel && <span className="text-sky-200">{tx.splitLabel}</span>}
                             <span className="text-slate-400">{tx.scaleName || 'Unstamped platform'}</span>
                             {tx.capture && <span className="text-amber-200">{tx.capture.originalWeight} {tx.capture.originalUnit} · {tx.capture.source === 'MANUAL' ? 'MANUAL' : tx.capture.stable ? 'STABLE' : 'UNSTABLE OVERRIDE'}</span>}
                             {tx.capture?.evidencePhotoUrl && <a href={tx.capture.evidencePhotoUrl} target="_blank" rel="noreferrer" className="text-sky-300 underline">Shed photo</a>}
@@ -1680,7 +1766,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
                 <Label htmlFor="canonical-ticket-notes" className="mt-3 block">Ticket notes</Label>
                 <Textarea id="canonical-ticket-notes" value={notes} onChange={(event) => setNotes(event.target.value)} onBlur={handleNotesBlur} disabled={saveState === 'PENDING' || remoteConflict} className="mt-2 rounded-xl border-slate-700 bg-slate-950 text-white" />
               </details>
-              {(singleCapture || activeTicket.scaleGrossInWeight != null) && <p role="alert" className="text-sm text-amber-200">Unfinished weighing blocks finalization. Finish or explicitly cancel it first.</p>}
+              {(singleCapture || activeTicket.scaleGrossInWeight != null || hasOpenSplit(activeTicket.pendingSplitWeigh)) && <p role="alert" className="text-sm text-amber-200">Unfinished weighing blocks finalization. Finish or explicitly cancel it first.</p>}
               <details className="rounded-xl border border-slate-700 bg-slate-950 p-3 text-xs leading-relaxed text-slate-100">
                 <summary className="cursor-pointer text-sm font-semibold">Yard requirement settings</summary>
                 {requirements.data ? <p className="mt-3">Photos: {requirements.data.requirePhotos ? 'Required' : 'Optional'} · Phone: {requirements.data.requirePhone ? 'Required' : 'Optional'} · Address: {requirements.data.requireAddress ? 'Required' : 'Optional'} · Seller ID: {requirements.data.requireSellerId ? 'Required' : 'Optional'} · Plate: {requirements.data.requireVehiclePlate ? 'Required' : 'Optional'} · Explicit review: {requirements.data.requireExplicitReview ? 'Required' : 'Optional'}</p> : <p role="status">Loading yard requirements…</p>}
@@ -1695,7 +1781,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
               <p className="rounded-xl border border-emerald-700 bg-emerald-950 p-3 text-xs text-emerald-100">By completing, you confirm the cash was handed over or the check was issued. The purchase and payment are saved together, and both receipt copies say PAID.</p>
               <div className="grid gap-3">
                 <p className="text-sm text-slate-200">If payment is unavailable, check “What is stopping completion?” above. Each item tells you what to fix.</p>
-                <Button aria-describedby="scale-completion-guidance" onClick={handleComplete} disabled={sellerDirty || !paymentAllowed || eligibility.isError || !buyingPaymentReady(eligibility.data,paymentInput) || (requirements.data?.requireExplicitReview !== false && !reviewConfirmed) || !requirements.data || requirements.isError || !lines.length || !!singleCapture || activeTicket.scaleGrossInWeight != null || remoteConflict || saveState === 'PENDING'} className="h-auto min-h-12 whitespace-normal rounded-xl bg-emerald-600 px-3 py-3 font-bold text-white hover:bg-emerald-500">Complete &amp; Record Payment</Button>
+                <Button aria-describedby="scale-completion-guidance" onClick={handleComplete} disabled={sellerDirty || !paymentAllowed || eligibility.isError || !buyingPaymentReady(eligibility.data,paymentInput) || (requirements.data?.requireExplicitReview !== false && !reviewConfirmed) || !requirements.data || requirements.isError || !lines.length || !!singleCapture || activeTicket.scaleGrossInWeight != null || hasOpenSplit(activeTicket.pendingSplitWeigh) || remoteConflict || saveState === 'PENDING'} className="h-auto min-h-12 whitespace-normal rounded-xl bg-emerald-600 px-3 py-3 font-bold text-white hover:bg-emerald-500">Complete &amp; Record Payment</Button>
               </div>
             </div>
           </div>
@@ -1752,7 +1838,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
               The platform hasn't settled yet. Current reading:{' '}
               <span className="font-mono font-bold text-amber-300">{fmtLbs(pendingUnstable?.lbs)} LBS</span> for the{' '}
               <span className="font-bold text-white">
-                {pendingUnstable?.direction === 'IN' ? 'IN (gross)' : pendingUnstable?.direction === 'OUT' ? 'OUT (tare)' : 'single-weight'}
+                {pendingUnstable?.direction === 'IN' ? 'IN (gross)' : pendingUnstable?.direction === 'OUT' ? 'OUT (tare)' : pendingUnstable?.direction === 'SPLIT' ? 'part' : 'single-weight'}
               </span>{' '}
               weight. Capturing now may log an inaccurate weight — or wait a moment for the{' '}
               <span className="font-mono font-bold text-emerald-400">STABLE</span> indicator.
@@ -1767,13 +1853,14 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
                 if (pendingUnstable) {
                   if (pendingUnstable.direction === 'IN') commitInWeight(pendingUnstable.lbs, pendingUnstable.capture);
                   else if (pendingUnstable.direction === 'OUT') commitOutWeight(pendingUnstable.lbs, pendingUnstable.capture);
+                  else if (pendingUnstable.direction === 'SPLIT' && pendingUnstable.side && pendingUnstable.label) void savePart(pendingUnstable.side, pendingUnstable.label, pendingUnstable.lbs, pendingUnstable.capture, pendingUnstable.replaceId);
                   else captureSingle(pendingUnstable.lbs, false, pendingUnstable.capture);
                 }
                 setPendingUnstable(null);
               }}
               className="bg-amber-600 font-bold text-white hover:bg-amber-500"
             >
-              Capture {pendingUnstable?.direction === 'IN' ? 'IN' : pendingUnstable?.direction === 'OUT' ? 'OUT' : 'Single'} Anyway
+              Capture {pendingUnstable?.direction === 'IN' ? 'IN' : pendingUnstable?.direction === 'OUT' ? 'OUT' : pendingUnstable?.direction === 'SPLIT' ? 'Part' : 'Single'} Anyway
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

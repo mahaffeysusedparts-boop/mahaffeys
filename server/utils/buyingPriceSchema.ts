@@ -103,8 +103,56 @@ CREATE TABLE IF NOT EXISTS price_sheet_publication_events (
  id UUID PRIMARY KEY, version_id UUID NOT NULL REFERENCES price_sheet_versions(id), actor_id TEXT NOT NULL,
  action TEXT NOT NULL CHECK(action IN ('PUBLISH','ROLLBACK')), created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-INSERT INTO buying_price_migrations(version) VALUES (1),(2),(3) ON CONFLICT DO NOTHING;
+ALTER TABLE scrap_buying_captures ADD COLUMN IF NOT EXISTS stage_label TEXT;
+ALTER TABLE scrap_buying_captures ADD COLUMN IF NOT EXISTS stage_side TEXT;
+ALTER TABLE scrap_buying_captures ADD COLUMN IF NOT EXISTS stage_order INTEGER;
+CREATE SEQUENCE IF NOT EXISTS weight_ticket_number_seq START 1;
+CREATE TABLE IF NOT EXISTS weight_tickets (
+  id UUID PRIMARY KEY,
+  ticket_number TEXT NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  weighed_at TIMESTAMPTZ NOT NULL,
+  operator_id TEXT NOT NULL,
+  operator_name TEXT NOT NULL,
+  driver_name TEXT NOT NULL DEFAULT '',
+  company_name TEXT NOT NULL DEFAULT '',
+  truck_number TEXT NOT NULL DEFAULT '',
+  trailer_number TEXT NOT NULL DEFAULT '',
+  material TEXT NOT NULL DEFAULT '',
+  gross_lbs NUMERIC(14,6) NOT NULL CHECK (gross_lbs >= 0),
+  tare_lbs NUMERIC(14,6) NOT NULL CHECK (tare_lbs >= 0),
+  net_lbs NUMERIC(14,6) NOT NULL CHECK (net_lbs >= 0),
+  unit TEXT NOT NULL DEFAULT 'LBS',
+  split_weight BOOLEAN NOT NULL DEFAULT FALSE,
+  stages JSONB NOT NULL DEFAULT '{}',
+  photos JSONB NOT NULL DEFAULT '[]',
+  source TEXT NOT NULL CHECK (source IN ('PURCHASE','WEIGHT_ONLY')),
+  source_ticket_id TEXT,
+  source_line_id TEXT,
+  weigh_key TEXT,
+  first_printed_at TIMESTAMPTZ,
+  first_printed_by TEXT,
+  reprint_count INTEGER NOT NULL DEFAULT 0,
+  document JSONB NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS weight_tickets_source_line ON weight_tickets(source_ticket_id, source_line_id) WHERE source_line_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS weight_tickets_weigh_key ON weight_tickets(source_ticket_id, weigh_key) WHERE weigh_key IS NOT NULL;
+CREATE TABLE IF NOT EXISTS weight_ticket_events (
+  id UUID PRIMARY KEY,
+  ticket_id UUID NOT NULL REFERENCES weight_tickets(id),
+  actor_id TEXT NOT NULL,
+  actor_name TEXT NOT NULL,
+  action TEXT NOT NULL CHECK (action IN ('CREATED','PRINTED','REPRINTED','EDITED')),
+  before_document JSONB,
+  after_document JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+INSERT INTO buying_price_migrations(version) VALUES (1),(2),(3),(4) ON CONFLICT DO NOTHING;
 `;
+
+/** Kept in backups when present. Older snapshots that omit these tables still restore. */
+export const weightTicketBackupTables = ['weight_tickets', 'weight_ticket_events'] as const;
 
 export const canonicalBackupTables = [
   'users', 'user_pins', 'audit_log', 'media_uploads', 'learn_resources', 'learn_seed_markers',
