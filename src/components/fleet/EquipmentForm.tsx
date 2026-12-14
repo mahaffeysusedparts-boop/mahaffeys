@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -7,7 +8,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Plus, Save, X } from "lucide-react";
 import { storageService } from "@/services/storageService";
-import type { EquipmentItem } from "@/types/scrap";
+import { learnService } from "@/services/learnService";
+import type { EquipmentItem, ServiceItem } from "@/types/scrap";
+import { CERTIFICATION_TYPE_SEEDS } from "@/utils/certStatus";
+import { DEFAULT_PREUSE_CHECKLIST, starterServiceItems } from "@/utils/serviceSchedule";
+import { yardDate } from "@/utils/yardDates";
 
 interface EquipmentFormProps {
   open: boolean;
@@ -22,21 +27,41 @@ const STATUSES = ["Active", "Down for service", "Retired"];
 export function EquipmentForm({ open, onOpenChange, editingItem, onSaved }: EquipmentFormProps) {
   const isEdit = !!editingItem;
   const [formData, setFormData] = useState<Partial<EquipmentItem>>(editingItem ?? {});
+  const guides = useQuery({ queryKey: ["learn-resources"], queryFn: () => learnService.list(), enabled: open, retry: false });
+  useEffect(() => {
+    if (!open) return;
+    if (editingItem) setFormData(editingItem);
+    else setFormData({
+      meterLabel: "Hours",
+      meterReading: 0,
+      status: "Active",
+      assetType: "Yard equipment",
+      nextServiceDue: "",
+      serviceItems: starterServiceItems(0, yardDate(new Date())),
+      preUseChecklist: DEFAULT_PREUSE_CHECKLIST,
+      learnResourceIds: [],
+    });
+  }, [open, editingItem]);
 
   const handleChange = (field: keyof EquipmentItem, value: unknown) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
+  const updateService = (serviceId: string, patch: Partial<ServiceItem>) => {
+    setFormData((prev) => ({ ...prev, serviceItems: (prev.serviceItems ?? []).map((service) => service.id === serviceId ? { ...service, ...patch } : service) }));
+  };
+
   const handleSubmit = () => {
-    const now = new Date().toISOString();
+    if (!formData.name?.trim()) return;
     const item: EquipmentItem = {
+      ...(editingItem ?? {}),
       id: editingItem?.id ?? `eq-${Date.now()}`,
-      name: formData.name || "",
-      assetType: formData.assetType || "",
+      name: formData.name.trim(),
+      assetType: formData.assetType || "Yard equipment",
       meterLabel: formData.meterLabel || "Hours",
-      meterReading: formData.meterReading ?? 0,
+      meterReading: Number(formData.meterReading) || 0,
       lastServiceDate: formData.lastServiceDate,
-      nextServiceDue: formData.nextServiceDue || new Date(now).toISOString(),
+      nextServiceDue: formData.nextServiceDue || "",
       category: formData.category,
       make: formData.make,
       model: formData.model,
@@ -47,7 +72,19 @@ export function EquipmentForm({ open, onOpenChange, editingItem, onSaved }: Equi
       serviceIntervalHours: formData.serviceIntervalHours,
       serviceIntervalDays: formData.serviceIntervalDays,
       notes: formData.notes,
+      serviceItems: (formData.serviceItems ?? []).filter((service) => service.name.trim()),
+      learnResourceIds: formData.learnResourceIds ?? [],
+      signoffTypeId: formData.signoffTypeId || undefined,
+      preUseChecklist: (formData.preUseChecklist ?? []).map((line) => line.trim()).filter(Boolean),
+      failedPreUseCheck: editingItem?.failedPreUseCheck,
+      failedPreUseSummary: editingItem?.failedPreUseSummary,
+      downReason: editingItem?.downReason,
     };
+    if (item.status !== "Down for service" && item.downReason === "pre_use_check") {
+      item.failedPreUseCheck = false;
+      item.failedPreUseSummary = undefined;
+      item.downReason = undefined;
+    }
     storageService.saveEquipment(item);
     onSaved();
     onOpenChange(false);
@@ -163,7 +200,7 @@ export function EquipmentForm({ open, onOpenChange, editingItem, onSaved }: Equi
               />
             </div>
             <div className="grid gap-2">
-              <Label>Meter Reading</Label>
+              <Label>Hour meter</Label>
               <Input
                 type="number"
                 value={formData.meterReading || 0}
@@ -197,6 +234,51 @@ export function EquipmentForm({ open, onOpenChange, editingItem, onSaved }: Equi
               />
             </div>
           </div>
+          <div className="grid gap-2">
+            <Label>Operator sign-off required for the daily check</Label>
+            <Select value={formData.signoffTypeId || "none"} onValueChange={(value) => handleChange("signoffTypeId", value === "none" ? "" : value)}>
+              <SelectTrigger><SelectValue placeholder="No sign-off" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">No sign-off</SelectItem>
+                {CERTIFICATION_TYPE_SEEDS.filter((type) => type.kind === "machine_signoff").map((type) => (
+                  <SelectItem key={type.id} value={type.id}>{type.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-2">
+            <Label>Service items</Label>
+            <div className="space-y-2">
+              {(formData.serviceItems ?? []).map((service) => (
+                <div key={service.id} className="grid grid-cols-4 gap-2">
+                  <Input value={service.name} onChange={(event) => updateService(service.id, { name: event.target.value })} />
+                  <Input type="number" min={0} placeholder="Hours" value={service.intervalHours ?? ""} onChange={(event) => updateService(service.id, { intervalHours: event.target.value === "" ? undefined : Number(event.target.value) })} />
+                  <Input type="number" min={0} placeholder="Days" value={service.intervalDays ?? ""} onChange={(event) => updateService(service.id, { intervalDays: event.target.value === "" ? undefined : Number(event.target.value) })} />
+                  <Button type="button" variant="outline" onClick={() => setFormData((prev) => ({ ...prev, serviceItems: (prev.serviceItems ?? []).filter((item) => item.id !== service.id) }))}>Remove</Button>
+                </div>
+              ))}
+              <Button type="button" variant="outline" onClick={() => setFormData((prev) => ({ ...prev, serviceItems: [...(prev.serviceItems ?? []), { id: `svc-${Date.now()}`, name: "Service", lastServiceHours: prev.meterReading ?? 0, lastServiceDate: yardDate(new Date()) }] }))}>Add service item</Button>
+            </div>
+          </div>
+          <div className="grid gap-2">
+            <Label>Pre-use checklist</Label>
+            <Textarea rows={4} value={(formData.preUseChecklist ?? []).join("\n")} onChange={(event) => handleChange("preUseChecklist", event.target.value.split("\n").slice(0, 20))} />
+          </div>
+          {!!guides.data?.resources.length && (
+            <div className="grid gap-2">
+              <Label>Manuals in Learn</Label>
+              {guides.data.resources.map((guide) => (
+                <label key={guide.id} className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={(formData.learnResourceIds ?? []).includes(guide.id)} onChange={(event) => {
+                    const ids = new Set(formData.learnResourceIds ?? []);
+                    if (event.target.checked) ids.add(guide.id); else ids.delete(guide.id);
+                    handleChange("learnResourceIds", [...ids]);
+                  }} />
+                  {guide.title}
+                </label>
+              ))}
+            </div>
+          )}
           <div className="grid gap-2">
             <Label>Notes</Label>
             <Textarea

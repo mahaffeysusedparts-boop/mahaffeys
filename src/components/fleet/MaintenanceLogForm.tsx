@@ -13,7 +13,7 @@ interface MaintenanceLogFormProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   equipment: EquipmentItem[];
-  editingLog?: MaintenanceLogEntry | null;
+  editingLog?: Partial<MaintenanceLogEntry> | null;
   onSaved: () => void;
 }
 
@@ -34,6 +34,7 @@ export function MaintenanceLogForm({ open, onOpenChange, equipment, editingLog, 
       notes: formData.notes || "",
       meterReading: formData.meterReading,
       performedBy: formData.performedBy,
+      serviceItemId: formData.serviceItemId,
       taskType: formData.taskType,
       cost: formData.cost,
       vendor: formData.vendor,
@@ -66,6 +67,19 @@ export function MaintenanceLogForm({ open, onOpenChange, equipment, editingLog, 
               </SelectContent>
             </Select>
           </div>
+          {!!equipment.find((item) => item.id === formData.equipmentId)?.serviceItems?.length && (
+            <div className="grid gap-2">
+              <Label>Service item</Label>
+              <Select value={formData.serviceItemId} onValueChange={(value) => handleChange("serviceItemId", value)}>
+                <SelectTrigger><SelectValue placeholder="Which service was done" /></SelectTrigger>
+                <SelectContent>
+                  {equipment.find((item) => item.id === formData.equipmentId)?.serviceItems?.map((service) => (
+                    <SelectItem key={service.id} value={service.id}>{service.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-4">
             <div className="grid gap-2">
               <Label>Task Type</Label>
@@ -101,7 +115,7 @@ export function MaintenanceLogForm({ open, onOpenChange, equipment, editingLog, 
               />
             </div>
             <div className="grid gap-2">
-              <Label>Meter Reading</Label>
+              <Label>Hour meter</Label>
               <Input
                 type="number"
                 value={formData.meterReading ?? ""}

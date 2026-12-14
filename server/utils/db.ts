@@ -5,6 +5,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import { buyingPriceSchema } from './buyingPriceSchema';
 import { isLocalPreview, localPreviewDirectory } from './databaseMode';
 import { ensureLearnTables } from './learnSchema';
+import { ensureWorkforceTables } from './workforceSchema';
 import { notificationSchema } from './phoneNotificationSchema';
 import { pinSchemaSql } from './pinSchema';
 
@@ -226,6 +227,7 @@ async function initializeSchema() {
   await database.query(buyingPriceSchema);
   await database.query(notificationSchema);
   await ensureLearnTables(database);
+  await ensureWorkforceTables(database);
   await database.query(pinSchemaSql);
 
   await database.query(`

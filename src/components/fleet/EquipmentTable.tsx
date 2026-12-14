@@ -3,10 +3,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Edit, Wrench, Trash2, Plus } from "lucide-react";
+import { Edit, Wrench, Trash2, Plus, ClipboardCheck } from "lucide-react";
 import { storageService } from "@/services/storageService";
 import { getEquipmentDueInfo } from "@/services/fleetService";
 import { EquipmentForm } from "./EquipmentForm";
+import { MachineCheckDialog } from "./MachineCheckDialog";
 import { MaintenanceLogForm } from "./MaintenanceLogForm";
 import { useConfirm } from "@/hooks/useConfirm";
 import type { EquipmentItem } from "@/types/scrap";
@@ -16,6 +17,7 @@ export function EquipmentTable() {
   const [search, setSearch] = useLinkedSearch();
   const [equipFormOpen, setEquipFormOpen] = useState(false);
   const [editingEquip, setEditingEquip] = useState<EquipmentItem | null>(null);
+  const [checkItem, setCheckItem] = useState<EquipmentItem | null>(null);
   const [maintFormOpen, setMaintFormOpen] = useState(false);
   const [editingMaint, setEditingMaint] = useState<{ equipmentId: string } | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -88,7 +90,12 @@ export function EquipmentTable() {
               const isDueSoon = dueInfo.isDueSoon;
               return (
                 <TableRow key={e.id}>
-                  <TableCell className="font-medium">{e.name}</TableCell>
+                  <TableCell className="font-medium">
+                    <div>{e.name}</div>
+                    <div className="text-xs text-muted-foreground">{[e.make, e.model, e.serialOrVin].filter(Boolean).join(" · ")}</div>
+                    {e.failedPreUseCheck && <Badge variant="destructive" className="mt-1">Failed pre-use check</Badge>}
+                    {(e.learnResourceIds ?? []).slice(0, 2).map((id) => <a key={id} className="block text-xs text-primary underline" href={`/learn/${id}`}>Manual</a>)}
+                  </TableCell>
                   <TableCell>{e.assetType}</TableCell>
                   <TableCell>{e.category || "—"}</TableCell>
                   <TableCell>
@@ -110,6 +117,9 @@ export function EquipmentTable() {
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex items-center justify-end gap-1">
+                      <Button variant="ghost" size="icon" onClick={() => setCheckItem(e)} title="Daily check">
+                        <ClipboardCheck className="h-4 w-4" />
+                      </Button>
                       <Button variant="ghost" size="icon" onClick={() => handleAddMaintenance(e.id)} title="Add Maintenance">
                         <Wrench className="h-4 w-4" />
                       </Button>
@@ -128,6 +138,7 @@ export function EquipmentTable() {
         </Table>
       </div>
 
+      <MachineCheckDialog key={checkItem?.id || "check"} equipment={checkItem} open={!!checkItem} onOpenChange={(open) => { if (!open) setCheckItem(null); }} onSaved={() => setRefreshKey((key) => key + 1)} />
       <EquipmentForm
         open={equipFormOpen}
         onOpenChange={setEquipFormOpen}
@@ -135,10 +146,11 @@ export function EquipmentTable() {
         onSaved={() => { setRefreshKey((k) => k + 1); setEditingEquip(null); }}
       />
       <MaintenanceLogForm
+              key={editingMaint?.equipmentId || "maintenance"}
               open={maintFormOpen}
               onOpenChange={setMaintFormOpen}
               equipment={equipment}
-              editingLog={editingMaint ? { equipmentId: editingMaint.equipmentId } as any : null}
+              editingLog={editingMaint}
               onSaved={() => { setRefreshKey((k) => k + 1); setMaintFormOpen(false); setEditingMaint(null); }}
             />
             <ConfirmDialogComponent />

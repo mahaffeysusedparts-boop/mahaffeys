@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createError } from 'nitro/h3';
 import { canonicalBackupTables } from './buyingPriceSchema';
+import { restoreSupplementalTables } from './supplementalBackup';
 import { readBackupFile } from './backups';
 import { withTransaction } from './db';
 import { legacyFinancialFields, lockFinancialState, putState, stableFinancialJSON, stateValue } from './financialState';
@@ -69,6 +70,7 @@ export async function restoreServerBackup(fileName: string,userId: string) {
       }
       await putState(client,key,restored,userId);
     }
+    await restoreSupplementalTables(client, backup.tables);
     return {restored:true,tableCount:canonicalBackupTables.length};
   });
 }
