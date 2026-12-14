@@ -55,7 +55,10 @@ export default function PhoneNotificationSettings() {
             const rule = rules.find(value => value.action === action);
             return <section key={action} aria-label={label} className="rounded-2xl border border-slate-700 bg-slate-950 p-4 space-y-4">
               <div className="flex items-center justify-between gap-4">
-                <h4 className="font-semibold text-slate-100">{label}</h4>
+                <div>
+                  <h4 className="font-semibold text-slate-100">{label}</h4>
+                  {action === 'owner.daily_digest' && <p className="text-xs text-slate-300">Sent once each evening at 7:00pm Lancaster time. Choose who receives it. If nobody is chosen, administrators get it.</p>}
+                </div>
                 <Switch aria-label={`Notify when ${label.toLowerCase()}`} checked={!!rule} disabled={busy} onCheckedChange={checked => setRules(previous => checked ? [...previous, { action, recipientIds: [], operatorIds: [] }] : previous.filter(value => value.action !== action))}/>
               </div>
               {rule && <div className="grid gap-5 sm:grid-cols-2">

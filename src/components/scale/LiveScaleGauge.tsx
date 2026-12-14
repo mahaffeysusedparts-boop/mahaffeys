@@ -80,12 +80,20 @@ export const LiveScaleGauge: React.FC<LiveScaleGaugeProps> = ({
           <Badge
             variant="outline"
             className={`font-mono text-[10px] sm:text-xs px-2 py-0.5 border ${
-              scale.isStable
+              scale.connected && !scale.stale && scale.isStable
                 ? 'bg-emerald-950/60 text-emerald-400 border-emerald-500/40'
                 : 'bg-amber-950/60 text-amber-400 border-amber-500/40 animate-pulse'
             }`}
           >
-            {scale.isStable ? (
+            {!scale.connected ? (
+              <span className="flex items-center gap-1">
+                <AlertCircle className="w-3 h-3 text-red-400" /> OFFLINE
+              </span>
+            ) : scale.stale ? (
+              <span className="flex items-center gap-1">
+                <AlertCircle className="w-3 h-3 text-amber-400" /> STALE
+              </span>
+            ) : scale.isStable ? (
               <span className="flex items-center gap-1">
                 <CheckCircle2 className="w-3 h-3 text-emerald-400" /> STABLE
               </span>

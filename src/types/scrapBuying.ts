@@ -12,6 +12,9 @@ export interface WeightCapture {
   stable: boolean;
   source: 'SCALE' | 'MANUAL';
   replacesCaptureId?: string;
+  /** Snapshot taken when this reading locked. Missing when the camera could not be reached. */
+  evidencePhotoUrl?: string;
+  evidenceCapturedAt?: string;
 }
 
 export interface SplitProfile {

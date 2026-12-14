@@ -5,6 +5,7 @@ import { offlineQueue } from "./offlineQueue";
 import { preserveServerFinancialFields } from "./financialSync";
 import { sameState } from "@/utils/stableJson";
 import { METAL_PRICE_LAYOUT_KEY } from "@/utils/metalPriceLayout";
+import { journalEpoch, mergeScaleEvents, SCALE_EVENTS_KEY, SCALE_JOURNAL_EPOCH_KEY } from "@/utils/scaleJournal";
 
 const SHARED_KEYS = [
   "mahaffeys_metals",
@@ -39,6 +40,8 @@ const SHARED_KEYS = [
   "mahaffeys_operations_alert_rules",
   "mahaffeys_operations_alerts",
   "mahaffeys_operations_summaries",
+  "mahaffeys_scale_events",
+  "mahaffeys_scale_journal_epoch",
 ] as const;
 
 type SharedKey = typeof SHARED_KEYS[number];
@@ -96,6 +99,8 @@ const SCHEMA_DEFAULTS: Record<string, unknown> = {
   mahaffeys_operations_alert_rules: [],
   mahaffeys_operations_alerts: [],
   mahaffeys_operations_summaries: [],
+  mahaffeys_scale_events: [],
+  mahaffeys_scale_journal_epoch: null,
 };
 
 function removeLegacyDemoData(key: string, value: unknown): unknown {
@@ -689,7 +694,10 @@ export const sharedStorage = {
         ? pendingWrites.get(key) ?? localStorage.getItem(key)
         : localStorage.getItem(key);
       const localValue = localRaw ? safeParseJSON(key, localRaw) : null;
-      const mergedValue = mergeKeys.has(key) && localValue
+      const localEpoch = safeParseJSON(SCALE_JOURNAL_EPOCH_KEY, localStorage.getItem(SCALE_JOURNAL_EPOCH_KEY));
+      const mergedValue = key === SCALE_EVENTS_KEY
+        ? mergeScaleEvents(localValue, serverValue, journalEpoch(localEpoch, response.state[SCALE_JOURNAL_EPOCH_KEY]))
+        : mergeKeys.has(key) && localValue
         ? mergeRecords(localValue, serverValue)
         : serverValue;
       const value = removeLegacyDemoData(key, mergedValue);

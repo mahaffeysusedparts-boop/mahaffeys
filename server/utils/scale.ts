@@ -334,3 +334,27 @@ class ServerScaleReader {
 }
 
 export const serverScale = new ServerScaleReader();
+
+const readers = new Map<string, ServerScaleReader>();
+const readings = new Map<string, ServerScaleStatus>();
+
+/** Open this platform's own connection. One reader per port, not per scale name. */
+export async function readingForConnection(key: string, config: ScaleConfig): Promise<ServerScaleStatus> {
+  let reader = readers.get(key);
+  if (!reader) {
+    reader = new ServerScaleReader();
+    readers.set(key, reader);
+  }
+  await reader.start(config);
+  return reader.getStatus();
+}
+
+export function rememberScaleReading(scaleId: string, status: ServerScaleStatus) {
+  readings.set(scaleId, { ...status });
+}
+
+export function readingForScale(scaleId: string | null): ServerScaleStatus | null {
+  if (!scaleId) return null;
+  const status = readings.get(scaleId);
+  return status ? { ...status } : null;
+}

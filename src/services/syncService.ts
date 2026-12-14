@@ -6,6 +6,7 @@ import { diagnosticLogger } from "./diagnosticLogger";
 import { offlineQueue } from "./offlineQueue";
 import { preserveServerFinancialFields } from "./financialSync";
 import { METAL_PRICE_LAYOUT_KEY } from "@/utils/metalPriceLayout";
+import { journalEpoch, mergeScaleEvents, SCALE_EVENTS_KEY, SCALE_JOURNAL_EPOCH_KEY } from "@/utils/scaleJournal";
 
 const SHARED_KEYS = [
   "mahaffeys_metals",
@@ -40,6 +41,8 @@ const SHARED_KEYS = [
   "mahaffeys_operations_alert_rules",
   "mahaffeys_operations_alerts",
   "mahaffeys_operations_summaries",
+  "mahaffeys_scale_events",
+  "mahaffeys_scale_journal_epoch",
 ] as const;
 
 const POLL_INTERVAL_MS = 1_000;
@@ -294,7 +297,10 @@ class SyncService {
       for (const entry of response.entries) {
         if (!(SHARED_KEYS as readonly string[]).includes(entry.key)) continue;
         const localValue = readLocalValue(entry.key);
-        const merged = MERGE_KEYS.has(entry.key) && localValue
+        const remoteEpoch = response.entries.find((item) => item.key === SCALE_JOURNAL_EPOCH_KEY)?.value;
+        const merged = entry.key === SCALE_EVENTS_KEY
+          ? mergeScaleEvents(localValue, entry.value, journalEpoch(readLocalValue(SCALE_JOURNAL_EPOCH_KEY), remoteEpoch))
+          : MERGE_KEYS.has(entry.key) && localValue
           ? mergeArrays(localValue, entry.value)
           : entry.value;
         // The same login can be active on multiple devices. Skip unchanged

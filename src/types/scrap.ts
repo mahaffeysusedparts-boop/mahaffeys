@@ -67,6 +67,9 @@ export interface ScaleStatus {
   netWeight: number;
   mode: ScaleConnectionMode;
   connected: boolean;
+  /** The last reading is too old to capture or trust as live. */
+  stale?: boolean;
+  lastReadingAt?: string;
   portName?: string;
   errorMessage?: string;
 }
@@ -544,6 +547,9 @@ export interface ScaleWeightEvent {
   deltaLbs: number;         // magnitude of the change
   grossAfterLbs: number;    // platform reading after the change
   detectedAt: string;       // ISO timestamp
+  /** Alarm.com shed (or the scale's load camera) frame saved when this reading locked. */
+  evidencePhotoUrl?: string;
+  evidenceCapturedAt?: string;
 }
 
 /** Server-side snapshot of one platform in the all-scales registry (Scale Wall). */

@@ -107,8 +107,12 @@ INSERT INTO buying_price_migrations(version) VALUES (1),(2),(3) ON CONFLICT DO N
 `;
 
 export const canonicalBackupTables = [
- 'customers', 'scrap_buying_policies', 'scrap_buying_tickets', 'scrap_buying_captures', 'scrap_buying_cycles', 'scrap_buying_passes',
+  'users', 'user_pins', 'audit_log', 'media_uploads', 'learn_resources', 'learn_seed_markers',
+  'customers', 'scrap_buying_policies', 'scrap_buying_tickets', 'scrap_buying_captures', 'scrap_buying_cycles', 'scrap_buying_passes',
  'bin_deduction_catalog', 'bin_inspection_reviews',
  'scrap_buying_capture_context', 'scrap_buying_lines', 'scrap_buying_line_sources', 'scrap_buying_events', 'scrap_buying_legacy_reviews', 'scrap_buying_payments',
  'price_sheet_documents', 'price_sheet_drafts', 'price_sheet_draft_revisions', 'price_sheet_versions', 'price_sheet_active', 'price_sheet_publication_events',
 ] as const;
+
+/** Tables added after the first v2 snapshots. Older files may omit them. */
+export const supplementalBackupTables = ['users', 'user_pins', 'audit_log', 'media_uploads', 'learn_resources', 'learn_seed_markers'] as const;

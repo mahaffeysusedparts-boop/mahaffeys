@@ -33,6 +33,7 @@ import type {
   YardMapItem,
 } from "@/types/scrap";
 import { METAL_PRICE_LAYOUT_KEY, readMetalPriceLayout } from "@/utils/metalPriceLayout";
+import { isDuplicateScaleEvent, MAX_SCALE_EVENTS, SCALE_EVENTS_KEY, SCALE_JOURNAL_EPOCH_KEY } from "@/utils/scaleJournal";
 import type {
   ReconciliationEntry,
   OperationalHiccup,
@@ -132,8 +133,6 @@ function clearKeys(keys: string[]): void {
 // ---------------------------------------------------------------------------
 // Default values
 // ---------------------------------------------------------------------------
-const MAX_SCALE_EVENTS = 500;
-
 const DEFAULT_SETTINGS: YardSettings = {
   yardName: "My Recycling Yard",
   address: "",
@@ -558,28 +557,26 @@ export const storageService = {
   // ── Weight Activity Journal ───────────────────────────────────────────────
   // Newest-first, hard-capped so a busy platform can never grow storage
   // without bound. Events are emitted by scaleService's plateau detection.
-  getScaleEvents: (): ScaleWeightEvent[] => readCached("mahaffeys_scale_events", []),
+  getScaleEvents: (): ScaleWeightEvent[] => readCached(SCALE_EVENTS_KEY, []),
 
   addScaleEvent: (event: ScaleWeightEvent): ScaleWeightEvent => {
     const existing = storageService.getScaleEvents();
-    // One truck crossing = one journal row. Multiple tabs / poll loops on the
-    // same workstation detect the same plateau independently; drop a reading
-    // that matches a just-recorded event on the same platform.
-    const DUPLICATE_WINDOW_MS = 15000;
-    const duplicate = existing.some((prior) =>
-      prior.scaleId === event.scaleId &&
-      prior.direction === event.direction &&
-      Math.abs(prior.deltaLbs - event.deltaLbs) <= 5 &&
-      Math.abs(prior.grossAfterLbs - event.grossAfterLbs) <= 25 &&
-      Math.abs(new Date(prior.detectedAt).getTime() - new Date(event.detectedAt).getTime()) <= DUPLICATE_WINDOW_MS
-    );
-    if (!duplicate) {
-      patchCached("mahaffeys_scale_events", [event, ...existing].slice(0, MAX_SCALE_EVENTS));
+    // Two tabs can confirm the same settled reading. A different truck is kept.
+    if (!isDuplicateScaleEvent(existing, event)) {
+      patchCached(SCALE_EVENTS_KEY, [event, ...existing].slice(0, MAX_SCALE_EVENTS));
     }
     return event;
   },
 
-  clearScaleEvents: (): void => patchCached("mahaffeys_scale_events", []),
+  updateScaleEvent: (id: string, patch: Partial<ScaleWeightEvent>) => {
+    const existing = storageService.getScaleEvents();
+    patchCached(SCALE_EVENTS_KEY, existing.map((event) => event.id === id ? { ...event, ...patch, id: event.id } : event));
+  },
+
+  clearScaleEvents: (): void => {
+    patchCached(SCALE_JOURNAL_EPOCH_KEY, new Date().toISOString());
+    patchCached(SCALE_EVENTS_KEY, []);
+  },
 
   // ── Settings ──────────────────────────────────────────────────────────────
   getSettings: (): YardSettings => readCached("mahaffeys_settings", DEFAULT_SETTINGS),
@@ -612,7 +609,8 @@ export const storageService = {
       "mahaffeys_equipment",
       "mahaffeys_maintenance_logs",
       "mahaffeys_rate_history",
-      "mahaffeys_scale_events",
+      SCALE_EVENTS_KEY,
+      SCALE_JOURNAL_EPOCH_KEY,
       "mahaffeys_tools",
       "mahaffeys_tool_checkouts",
       "mahaffeys_removed_inventory_vehicles",

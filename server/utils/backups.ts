@@ -23,7 +23,8 @@ export function isDatabaseConfigured() {
 
 export function getBackupDir() {
   if (isLocalPreview()) return join(localPreviewDirectory(), 'backups');
-  return resolve(process.env.NITRO_BACKUP_DIR || "./data/backups");
+  // /data is the container volume. A redeploy keeps nightly snapshots only when this path is mounted.
+  return resolve(process.env.NITRO_BACKUP_DIR || (process.env.NODE_ENV === 'production' ? '/data/backups' : './data/backups'));
 }
 
 export function getRetentionCount() {

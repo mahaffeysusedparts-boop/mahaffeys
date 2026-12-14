@@ -1,5 +1,7 @@
 import { ScaleConfig, ScaleRegistryEntry, ScaleStatus, ScaleWeightEvent, WeightUnit, YardSettings } from '@/types/scrap';
+import { applyScaleOffsets, fromPounds, toPounds } from '@/utils/scaleOffsets';
 import { diagnosticLogger } from './diagnosticLogger';
+import { captureShedPhoto } from './scaleEvidenceCapture';
 import { storageService } from './storageService';
 
 type ScaleListener = (status: ScaleStatus) => void;
@@ -11,6 +13,7 @@ type ServerScaleStatus = {
   unit: WeightUnit;
   isStable: boolean;
   isZero: boolean;
+  updatedAt?: string;
   portName?: string;
   baudRate?: number;
   errorMessage?: string;
@@ -40,29 +43,24 @@ class ScaleService {
     netWeight: 0,
     mode: 'SERVER',
     connected: false,
+    stale: false,
   };
 
   private scales: ScaleConfig[] = [];
   private currentScaleId: string | null = null;
 
-  // Per-scale tare/zero snapshots (stored in LBS) so platform A's tare never
-  // leaks onto platform B's NET readings.
+  // Zero and tare are pounds, kept per platform. The display unit is separate
+  // so a pounds/kilograms toggle cannot leave tare in the wrong unit.
+  private rawLbs = 0;
+  private zeroOffsetLbs = 0;
+  private tareLbs = 0;
+  private displayUnit: WeightUnit = 'LBS';
   private tareByScale = new Map<string, number>();
-
-  // Weight Activity Journal — last settled platform reading (LBS). A new
-  // event is emitted when a stable reading crosses the configured threshold.
-  private baselineGrossLbs: number | null = null;
-
-  // Glitch shield — a threshold-crossing reading becomes a candidate and only
-  // logs as a journal event once the NEXT poll still agrees with it. A stale
-  // candidate (weight never settled) expires instead of firing.
-  private journalCandidate: { grossLbs: number; seenAt: number } | null = null;
+  private zeroByScale = new Map<string, number>();
+  private journals = new Map<string, { baseline: number | null; candidate: { grossLbs: number; seenAt: number } | null }>();
   private readonly JOURNAL_CANDIDATE_TTL_MS = 30000;
-
-  // Anti-flutter cooldown — a platform cannot log two crossings within this
-  // window, so jitter around the threshold can never machine-gun the journal.
-  private lastJournalEventAt = 0;
-  private readonly JOURNAL_EVENT_COOLDOWN_MS = 5000;
+  private pollsInFlight = new Set<string>();
+  private readonly STALE_MS = 4000;
 
   // All-scales registry mirrored from the server poll for the Scale Wall.
   private registry: ScaleRegistryEntry[] = [];
@@ -144,12 +142,9 @@ class ScaleService {
   }
 
   public setCurrentScale(id: string | null) {
-    // Snapshot the outgoing platform's tare (normalized to LBS) so returning
-    // to it later restores exactly what the operator left.
-    if (this.currentScaleId && this.status.tareWeight > 0) {
-      this.tareByScale.set(this.currentScaleId, this.toLbs(this.status.tareWeight, this.status.unit));
-    } else if (this.currentScaleId) {
-      this.tareByScale.delete(this.currentScaleId);
+    if (this.currentScaleId) {
+      this.tareByScale.set(this.currentScaleId, this.tareLbs);
+      this.zeroByScale.set(this.currentScaleId, this.zeroOffsetLbs);
     }
 
     this.currentScaleId = id ?? null;
@@ -160,22 +155,15 @@ class ScaleService {
       this.status.mode = 'SERVER';
     }
 
-    // Restore the incoming platform's own tare (default 0) — never the
-    // previous platform's value.
-    const tareLbs = scale ? this.tareByScale.get(scale.id) : undefined;
-    this.status.tareWeight = tareLbs != null
-      ? this.fromLbs(tareLbs, this.status.unit)
-      : 0;
-
-    // Cross-platform deltas must never emit phantom journal events.
-    this.baselineGrossLbs = null;
-    this.journalCandidate = null;
+    this.tareLbs = scale ? (this.tareByScale.get(scale.id) ?? 0) : 0;
+    this.zeroOffsetLbs = scale ? (this.zeroByScale.get(scale.id) ?? 0) : 0;
 
     this.noiseFilterWindow = [];
     this.status.connected = false;
     this.status.isStable = false;
+    this.status.stale = true;
     this.persistCurrentScale();
-    this.updateWeights(0);
+    this.publishDisplay();
     // Trigger an immediate poll for the new scale
     void this.pollServer();
   }
@@ -192,11 +180,10 @@ class ScaleService {
     if (previousScaleId !== this.currentScaleId) {
       this.status.connected = false;
       this.status.isStable = false;
-      this.status.tareWeight = 0;
+      this.tareLbs = 0;
+      this.zeroOffsetLbs = 0;
       this.noiseFilterWindow = [];
-      this.baselineGrossLbs = null;
-      this.journalCandidate = null;
-      this.updateWeights(0);
+      this.publishDisplay();
       void this.pollServer();
     } else this.notify();
   }
@@ -281,12 +268,14 @@ class ScaleService {
   public deleteScale(id: string): void {
     this.scales = this.scales.filter((s) => s.id !== id);
     this.tareByScale.delete(id);
+    this.zeroByScale.delete(id);
+    this.journals.delete(id);
     if (this.currentScaleId === id) {
       this.currentScaleId = null;
       this.status.mode = 'SERVER';
-      this.status.tareWeight = 0;
-      this.baselineGrossLbs = null;
-      this.journalCandidate = null;
+      this.tareLbs = 0;
+      this.zeroOffsetLbs = 0;
+      this.publishDisplay();
     }
     this.persistCurrentScale();
     this.notify();
@@ -311,27 +300,24 @@ class ScaleService {
   }
 
   public setZero() {
-    this.status.tareWeight = this.status.grossWeight;
-    this.updateWeights(this.status.grossWeight);
+    this.zeroOffsetLbs = this.rawLbs;
+    this.publishDisplay();
   }
 
   public setTare() {
-    this.status.tareWeight = this.status.grossWeight;
-    this.updateWeights(this.status.grossWeight);
+    this.tareLbs = this.rawLbs - this.zeroOffsetLbs;
+    this.publishDisplay();
   }
 
   public clearTare() {
-    this.status.tareWeight = 0;
-    this.updateWeights(this.status.grossWeight);
+    this.tareLbs = 0;
+    this.publishDisplay();
   }
 
   public setUnit(unit: WeightUnit) {
-    if (this.status.unit === unit) return;
-    const factor = unit === 'KG' ? 0.45359237 : 2.20462262;
-    this.status.grossWeight = this.status.grossWeight * factor;
-    this.status.tareWeight = this.status.tareWeight * factor;
-    this.status.unit = unit;
-    this.updateWeights(this.status.grossWeight);
+    if (this.displayUnit === unit) return;
+    this.displayUnit = unit;
+    this.publishDisplay();
   }
 
   public isManualMode(): boolean {
@@ -352,7 +338,8 @@ class ScaleService {
       this.lastSuccessfulWeight = weight;
       this.status.weight = weight;
       this.status.connected = false;
-      this.updateWeights(weight);
+      this.rawLbs = toPounds(weight, this.displayUnit);
+      this.publishDisplay();
       this.notify();
     }
   
@@ -362,79 +349,69 @@ class ScaleService {
     }
 
   private async pollServer() {
-    if (this.requestInFlight) return;
-
-    // Check circuit breaker
     if (this.circuitBreaker.state === 'OPEN') {
       const timeSinceFailure = Date.now() - this.circuitBreaker.lastFailureTime;
-      if (timeSinceFailure < this.circuitBreaker.cooldownMs) {
-        // Still in cooldown - schedule retry
-        return;
-      }
-      // Cooldown expired - try half-open
+      if (timeSinceFailure < this.circuitBreaker.cooldownMs) return;
       this.circuitBreaker.state = 'HALF_OPEN';
     }
+    const scales = this.scales;
+    if (scales.length === 0) {
+      await this.pollOne(null);
+      return;
+    }
+    await Promise.all(scales.map((scale) => this.pollOne(scale)));
+  }
 
+  private async pollOne(scale: ScaleConfig | null) {
+    const key = scale?.id ?? 'host';
+    if (this.pollsInFlight.has(key) || (scale === null && this.requestInFlight)) return;
+    const active = (scale?.id ?? null) === this.currentScaleId;
+    const abort = new AbortController();
+    if (active || scale === null) this.pollAbort = abort;
+    this.pollsInFlight.add(key);
     this.requestInFlight = true;
-
+    const startedAt = Date.now();
     try {
-      const currentScale = this.getCurrentScale();
-      const params = currentScale ? this.buildScaleParams(currentScale) : new URLSearchParams();
-      const abort = new AbortController();
-      this.pollAbort = abort;
-      const startedAt = Date.now();
+      const params = scale ? this.buildScaleParams(scale) : new URLSearchParams();
       const response = await fetch(`/api/scale/status?${params.toString()}`, { cache: 'no-store', signal: abort.signal });
       if (!response.ok) throw new Error(`Scale server returned ${response.status}`);
       const serverStatus = await response.json() as ServerScaleStatus;
       if (abort.signal.aborted || Date.now() - startedAt >= this.watchdogTimeoutMs) throw new Error('Scale poll exceeded the watchdog interval');
-      // A response from the previous platform must never become capturable.
-      if ((currentScale?.id ?? null) !== this.currentScaleId) return;
       if (!Number.isFinite(serverStatus.weight) || !['LBS', 'KG'].includes(serverStatus.unit)) {
         throw new Error('Scale server returned an invalid reading');
       }
-      if (serverStatus.unit !== this.status.unit) this.noiseFilterWindow = [];
+      if (serverStatus.registry) {
+        const byId = new Map(this.registry.map((entry) => [entry.scaleId, entry]));
+        for (const entry of serverStatus.registry) byId.set(entry.scaleId, entry);
+        this.registry = [...byId.values()];
+      }
+      const fresh = !serverStatus.updatedAt || Date.now() - Date.parse(serverStatus.updatedAt) <= 8000;
+      const grossLbs = toPounds(serverStatus.isStable ? serverStatus.weight : serverStatus.weight, serverStatus.unit);
+      this.evaluateJournalEvent(scale, grossLbs, serverStatus.isStable && fresh, serverStatus.connected && fresh);
+      if ((scale?.id ?? null) !== this.currentScaleId) return;
+      if (serverStatus.unit !== this.displayUnit) this.noiseFilterWindow = [];
       this.lastPollConfirmedAt = Date.now();
-
-      // Success - reset circuit breaker
-      this.circuitBreaker = {
-        ...this.circuitBreaker,
-        state: 'CLOSED',
-        failureCount: 0,
-        cooldownMs: 1000,
-      };
+      this.circuitBreaker = { ...this.circuitBreaker, state: 'CLOSED', failureCount: 0, cooldownMs: 1000 };
       this.reconnectAttempts = 0;
-            this._isManualMode = false;
-
+      this._isManualMode = false;
       this.status.connected = serverStatus.connected;
-      this.status.isStable = serverStatus.isStable;
-      this.status.isZero = serverStatus.isZero;
+      this.status.isStable = serverStatus.isStable && fresh;
+      this.status.stale = !fresh;
+      this.status.lastReadingAt = serverStatus.updatedAt ?? new Date().toISOString();
       this.status.portName = serverStatus.portName && serverStatus.baudRate
         ? `${serverStatus.portName} @ ${serverStatus.baudRate} baud`
         : serverStatus.portName;
-      this.status.errorMessage = serverStatus.errorMessage;
-      this.status.unit = serverStatus.unit;
-      if (serverStatus.registry) {
-        this.registry = serverStatus.registry;
-      }
-
-      // Trust the hardware's stable reading; never label a delayed median stable.
+      this.status.errorMessage = fresh ? serverStatus.errorMessage : 'The live reading is too old to capture.';
       if (serverStatus.isStable) this.noiseFilterWindow = [];
-      const filteredWeight = serverStatus.isStable
-        ? serverStatus.weight : this.applyNoiseFilter(serverStatus.weight);
+      const filteredWeight = serverStatus.isStable ? serverStatus.weight : this.applyNoiseFilter(serverStatus.weight);
       this.lastSuccessfulWeight = filteredWeight;
-      this.updateWeights(filteredWeight);
-
-      // Weight Activity Journal — evaluate the settled reading against the
-      // baseline so one truck-on/truck-off cycle yields exactly one event.
-      this.evaluateJournalEvent(
-        this.toLbs(filteredWeight, serverStatus.unit),
-        serverStatus.isStable,
-        serverStatus.connected,
-      );
+      this.rawLbs = toPounds(filteredWeight, serverStatus.unit);
+      this.publishDisplay();
     } catch (error) {
-      this.handleFailure(error);
+      if (active || scale === null) this.handleFailure(error);
     } finally {
-      this.requestInFlight = false;
+      this.pollsInFlight.delete(key);
+      this.requestInFlight = this.pollsInFlight.size > 0;
     }
   }
 
@@ -456,6 +433,8 @@ class ScaleService {
     }
 
     this.status.connected = false;
+    this.status.stale = true;
+    this.status.isStable = false;
     this.status.errorMessage = message;
 
     // If we have a recent weight, keep showing it with manual mode indicator
@@ -503,8 +482,14 @@ class ScaleService {
       if (this.requestInFlight && Date.now() - this.lastPollConfirmedAt >= this.watchdogTimeoutMs) {
         this.status.connected = false;
         this.status.isStable = false;
+        this.status.stale = true;
         this.status.errorMessage = 'Scale polling stopped responding. Last reading is not capturable.';
         this.pollAbort?.abort();
+        this.notify();
+      }
+      if (this.lastPollConfirmedAt > 0 && Date.now() - this.lastPollConfirmedAt >= this.STALE_MS && !this.status.stale) {
+        this.status.stale = true;
+        this.status.isStable = false;
         this.notify();
       }
       if (this.circuitBreaker.state === 'OPEN' && this.reconnectAttempts < this.maxReconnectAttempts) {
@@ -541,12 +526,21 @@ class ScaleService {
     return values.reduce((sum, v) => sum + (v - mean) ** 2, 0) / values.length;
   }
 
-  private updateWeights(gross: number) {
-    this.status.grossWeight = gross;
-    this.status.netWeight = Math.max(0, gross - this.status.tareWeight);
+  private publishDisplay() {
+    const { grossPounds, netPounds } = applyScaleOffsets(this.rawLbs, this.zeroOffsetLbs, this.tareLbs);
+    this.status.unit = this.displayUnit;
+    this.status.grossWeight = fromPounds(grossPounds, this.displayUnit);
+    this.status.tareWeight = fromPounds(this.tareLbs, this.displayUnit);
+    this.status.netWeight = fromPounds(netPounds, this.displayUnit);
     this.status.weight = this.status.netWeight;
-    this.status.isZero = Math.abs(gross) <= 0.2;
+    this.status.isZero = Math.abs(grossPounds) <= 0.2;
     this.notify();
+  }
+
+  private usesHostPort(scale: ScaleConfig): boolean {
+    if (scale.connectionType !== 'SERVER' || scale.portName || scale.webSocketUrl) return false;
+    const candidates = this.scales.filter((item) => item.connectionType === 'SERVER' && !item.portName && !item.webSocketUrl);
+    return (candidates.find((item) => item.isDefault) ?? candidates[0])?.id === scale.id;
   }
 
   private buildScaleParams(scale: ScaleConfig): URLSearchParams {
@@ -558,82 +552,69 @@ class ScaleService {
     if (scale.portName) params.set('portName', scale.portName);
     if (scale.baudRate) params.set('baudRate', String(scale.baudRate));
     if (scale.webSocketUrl) params.set('webSocketUrl', scale.webSocketUrl);
+    if (this.usesHostPort(scale)) params.set('hostFallback', '1');
     return params;
   }
 
-  private toLbs(weight: number, unit: WeightUnit): number {
-    return unit === 'KG' ? weight * 2.20462262 : weight;
-  }
-
-  private fromLbs(weightLbs: number, unit: WeightUnit): number {
-    return unit === 'KG' ? weightLbs * 0.45359237 : weightLbs;
-  }
-
   /**
-   * Weight Activity Journal detection. The poll loop runs at 500 ms with a
-   * noise filter; this method only acts on STABLE readings whose delta from
-   * the last settled baseline crosses the configured threshold — so a truck
-   * rolling on emits one ADDED event, and dumping/rolling off emits one
-   * REMOVED event, instead of a stream of poll ticks.
+   * One journal per platform. A settled change is logged once, after a second
+   * agreeing reading. Pausing does not move the baseline, so the truck is
+   * still recorded when logging is turned back on.
    */
-  private evaluateJournalEvent(grossLbs: number, isStable: boolean, connected: boolean) {
-    if (!connected || !isStable) return;
-
+  private evaluateJournalEvent(scale: ScaleConfig | null, grossLbs: number, isStable: boolean, connected: boolean) {
+    const journalKey = scale?.id ?? 'host';
+    const journal = this.journals.get(journalKey) ?? { baseline: null, candidate: null };
+    if (!connected || !isStable) {
+      this.journals.set(journalKey, journal);
+      return;
+    }
     const settings = storageService.getSettings();
     if (settings.scaleEventLoggingEnabled === false) {
-      this.baselineGrossLbs = grossLbs; // keep tracking silently while paused
-      this.journalCandidate = null;
+      this.journals.set(journalKey, journal);
       return;
     }
     const thresholdLbs = settings.scaleEventThresholdLbs && settings.scaleEventThresholdLbs > 0
       ? settings.scaleEventThresholdLbs
       : 20;
-
-    if (this.baselineGrossLbs === null) {
-      this.baselineGrossLbs = grossLbs;
-      this.journalCandidate = null;
+    if (journal.baseline === null) {
+      this.journals.set(journalKey, { baseline: grossLbs, candidate: null });
       return;
     }
-
-    const delta = grossLbs - this.baselineGrossLbs;
+    const delta = grossLbs - journal.baseline;
     if (Math.abs(delta) < thresholdLbs) {
-      this.journalCandidate = null;
-      // Silently re-baseline idle near-zero readings so sub-threshold drift
-      // can never accumulate into a phantom event later.
-      if (Math.abs(grossLbs) < thresholdLbs) {
-        this.baselineGrossLbs = grossLbs;
-      }
+      journal.candidate = null;
+      if (Math.abs(grossLbs) < thresholdLbs) journal.baseline = grossLbs;
+      this.journals.set(journalKey, journal);
       return;
     }
-
-    // Cooldown: leave the baseline untouched so a crossing during the window
-    // still logs once the platform settles — just never twice.
-    if (Date.now() - this.lastJournalEventAt < this.JOURNAL_EVENT_COOLDOWN_MS) return;
-
-    // Glitch shield: only log once a follow-up poll confirms the platform is
-    // still at the crossed weight. A candidate whose weight keeps moving
-    // never fires; one that sits unsettled past the TTL restarts instead.
-    const candidate = this.journalCandidate;
+    const candidate = journal.candidate;
     const expired = candidate !== null && Date.now() - candidate.seenAt > this.JOURNAL_CANDIDATE_TTL_MS;
     const confirmed = candidate !== null && !expired && Math.abs(candidate.grossLbs - grossLbs) < thresholdLbs;
     if (!confirmed) {
-      this.journalCandidate = { grossLbs, seenAt: Date.now() };
+      journal.candidate = { grossLbs, seenAt: Date.now() };
+      this.journals.set(journalKey, journal);
       return;
     }
-
     const event: ScaleWeightEvent = {
       id: `swe-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      scaleId: this.currentScaleId,
-      scaleName: this.getCurrentScale()?.name ?? 'Unconfigured Scale',
+      scaleId: scale?.id ?? this.currentScaleId,
+      scaleName: scale?.name ?? 'Unconfigured Scale',
       direction: delta > 0 ? 'ADDED' : 'REMOVED',
       deltaLbs: Math.round(Math.abs(delta)),
       grossAfterLbs: Math.round(grossLbs),
       detectedAt: new Date().toISOString(),
     };
+    const before = storageService.getScaleEvents();
     storageService.addScaleEvent(event);
-    this.baselineGrossLbs = grossLbs;
-    this.journalCandidate = null;
-    this.lastJournalEventAt = Date.now();
+    const saved = storageService.getScaleEvents().some((row) => row.id === event.id);
+    if (saved && !before.some((row) => row.id === event.id)) void this.attachEvidence(event);
+    this.journals.set(journalKey, { baseline: grossLbs, candidate: null });
+  }
+
+  private async attachEvidence(event: ScaleWeightEvent) {
+    const photo = await captureShedPhoto(event.scaleId);
+    if (!photo.url) return;
+    storageService.updateScaleEvent(event.id, { evidencePhotoUrl: photo.url, evidenceCapturedAt: photo.capturedAt });
   }
 
   private notify() {

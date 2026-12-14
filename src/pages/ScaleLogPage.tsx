@@ -35,18 +35,12 @@ import {
   TrendingUp,
   Weight,
 } from 'lucide-react';
+import { yardDate, yardDateTime } from '@/utils/yardDates';
 import { toast } from 'sonner';
 
 const fmtLbs = (lbs: number) => lbs.toLocaleString();
 
-const fmtDateTime = (iso: string) =>
-  new Date(iso).toLocaleString([], {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
+const fmtDateTime = (iso: string) => yardDateTime(iso);
 
 const fmtAgo = (iso: string) => {
   const seconds = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
@@ -125,11 +119,7 @@ export default function ScaleLogPage({ embedded = false }: { embedded?: boolean 
         return false;
       }
       if (directionFilter !== 'all' && event.direction !== directionFilter) return false;
-      if (dateFilter) {
-        const eventDate = new Date(event.detectedAt);
-        const selectedDate = new Date(dateFilter + 'T00:00:00');
-        if (eventDate.toDateString() !== selectedDate.toDateString()) return false;
-      }
+      if (dateFilter && yardDate(event.detectedAt) !== dateFilter) return false;
       return true;
     });
   }, [events, scales, scaleFilter, directionFilter, dateFilter]);
@@ -138,7 +128,8 @@ export default function ScaleLogPage({ embedded = false }: { embedded?: boolean 
   const dayGroups = useMemo<DayGroup[]>(() => {
     const groups: DayGroup[] = [];
     for (const event of filtered) {
-      const label = new Date(event.detectedAt).toLocaleDateString([], {
+      const label = new Date(event.detectedAt).toLocaleDateString('en-US', {
+        timeZone: 'America/New_York',
         weekday: 'short',
         month: 'short',
         day: 'numeric',
@@ -157,9 +148,8 @@ export default function ScaleLogPage({ embedded = false }: { embedded?: boolean 
   }, [filtered]);
 
   // Summary header — today's traffic across every platform.
-  const todaysEvents = events.filter(
-    (e) => new Date(e.detectedAt).toDateString() === new Date().toDateString(),
-  );
+  const todayKey = yardDate(new Date());
+  const todaysEvents = events.filter((e) => yardDate(e.detectedAt) === todayKey);
   const lbsOnToday = todaysEvents.filter((e) => e.direction === 'ADDED').reduce((acc, e) => acc + e.deltaLbs, 0);
   const lbsOffToday = todaysEvents.filter((e) => e.direction === 'REMOVED').reduce((acc, e) => acc + e.deltaLbs, 0);
   const heaviestLoadToday = todaysEvents.reduce((max, e) => Math.max(max, e.deltaLbs), 0);
@@ -177,9 +167,9 @@ export default function ScaleLogPage({ embedded = false }: { embedded?: boolean 
   const handleExportCsv = () => {
     if (filtered.length === 0) return;
     downloadCsv(
-      `Mahaffeys_ScaleActivity_${new Date().toISOString().slice(0, 10)}.csv`,
+      `Mahaffeys_ScaleActivity_${yardDate(new Date())}.csv`,
       filtered.map((event) => ({
-        Time: new Date(event.detectedAt).toLocaleString(),
+        Time: yardDateTime(event.detectedAt),
         Scale: event.scaleName,
         Direction: event.direction === 'ADDED' ? 'ON' : 'OFF',
         'Delta LBS': event.deltaLbs,
@@ -296,7 +286,7 @@ export default function ScaleLogPage({ embedded = false }: { embedded?: boolean 
                       : 'border border-amber-500/40 bg-amber-500/15 text-amber-300'
                 }`}
               >
-                {!live.connected ? 'OFFLINE' : live.isStable ? 'STABLE' : 'MOTION'}
+                {!live.connected ? 'OFFLINE' : live.stale ? 'STALE' : live.isStable ? 'STABLE' : 'MOTION'}
               </Badge>
             </div>
 
@@ -511,7 +501,7 @@ export default function ScaleLogPage({ embedded = false }: { embedded?: boolean 
                                 ) : (
                                   <ArrowUpFromLine className="h-3 w-3" />
                                 )}
-                                +{fmtLbs(event.deltaLbs)} LBS ON
+                                {event.direction === 'ADDED' ? '+' : '−'}{fmtLbs(event.deltaLbs)} LBS {event.direction === 'ADDED' ? 'ON' : 'OFF'}
                               </Badge>
                             </TableCell>
                             <TableCell
@@ -519,7 +509,12 @@ export default function ScaleLogPage({ embedded = false }: { embedded?: boolean 
                             >
                               {event.direction === 'ADDED' ? '+' : '−'}{fmtLbs(event.deltaLbs)}
                             </TableCell>
-                            <TableCell className="text-right text-slate-300">{fmtLbs(event.grossAfterLbs)} LBS</TableCell>
+                            <TableCell className="text-right text-slate-300">
+                              {fmtLbs(event.grossAfterLbs)} LBS
+                              {event.evidencePhotoUrl && (
+                                <a href={event.evidencePhotoUrl} target="_blank" rel="noreferrer" className="ml-2 font-sans text-sky-300 underline">Photo</a>
+                              )}
+                            </TableCell>
                           </TableRow>
                         );
                       })}
