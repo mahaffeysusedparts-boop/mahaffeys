@@ -1,4 +1,5 @@
-import type { MetalGrade, MetalPriceGroup, MetalPriceLayout, MetalPricePlacement } from '@/types/scrap';
+import type { MetalGrade, MetalPriceGroup, MetalPricePlacement } from '@/types/scrap';
+export type { MetalPriceLayout } from '@/types/scrap';
 
 /** Shared yard state key. Synced with the rest of the scrap price catalog. */
 export const METAL_PRICE_LAYOUT_KEY = 'mahaffeys_metal_price_layout';

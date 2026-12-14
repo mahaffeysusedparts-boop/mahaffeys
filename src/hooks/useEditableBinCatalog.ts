@@ -35,7 +35,7 @@ export function useEditableBinCatalog() {
     }
     if (mounted.current) setSaving(true);
     try {
-      const saved = await binInspectionService.saveCatalog(parsed.data);
+      const saved = await binInspectionService.saveCatalog(parsed.data as BinDeductionCatalog);
       client.setQueryData(['bin-catalog'], saved);
       const pending = draftRef.current;
       if (!pending || sameItems(pending, next)) {
