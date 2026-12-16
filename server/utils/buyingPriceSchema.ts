@@ -138,6 +138,13 @@ CREATE TABLE IF NOT EXISTS weight_tickets (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS weight_tickets_source_line ON weight_tickets(source_ticket_id, source_line_id) WHERE source_line_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS weight_tickets_weigh_key ON weight_tickets(source_ticket_id, weigh_key) WHERE weigh_key IS NOT NULL;
+CREATE TABLE IF NOT EXISTS yard_bin_weight_postings (
+  line_id TEXT PRIMARY KEY,
+  ticket_id TEXT NOT NULL,
+  document JSONB NOT NULL,
+  posted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS yard_bin_weight_postings_ticket ON yard_bin_weight_postings(ticket_id);
 CREATE TABLE IF NOT EXISTS weight_ticket_events (
   id UUID PRIMARY KEY,
   ticket_id UUID NOT NULL REFERENCES weight_tickets(id),
@@ -153,6 +160,9 @@ INSERT INTO buying_price_migrations(version) VALUES (1),(2),(3),(4) ON CONFLICT 
 
 /** Kept in backups when present. Older snapshots that omit these tables still restore. */
 export const weightTicketBackupTables = ['weight_tickets', 'weight_ticket_events'] as const;
+
+/** Scale-to-bin postings. Older snapshots omit this table and still restore. */
+export const yardBinWeightBackupTables = ['yard_bin_weight_postings'] as const;
 
 export const canonicalBackupTables = [
   'users', 'user_pins', 'audit_log', 'media_uploads', 'learn_resources', 'learn_seed_markers',

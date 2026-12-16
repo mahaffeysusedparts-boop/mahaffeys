@@ -269,6 +269,8 @@ export interface YardMapItem {
   deletedAt?: string;
   materialGradeId?: string;
   currentLbs?: number;
+  /** Net billable pounds posted by scale weigh-ins. The server owns this; map saves cannot rewrite it. */
+  postedNetLbs?: number;
   capacityLbs?: number;
   linkedEntityType?: YardMapLinkType;
   linkedEntityId?: string;
@@ -481,6 +483,9 @@ export interface Ticket {
   voidedAt?: string;
   voidedBy?: string;
   voidReason?: string;
+
+  /** Shown on the weigh-in screen for this save. Not stored on the ticket. */
+  yardBinNotice?: string[];
 }
 
 export interface WeightTransaction {

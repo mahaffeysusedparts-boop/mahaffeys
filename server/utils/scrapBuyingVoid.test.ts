@@ -33,6 +33,7 @@ beforeEach(() => {
     if (sql.includes('FROM intake_ownership')) return { rows: [] };
     if (sql.startsWith('UPDATE scrap_buying_tickets')) { mocks.ticket = JSON.parse(params[3] as string); return { rows: [] }; }
     if (sql.startsWith('INSERT INTO scrap_buying_events')) { mocks.events.set(params[4] as string, { request_hash: params[5] as string, result: JSON.parse(params[7] as string) }); return { rows: [] }; }
+    if (sql.includes('yard_bin_weight_postings')) return { rows: [] };
     throw new Error(`Unexpected financial SQL: ${sql}`);
   });
 });

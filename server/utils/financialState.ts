@@ -7,6 +7,7 @@ import { mergeInventory } from './inventory';
 import type { PullYardVehicle, Ticket, YardMapItem } from '../../src/types/scrap';
 import { METAL_PRICE_LAYOUT_KEY } from '../../src/utils/metalPriceLayout';
 import { SCALE_EVENTS_KEY, SCALE_JOURNAL_EPOCH_KEY, mergeScaleEvents } from '../../src/utils/scaleJournal';
+import { reconcileSavedYardLayout } from '../../src/utils/yardBinWeight';
 
 export async function lockFinancialState(client: PoolClient) {
   await client.query('SELECT pg_advisory_xact_lock(114680)');
@@ -47,13 +48,14 @@ export async function protectFinancialState(client: PoolClient, key: string, inc
     await lockFinancialState(client);
     if (!Array.isArray(incoming)) throw createError({ statusCode: 400, statusMessage: 'Yard layout must be an array' });
     const previous = await stateValue<YardMapItem[]>(client, key, []);
+    const reconciled = reconcileSavedYardLayout(previous, incoming as YardMapItem[]);
     const stored = await stateValue<PullYardVehicle[]>(client, 'mahaffeys_pull_yard_vehicles', []);
     const vehicles = mergeInventory(stored, await stateValue<Ticket[]>(client, 'mahaffeys_tickets', []), await stateValue<string[]>(client, 'mahaffeys_removed_inventory_vehicles', []));
-    const tracked = trackVehicleMapChanges(vehicles, previous, incoming, actorName);
+    const tracked = trackVehicleMapChanges(vehicles, previous, reconciled, actorName);
     if (tracked.some((vehicle, index) => vehicle !== vehicles[index])) {
       await putState(client, 'mahaffeys_pull_yard_vehicles', tracked, actorId ?? null);
     }
-    return incoming;
+    return reconciled;
   }
   if (key === 'mahaffeys_shipments') {
     await lockFinancialState(client);

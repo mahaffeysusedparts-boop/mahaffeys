@@ -7,6 +7,7 @@ import { offlineQueue } from "./offlineQueue";
 import { preserveServerFinancialFields } from "./financialSync";
 import { METAL_PRICE_LAYOUT_KEY } from "@/utils/metalPriceLayout";
 import { journalEpoch, mergeScaleEvents, SCALE_EVENTS_KEY, SCALE_JOURNAL_EPOCH_KEY } from "@/utils/scaleJournal";
+import { overlaySyncedYardBin } from "@/utils/yardBinWeight";
 
 const SHARED_KEYS = [
   "mahaffeys_metals",
@@ -114,7 +115,8 @@ function mergeArrays(localValue: unknown, remoteValue: unknown): unknown {
   const localIds = new Set(localRecords.map((item) => String(item.id)));
   const mergedLocal = localRecords.map((item) => {
     const remoteRecord = remoteById.get(String(item.id));
-    return remoteRecord ? preserveServerFinancialFields(mergeRecord(item, remoteRecord), remoteRecord) : item;
+    if (!remoteRecord) return item;
+    return overlaySyncedYardBin(item, remoteRecord, preserveServerFinancialFields(mergeRecord(item, remoteRecord), remoteRecord));
   });
   return [...mergedLocal, ...remoteRecords.filter((item) => !localIds.has(String(item.id)))];
 }
