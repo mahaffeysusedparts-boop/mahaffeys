@@ -65,4 +65,31 @@ describe('background sync alert recovery', () => {
     expect(applied[0]).toMatchObject({ status: 'COMPLETED', finalPayout: 150 });
     syncService.stop();
   });
+
+  it('merges only the ticket that changed and leaves the other local ticket in place', async () => {
+    const store = new Map<string, string>([['mahaffeys_tickets', JSON.stringify([
+      { id: 'keep', note: 'local' },
+      { id: 'change', note: 'old', buying: { revision: 1 } },
+    ])]]);
+    vi.stubGlobal('localStorage', { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => store.set(key, value) });
+    mocks.request
+      .mockResolvedValueOnce({
+        entries: [{ key: 'mahaffeys_tickets', changesOnly: true, updatedAt: new Date().toISOString(), updatedBy: 'other' }],
+        serverTime: new Date().toISOString(),
+        count: 1,
+      })
+      .mockResolvedValueOnce({
+        changes: [{ id: 'change', document: { id: 'change', note: 'new', buying: { revision: 2 } }, removed: false, updatedAt: new Date().toISOString() }],
+        serverTime: new Date().toISOString(),
+      });
+    const { syncService } = await import('./syncService');
+    await syncService.syncNow();
+    const applied = mocks.apply.mock.calls[0][1] as Array<{ id: string; note: string }>;
+    expect(applied).toEqual([
+      { id: 'keep', note: 'local' },
+      { id: 'change', note: 'new', buying: { revision: 2 } },
+    ]);
+    expect(mocks.request.mock.calls[1][0]).toContain('/api/state/ticket-changes');
+    syncService.stop();
+  });
 });

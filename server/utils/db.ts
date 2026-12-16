@@ -79,6 +79,14 @@ async function initializeSchema() {
       updated_by TEXT REFERENCES users(id) ON DELETE SET NULL
     );
 
+    CREATE TABLE IF NOT EXISTS ticket_sync (
+      ticket_id TEXT PRIMARY KEY,
+      document JSONB,
+      removed BOOLEAN NOT NULL DEFAULT FALSE,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS ticket_sync_updated_idx ON ticket_sync (updated_at, ticket_id);
+
     CREATE TABLE IF NOT EXISTS customers (
       id TEXT PRIMARY KEY,
       full_name TEXT NOT NULL,

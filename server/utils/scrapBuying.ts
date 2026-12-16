@@ -5,6 +5,7 @@ import { requireUser, type PublicUser } from './auth';
 import { query, withTransaction } from './db';
 import { auditFor, recordAudit } from './audit';
 import { lockFinancialState, putState, stateValue } from './financialState';
+import { projectOneTicket } from './ticketSync';
 import { readingForScale, serverScale } from './scale';
 import { normalizeWeight, validateScaleReading, validatedBreakdown, validatedItemBreakdown } from '../../src/utils/weighingContract';
 import { activeStages, describeSplitEdit, hasOpenSplit, splitRecord, splitTotalLbs, ticketIsSplitWeighed, type SplitStage } from '../../src/utils/splitWeigh';
@@ -96,8 +97,7 @@ async function storeSplitStages(client: PoolClient, ticketId: string, cycleId: s
 }
 
 async function projectTicket(client: PoolClient, ticket: Ticket, userId: string) {
-  const tickets = await stateValue<Ticket[]>(client, 'mahaffeys_tickets', []);
-  await putState(client, 'mahaffeys_tickets', [...tickets.filter((row) => row.id !== ticket.id), ticket], userId);
+  await projectOneTicket(client, ticket, userId);
 }
 
 async function validateSave(client: PoolClient, previous: Ticket, submitted: Ticket, user: PublicUser, binAcknowledgment?: z.infer<typeof buyingCommandSchema>['binAcknowledgment']): Promise<Ticket> {

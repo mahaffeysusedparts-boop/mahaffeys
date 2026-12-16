@@ -22,7 +22,7 @@ function isBase64(value: unknown): value is { base64: string } {
   return Boolean(value) && typeof value === "object" && typeof (value as { base64?: unknown }).base64 === "string";
 }
 
-async function restoreTable(client: PoolClient, table: string, key: string, rows: SnapshotRow[]) {
+async function restoreTable(client: PoolClient, table: string, key: string, rows: SnapshotRow[], resolveBytea?: (blob: string) => Promise<Buffer>) {
   const columns = (await client.query(
     "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1",
     [table],
@@ -34,12 +34,16 @@ async function restoreTable(client: PoolClient, table: string, key: string, rows
   for (const row of rows) {
     const keys = Object.keys(row).filter((column) => table !== "users" || column !== "approved_by");
     if (!keys.includes(key) || keys.some((column) => !valid.has(column))) throw new Error(`Invalid ${table} snapshot columns`);
-    const values = keys.map((column) => {
+    const values = [];
+    for (const column of keys) {
       const value = row[column];
-      if (byteaColumns.has(column) && isBase64(value)) return Buffer.from(value.base64, "base64");
-      if (jsonColumns.has(column)) return JSON.stringify(value);
-      return value;
-    });
+      if (byteaColumns.has(column) && value && typeof value === "object" && typeof (value as { blob?: unknown }).blob === "string") {
+        if (!resolveBytea) throw new Error(`Backup photo reference cannot be read for ${table}`);
+        values.push(await resolveBytea((value as { blob: string }).blob));
+      } else if (byteaColumns.has(column) && isBase64(value)) values.push(Buffer.from(value.base64, "base64"));
+      else if (jsonColumns.has(column)) values.push(JSON.stringify(value));
+      else values.push(value);
+    }
     const updates = keys.filter((column) => column !== key).map((column) => `"${column}" = EXCLUDED."${column}"`).join(", ");
     const conflict = updates ? `ON CONFLICT ("${key}") DO UPDATE SET ${updates}` : `ON CONFLICT ("${key}") DO NOTHING`;
     await client.query(
@@ -53,10 +57,10 @@ async function restoreTable(client: PoolClient, table: string, key: string, rows
   }
 }
 
-export async function restoreSupplementalTables(client: PoolClient, tables: Record<string, SnapshotRow[] | undefined>) {
+export async function restoreSupplementalTables(client: PoolClient, tables: Record<string, SnapshotRow[] | undefined>, resolveBytea?: (blob: string) => Promise<Buffer>) {
   for (const entry of supplementalBackupTables) {
     const rows = tables[entry.table];
     if (!Array.isArray(rows)) continue;
-    await restoreTable(client, entry.table, entry.key, rows);
+    await restoreTable(client, entry.table, entry.key, rows, resolveBytea);
   }
 }

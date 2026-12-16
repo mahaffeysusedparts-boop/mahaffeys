@@ -4,6 +4,7 @@ import { requireUser } from '../../../utils/auth';
 import { auditFor, recordAudit } from '../../../utils/audit';
 import { withTransaction } from '../../../utils/db';
 import { lockFinancialState, stateValue, putState } from '../../../utils/financialState';
+import { findCustomerDuplicateGroups } from '../../../utils/customerDuplicates';
 import { toCustomer, type CustomerRow } from '../../../utils/customers';
 
 export default defineHandler(async (event) => {
@@ -22,6 +23,9 @@ export default defineHandler(async (event) => {
     if (selected.rows.length !== body.customerIds.length) {
       throw createError({ statusCode: 404, statusMessage: 'One or more selected customer profiles no longer exist' });
     }
+    const everyone = await client.query<CustomerRow>('SELECT * FROM customers');
+    const sameGroup = findCustomerDuplicateGroups(everyone.rows).some((group) => body.customerIds.every((id) => group.customers.some((customer) => customer.id === id)));
+    if (!sameGroup) throw createError({ statusCode: 409, statusMessage: 'Merge one duplicate group at a time' });
     const completeness = (row: CustomerRow) => [row.id_number, row.phone, row.address, row.id_photo_url, row.vehicle_license_plate, row.notes, row.is_commercial && row.company_name, row.is_commercial && row.business_address].filter(Boolean).length;
     const ordered = [...selected.rows].sort((a, b) => completeness(b) - completeness(a) || new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
     const keep = ordered[0];
@@ -53,11 +57,26 @@ export default defineHandler(async (event) => {
       merged.isCommercial, merged.companyName, merged.businessAddress, merged.totalPayouts, merged.totalWeightLbs]);
 
     const ids = selected.rows.map(row => row.id);
+    const openForPayment = (ticket: Record<string, unknown>) => {
+      const buying = ticket.buying as { stage?: string } | undefined;
+      if (buying?.stage) return buying.stage === 'DRAFT' || buying.stage === 'FINALIZED';
+      return ticket.status === 'PENDING';
+    };
     const tickets = await stateValue<Array<Record<string, unknown>>>(client, 'mahaffeys_tickets', []);
-    await putState(client, 'mahaffeys_tickets', tickets.map(ticket => ids.includes(String(ticket.customerId)) ? { ...ticket, customerId: keep.id } : ticket), user.id);
+    await putState(client, 'mahaffeys_tickets', tickets.map(ticket => {
+      if (!ids.includes(String(ticket.customerId))) return ticket;
+      const next = { ...ticket, customerId: keep.id };
+      if (openForPayment(ticket)) next.customerIdNumber = merged.idNumber;
+      return next;
+    }), user.id);
     await client.query(`UPDATE scrap_buying_tickets
-      SET document=jsonb_set(document, '{customerId}', to_jsonb($1::text), true), updated_at=NOW()
-      WHERE document->>'customerId'=ANY($2::text[])`, [keep.id, ids]);
+      SET document = jsonb_set(
+        jsonb_set(document, '{customerId}', to_jsonb($1::text), true),
+        '{customerIdNumber}',
+        CASE WHEN stage IN ('DRAFT','FINALIZED') THEN to_jsonb($2::text) ELSE COALESCE(document->'customerIdNumber', 'null'::jsonb) END,
+        true
+      ), updated_at = NOW()
+      WHERE document->>'customerId' = ANY($3::text[])`, [keep.id, merged.idNumber, ids]);
     await client.query('DELETE FROM customers WHERE id = ANY($1::text[]) AND id <> $2', [ids, keep.id]);
     return client.query<CustomerRow>('SELECT * FROM customers WHERE id=$1', [keep.id]);
   });

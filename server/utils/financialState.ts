@@ -7,6 +7,7 @@ import { mergeInventory } from './inventory';
 import type { PullYardVehicle, Ticket, YardMapItem } from '../../src/types/scrap';
 import { METAL_PRICE_LAYOUT_KEY } from '../../src/utils/metalPriceLayout';
 import { SCALE_EVENTS_KEY, SCALE_JOURNAL_EPOCH_KEY, mergeScaleEvents } from '../../src/utils/scaleJournal';
+import { rememberTicketList } from './ticketSync';
 
 export async function lockFinancialState(client: PoolClient) {
   await client.query('SELECT pg_advisory_xact_lock(114680)');
@@ -18,6 +19,7 @@ export async function stateValue<T>(client: PoolClient, key: string, fallback: T
 export async function putState(client: PoolClient, key: string, value: unknown, userId: string | null) {
   await client.query(`INSERT INTO app_state(key,value,updated_at,updated_by) VALUES($1,$2::jsonb,NOW(),$3)
     ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=EXCLUDED.updated_at,updated_by=EXCLUDED.updated_by`, [key, JSON.stringify(value), userId]);
+  if (key === 'mahaffeys_tickets') await rememberTicketList(client, value);
 }
 const conflict = (message: string): never => {throw createError({statusCode:409,statusMessage:message});};
 export function stableFinancialJSON(value: unknown): string {

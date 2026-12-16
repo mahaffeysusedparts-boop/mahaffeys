@@ -39,6 +39,18 @@ it('counts completed payouts on the Eastern paid day, otherwise the created day,
   expect(closeout.copartSoldCount).toBe(1);
   expect(closeout.millPayments).toBe(500);
   expect(closeout.profit).toBe(200 + 690 + 500 - 155);
+  const withVoidedCash = buildDayCloseout({
+    date: '2026-01-02',
+    entry: null,
+    tickets: [
+      { status: 'VOIDED', createdAt: '2026-01-01T15:00:00.000Z', finalPayout: 25, buying: { stage: 'VOIDED', payment: { paidAt: '2026-01-02T16:00:00.000Z', method: 'Cash' } } },
+      { status: 'PENDING', ticketType: 'CAR_SALVAGE', createdAt: '2026-01-02T16:00:00.000Z', finalPayout: 300, payoutMethod: 'Check' },
+    ],
+    shipments: [],
+    lots: [],
+    settings,
+  });
+  expect(withVoidedCash.scalePayouts).toEqual({ cash: 25, check: 300, other: 0, total: 325, ticketCount: 2 });
 });
 
 it('uses a $3 per mile tow and 70 miles to SC-Columbia unless the lot overrides it', () => {

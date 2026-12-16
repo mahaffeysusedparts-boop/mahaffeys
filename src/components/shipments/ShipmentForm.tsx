@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { scaleService } from '@/services/scaleService';
 import { storageService } from '@/services/storageService';
 import type { OutboundShipment, ShipmentGradeLine, ShipmentPriceUnit } from '@/types/scrap';
+import { liveScaleCapturePounds } from '@/utils/liveScaleCapture';
 import { displayRate, ratePerLb, shipmentGrades, shipmentMoney as money } from '@/utils/shipments';
 
 const inputStyle = 'mt-1 rounded-xl border-slate-700 bg-slate-950 text-white';
@@ -104,7 +105,14 @@ export function ShipmentForm({ onClose, mills, onSaved, shipment }: {
           <Label htmlFor={`shipment-${key}`}>{key === 'grossWeightLbs' ? 'Gross weight (lbs)' : 'Tare weight (lbs)'}</Label>
           <div className="mt-1 flex gap-2">
             <Input id={`shipment-${key}`} type="number" min="0" step="any" value={fields[key]} onChange={event => setFields({ ...fields, [key]: event.target.value })} className="rounded-xl border-slate-700 bg-slate-950" />
-            <Button type="button" size="icon" variant="outline" aria-label={`Capture ${key === 'grossWeightLbs' ? 'gross' : 'tare'} weight`} onClick={() => setFields({ ...fields, [key]: String(scaleService.getStatus().weight) })} className="shrink-0 rounded-xl border-slate-700 bg-slate-950 hover:bg-slate-800"><Scale className="h-4 w-4" /></Button>
+            <Button type="button" size="icon" variant="outline" aria-label={`Capture ${key === 'grossWeightLbs' ? 'gross' : 'tare'} weight`} onClick={() => {
+              const pounds = liveScaleCapturePounds(scaleService.getStatus());
+              if (pounds === null) {
+                toast.error('Scale is not ready', { description: 'Wait for a current, stable reading before capturing gross or tare.' });
+                return;
+              }
+              setFields({ ...fields, [key]: String(pounds) });
+            }} className="shrink-0 rounded-xl border-slate-700 bg-slate-950 hover:bg-slate-800"><Scale className="h-4 w-4" /></Button>
           </div>
         </div>)}
       </div>

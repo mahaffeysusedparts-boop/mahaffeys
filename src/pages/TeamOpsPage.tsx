@@ -14,7 +14,8 @@ import { useQuery } from "@tanstack/react-query";
 import { storageService } from "@/services/storageService";
 import { workforceService } from "@/services/workforceService";
 import type { ChecklistRun, TaskPriority, TaskStatus, YardTask } from "@/types/scrap";
-import { punchesOnYardDay, yardToday } from "@/utils/teamRoster";
+import { openPunches, punchStartedOnEarlierDay, punchesOnYardDay, yardToday } from "@/utils/teamRoster";
+import { yardDate } from "@/utils/yardDates";
 
 const template = ["Zero and verify scale", "Count opening / closing cash", "Check camera feeds", "Complete gate and yard walk"];
 const mins = (ms: number) => Math.max(0, Math.floor(ms / 60000));
@@ -57,12 +58,24 @@ export default function TeamOpsPage() {
 function TimeClock() {
   const { user } = useAuth();
   const [entries, setEntries] = useState(storageService.getTimeClockEntries());
+  const [confirmEarlier, setConfirmEarlier] = useState(false);
   const today = yardToday();
   const todays = punchesOnYardDay(entries, today);
-  const mine = entries.find((entry) => entry.userId === user?.id && !entry.clockOutAt);
+  const stillOpen = openPunches(entries).filter((entry) => !todays.some((row) => row.id === entry.id));
+  const roster = [...todays, ...stillOpen];
+  const mine = openPunches(entries).find((entry) => entry.userId === user?.id);
   const save = (entry: Parameters<typeof storageService.saveTimeClockEntry>[0]) => {
     storageService.saveTimeClockEntry(entry);
     setEntries(storageService.getTimeClockEntries());
+    setConfirmEarlier(false);
+  };
+  const punchOut = () => {
+    if (!mine) return;
+    if (punchStartedOnEarlierDay(mine, today) && !confirmEarlier) {
+      setConfirmEarlier(true);
+      return;
+    }
+    save({ ...mine, clockOutAt: new Date().toISOString() });
   };
   if (!user) return null;
   return (
@@ -71,24 +84,35 @@ function TimeClock() {
         <CardHeader><CardTitle>My shift</CardTitle></CardHeader>
         <CardContent className="space-y-4 text-center">
           <Clock className="mx-auto h-12 w-12 text-emerald-400" />
-          <p className="text-slate-400">{mine ? `On the clock · ${duration(mine)}` : "You are currently off the clock."}</p>
-          <Button className={mine ? "bg-red-600 hover:bg-red-500" : "bg-emerald-600 hover:bg-emerald-500"} onClick={() => mine
-            ? save({ ...mine, clockOutAt: new Date().toISOString() })
+          <p className="text-slate-400">{mine ? `On the clock since ${yardDate(mine.clockInAt)} · ${duration(mine)}` : "You are currently off the clock."}</p>
+          {confirmEarlier && mine && (
+            <div className="rounded-xl border border-amber-600 bg-amber-950/40 p-3 text-left text-sm text-amber-100" data-testid="earlier-punch-confirm">
+              <p>This punch started on {yardDate(mine.clockInAt)}, not today. Punching out now closes that earlier shift.</p>
+              <div className="mt-3 flex gap-2">
+                <Button variant="outline" className="border-slate-600" onClick={() => setConfirmEarlier(false)}>Keep it open</Button>
+                <Button className="bg-red-600 hover:bg-red-500" onClick={punchOut}>Close that shift</Button>
+              </div>
+            </div>
+          )}
+          {!confirmEarlier && <Button className={mine ? "bg-red-600 hover:bg-red-500" : "bg-emerald-600 hover:bg-emerald-500"} onClick={() => mine
+            ? punchOut()
             : save({ id: `time-${Date.now()}`, userId: user.id, userName: user.fullName, clockInAt: new Date().toISOString(), breakMinutes: 0 })}>
             {mine ? <><Square className="mr-2 h-4 w-4" />Punch out</> : <><Play className="mr-2 h-4 w-4" />Punch in</>}
-          </Button>
+          </Button>}
         </CardContent>
       </Card>
       <Card className="rounded-2xl border-slate-800 bg-slate-900 lg:col-span-2">
         <CardHeader><CardTitle>Today’s roster</CardTitle></CardHeader>
         <CardContent className="space-y-2">
-          {todays.map((entry) => (
-            <div className="flex justify-between rounded-xl bg-slate-950 p-3" key={entry.id}>
+          {roster.map((entry) => (
+            <div className="flex justify-between gap-3 rounded-xl bg-slate-950 p-3" key={entry.id}>
               <span>{entry.userName}</span>
-              <span className={entry.clockOutAt ? "text-slate-400" : "text-emerald-400"}>{entry.clockOutAt ? duration(entry) : "CLOCKED IN"}</span>
+              <span className={entry.clockOutAt ? "text-slate-400" : "text-emerald-400"}>
+                {entry.clockOutAt ? duration(entry) : punchStartedOnEarlierDay(entry, today) ? `Still open from ${yardDate(entry.clockInAt)}` : "CLOCKED IN"}
+              </span>
             </div>
           ))}
-          {todays.length === 0 && <p className="text-slate-500">No punches today.</p>}
+          {roster.length === 0 && <p className="text-slate-500">No punches today.</p>}
         </CardContent>
       </Card>
     </div>

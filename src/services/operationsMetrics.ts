@@ -1,5 +1,6 @@
 import { OutboundShipment, PullYardVehicle, Ticket } from '@/types/scrap';
 import { GoalProgress, OperationsMetrics, ShiftGoals } from '@/types/operations';
+import { paidTicket } from '@/utils/paidTickets';
 
 export const startOfDay = (date = new Date()) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
 export const isSameDay = (value: string, day = new Date()) => new Date(value).toDateString() === day.toDateString();
@@ -14,7 +15,10 @@ export const deriveOperationsMetrics = ({ tickets, shipments, vehicles, openQueu
   const todaysCompleted = tickets.filter((ticket) => ticket.status === 'COMPLETED' && isSameDay(ticket.createdAt, now));
   const settledToday = shipments.filter((shipment) => shipment.status !== 'VOIDED' && shipment.settlement && isSameDay(shipment.settlement.settledAt, now));
   const intakeCycles = todaysCompleted.map((ticket) => minutesSince(ticket.createdAt, now));
-  const payouts = todaysCompleted.reduce((total, ticket) => total + ticket.finalPayout, 0);
+  const payouts = tickets.reduce((total, ticket) => {
+    const paid = paidTicket(ticket);
+    return paid && isSameDay(paid.at, now) ? total + paid.amount : total;
+  }, 0);
   const shipmentRevenue = settledToday.reduce((total, shipment) => total + (shipment.settlement?.amountPaid ?? 0), 0);
   const availableVehicles = vehicles.filter((vehicle) => vehicle.status === 'AVAILABLE').length;
   return {
