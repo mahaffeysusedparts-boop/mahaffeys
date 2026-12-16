@@ -7,6 +7,7 @@ import { offlineQueue } from "./offlineQueue";
 import { preserveServerFinancialFields } from "./financialSync";
 import { METAL_PRICE_LAYOUT_KEY } from "@/utils/metalPriceLayout";
 import { journalEpoch, mergeScaleEvents, SCALE_EVENTS_KEY, SCALE_JOURNAL_EPOCH_KEY } from "@/utils/scaleJournal";
+import { overlaySyncedYardBin } from "@/utils/yardBinWeight";
 
 const SHARED_KEYS = [
   "mahaffeys_metals",
@@ -52,9 +53,17 @@ const MERGE_KEYS = new Set(["mahaffeys_tickets", "mahaffeys_pull_yard_vehicles",
 
 interface SinceEntry {
   key: string;
-  value: unknown;
+  value?: unknown;
+  changesOnly?: boolean;
   updatedAt: string;
   updatedBy: string | null;
+}
+
+interface TicketChangeRow {
+  id: string;
+  document: unknown;
+  removed: boolean;
+  updatedAt: string;
 }
 
 interface SinceResponse {
@@ -114,7 +123,8 @@ function mergeArrays(localValue: unknown, remoteValue: unknown): unknown {
   const localIds = new Set(localRecords.map((item) => String(item.id)));
   const mergedLocal = localRecords.map((item) => {
     const remoteRecord = remoteById.get(String(item.id));
-    return remoteRecord ? preserveServerFinancialFields(mergeRecord(item, remoteRecord), remoteRecord) : item;
+    if (!remoteRecord) return item;
+    return overlaySyncedYardBin(item, remoteRecord, preserveServerFinancialFields(mergeRecord(item, remoteRecord), remoteRecord));
   });
   return [...mergedLocal, ...remoteRecords.filter((item) => !localIds.has(String(item.id)))];
 }
@@ -135,6 +145,7 @@ function readLocalValue(key: string): unknown {
 
 class SyncService {
   private lastSyncedAt = 0;
+  private lastTicketSyncAt = 0;
   private status: SyncStatus = "idle";
   private listeners = new Set<SyncListener>();
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
@@ -236,6 +247,7 @@ class SyncService {
   noteHydrated(serverTime?: string | null) {
     const parsed = serverTime ? Date.parse(serverTime) : Number.NaN;
     this.lastSyncedAt = Number.isFinite(parsed) ? parsed : Date.now();
+    this.lastTicketSyncAt = this.lastSyncedAt;
     this.lastError = null;
     this.errorCount = 0;
   }
@@ -271,6 +283,55 @@ class SyncService {
     return this.pollPromise;
   }
 
+  private async pullTicketChanges(): Promise<boolean> {
+    let since = new Date(Math.max(0, this.lastTicketSyncAt - 1500)).toISOString();
+    let after = "";
+    let changed = false;
+    for (let pageNumber = 0; pageNumber < 50; pageNumber += 1) {
+      const page = await apiRequest<{ changes: TicketChangeRow[]; serverTime: string }>(
+        `/api/state/ticket-changes?since=${encodeURIComponent(since)}&after=${encodeURIComponent(after)}`,
+      );
+      if (!Array.isArray(page.changes) || page.changes.length === 0) {
+        const parsed = Date.parse(page.serverTime);
+        if (Number.isFinite(parsed)) this.lastTicketSyncAt = parsed;
+        break;
+      }
+      const local = readLocalValue("mahaffeys_tickets");
+      const next = (Array.isArray(local) ? local : []).filter((item): item is Record<string, unknown> => isRecord(item) && "id" in item);
+      let pageChanged = false;
+      for (const change of page.changes) {
+        const index = next.findIndex((item) => String(item.id) === change.id);
+        if (change.removed) {
+          if (index >= 0) {
+            next.splice(index, 1);
+            pageChanged = true;
+          }
+          continue;
+        }
+        if (!isRecord(change.document) || !("id" in change.document)) continue;
+        const remote = change.document;
+        const merged = index === -1 ? remote : preserveServerFinancialFields(mergeRecord(next[index], remote), remote);
+        if (index === -1 || JSON.stringify(next[index]) !== JSON.stringify(merged)) pageChanged = true;
+        if (index === -1) next.push(merged as Record<string, unknown>);
+        else next[index] = merged as Record<string, unknown>;
+      }
+      if (pageChanged) {
+        changed = true;
+        sharedStorage.applyServerValue("mahaffeys_tickets", next);
+        storageService.refreshCacheFromStorage("mahaffeys_tickets", next);
+      }
+      const last = page.changes[page.changes.length - 1];
+      since = last.updatedAt;
+      after = last.id;
+      if (page.changes.length < 100) {
+        const parsed = Date.parse(page.serverTime);
+        if (Number.isFinite(parsed)) this.lastTicketSyncAt = parsed;
+        break;
+      }
+    }
+    return changed;
+  }
+
   private async performPoll() {
     if (this.inFlight) {
       this.scheduleNextPoll();
@@ -296,6 +357,13 @@ class SyncService {
       let applied = 0;
       for (const entry of response.entries) {
         if (!(SHARED_KEYS as readonly string[]).includes(entry.key)) continue;
+        if (entry.changesOnly) {
+          if (await this.pullTicketChanges()) {
+            applied += 1;
+            window.dispatchEvent(new CustomEvent("mahaffeys:remote-sync", { detail: { key: entry.key } }));
+          }
+          continue;
+        }
         const localValue = readLocalValue(entry.key);
         const remoteEpoch = response.entries.find((item) => item.key === SCALE_JOURNAL_EPOCH_KEY)?.value;
         const merged = entry.key === SCALE_EVENTS_KEY

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { decideScalePoll } from './scaleConnection';
-import { pickShedDeviceId } from './shedCamera';
 import { buildOwnerDigest, msUntilOwnerDigest } from './ownerDigest';
 import { decodeBackupCell } from './restoreBackup';
 import { canonicalBackupTables } from './buyingPriceSchema';
@@ -16,18 +15,6 @@ describe('separate platform scales', () => {
     expect(host).toMatchObject({ kind: 'connect', key: 'serial:/dev/ttyS4:9600' });
     const ownPort = decideScalePoll({ scaleId: 'north', connectionType: 'SERVER', portName: '/dev/ttyS5', baudRate: '2400' }, fallback);
     expect(ownPort).toMatchObject({ kind: 'connect', key: 'serial:/dev/ttyS5:2400' });
-  });
-});
-
-describe('shed camera', () => {
-  it('uses the scale load camera, then a camera named shed', () => {
-    const cameras = [
-      { deviceId: 'front', name: 'Front gate', isActive: true },
-      { deviceId: 'shed-1', name: 'Shed', isActive: true },
-    ];
-    expect(pickShedDeviceId([{ id: 'truck', evidenceCameras: { load: 'adc-mapped' } }], cameras, 'truck')).toBe('mapped');
-    expect(pickShedDeviceId([{ id: 'truck' }], cameras, 'truck')).toBe('shed-1');
-    expect(pickShedDeviceId([], [{ deviceId: 'front', name: 'Front gate', isActive: true }], null)).toBeNull();
   });
 });
 

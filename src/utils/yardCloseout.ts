@@ -1,3 +1,4 @@
+import { paidTicket } from './paidTickets';
 import { yardDate } from './yardDates';
 
 /** Saved end-of-day rows, mirrored into GET /api/state under this key. */
@@ -222,17 +223,15 @@ export function isYardManagerRole(role: string | undefined): boolean {
 
 interface PayoutTicket {
   status?: string;
+  ticketType?: string;
   createdAt?: string;
   finalPayout?: number;
   payoutMethod?: string;
-  buying?: { payment?: { paidAt?: string; method?: string } };
+  buying?: { stage?: string; payment?: { paidAt?: string; method?: string } };
 }
 
 export function ticketPayoutInstant(ticket: PayoutTicket): string | null {
-  const paidAt = ticket.buying?.payment?.paidAt;
-  if (paidAt && !Number.isNaN(new Date(paidAt).getTime())) return paidAt;
-  if (ticket.createdAt && !Number.isNaN(new Date(ticket.createdAt).getTime())) return ticket.createdAt;
-  return null;
+  return paidTicket(ticket)?.at ?? null;
 }
 
 export function scalePayoutsOn(tickets: PayoutTicket[], date: string): ScalePayoutSplit {
@@ -241,15 +240,11 @@ export function scalePayoutsOn(tickets: PayoutTicket[], date: string): ScalePayo
   let other = 0;
   let ticketCount = 0;
   for (const ticket of tickets) {
-    if (ticket.status !== 'COMPLETED') continue;
-    const instant = ticketPayoutInstant(ticket);
-    if (!instant || yardDate(instant) !== date) continue;
-    const amount = Number(ticket.finalPayout);
-    if (!Number.isFinite(amount)) continue;
-    const method = ticket.buying?.payment?.method || ticket.payoutMethod;
-    const cents = Math.round(amount * 100);
-    if (method === 'Cash') cash += cents;
-    else if (method === 'Check') check += cents;
+    const paid = paidTicket(ticket);
+    if (!paid || yardDate(paid.at) !== date) continue;
+    const cents = Math.round(paid.amount * 100);
+    if (paid.method === 'Cash') cash += cents;
+    else if (paid.method === 'Check') check += cents;
     else other += cents;
     ticketCount += 1;
   }

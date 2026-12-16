@@ -23,8 +23,12 @@ export function reportWindow(preset: ReportPreset, now = new Date()): ReportWind
 export function previousReportWindow(preset: ReportPreset, now = new Date()): { start: number; end: number } {
   const current = reportWindow(preset, now);
   if (preset === '365') {
-    const year = Number(yardDate(now).slice(0, 4)) - 1;
-    return { start: yardDayStart(`${year}-01-01`), end: yardDayStart(`${year + 1}-01-01`) };
+    const today = yardDate(now);
+    const [year, month, day] = today.split('-').map(Number);
+    const previousYear = year - 1;
+    const monthLength = new Date(Date.UTC(previousYear, month, 0)).getUTCDate();
+    const sameDay = `${previousYear}-${String(month).padStart(2, '0')}-${String(Math.min(day, monthLength)).padStart(2, '0')}`;
+    return { start: yardDayStart(`${previousYear}-01-01`), end: yardDayStart(addYardDays(sameDay, 1)) };
   }
   const lengthDays = preset === '1' ? 1 : preset === '7' ? 7 : 30;
   const today = yardDate(now);

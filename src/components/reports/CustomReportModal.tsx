@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { FileText, Printer, ScrollText } from "lucide-react";
+import { paidTicket } from "@/utils/paidTickets";
 
 type ReportType =
   | "ticket-ledger"
@@ -89,8 +90,11 @@ export const CustomReportModal: React.FC<CustomReportModalProps> = ({ open, onOp
   const data = useMemo(() => {
     const tickets = storageService
       .getTickets()
-      .filter((t) => t.status !== "VOIDED" && inRange(t.createdAt, since))
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      .flatMap((ticket) => {
+        const paid = paidTicket(ticket);
+        return paid && inRange(paid.at, since) ? [ticket] : [];
+      })
+      .sort((a, b) => (paidTicket(b)?.at ?? b.createdAt).localeCompare(paidTicket(a)?.at ?? a.createdAt));
     const events = storageService
       .getScaleEvents()
       .filter((e: ScaleWeightEvent) => inRange(e.detectedAt, since))

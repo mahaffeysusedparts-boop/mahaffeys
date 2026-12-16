@@ -1,8 +1,8 @@
-import { createHash } from 'node:crypto';
 import { createError } from 'nitro/h3';
-import { canonicalBackupTables, supplementalBackupTables, weightTicketBackupTables } from './buyingPriceSchema';
+import { canonicalBackupTables, supplementalBackupTables, weightTicketBackupTables, yardBinWeightBackupTables } from './buyingPriceSchema';
 import { restoreSupplementalTables } from './supplementalBackup';
-import { readBackupFile } from './backups';
+import { createHash } from 'node:crypto';
+import { openBackupZip, readBackupEntry, readBackupFile } from './backups';
 import { withTransaction } from './db';
 import { legacyFinancialFields, lockFinancialState, putState, stableFinancialJSON, stateValue } from './financialState';
 
@@ -19,16 +19,55 @@ export function decodeBackupCell(dataType: string, value: unknown): unknown {
   return value;
 }
 
+type Snapshot = {meta:{format:string;checksum:string};state:Record<string,unknown>;tables:Record<string,Array<Record<string,unknown>>>};
+type BlobReader = (name: string) => Promise<Buffer>;
+
+async function loadZipSnapshot(fileName: string): Promise<{ backup: Snapshot; readBlob: BlobReader }> {
+  const opened = await openBackupZip(fileName);
+  if (!opened) throw createError({statusCode:404,statusMessage:'Backup file not found'});
+  const hash = createHash('sha256');
+  const tables: Snapshot['tables'] = {};
+  let state: Record<string, unknown> | null = null;
+  for (const entry of opened.entries) {
+    const bytes = await readBackupEntry(fileName, entry);
+    hash.update(Buffer.from(entry.name));
+    hash.update(bytes);
+    if (entry.name === 'state.json') state = JSON.parse(bytes.toString('utf8')) as Record<string, unknown>;
+    else if (entry.name.startsWith('tables/') && entry.name.endsWith('.json')) {
+      tables[entry.name.slice('tables/'.length, -'.json'.length)] = JSON.parse(bytes.toString('utf8')) as Array<Record<string, unknown>>;
+    }
+  }
+  if (opened.comment.format !== 'mahaffeys-app-state-v3' || !opened.comment.checksum || hash.digest('hex') !== opened.comment.checksum || !state) {
+    reject('Backup checksum failed; nothing was restored');
+  }
+  return {
+    backup: { meta: { format: 'mahaffeys-app-state-v3', checksum: opened.comment.checksum ?? '' }, state, tables },
+    readBlob: (name) => {
+      const entry = opened.entries.find((item) => item.name === name);
+      if (!entry) reject(`Backup is missing ${name}`);
+      return readBackupEntry(fileName, entry);
+    },
+  };
+}
+
 export async function restoreServerBackup(fileName: string,userId: string) {
-  const file = await readBackupFile(fileName,128*1024*1024);
-  if (!file) throw createError({statusCode:404,statusMessage:'Backup file not found'});
-  if (file.sizeBytes>128*1024*1024) reject('Snapshot is too large for in-app restore. Use the yard’s database recovery procedure.');
-  const backup = JSON.parse(file.content) as {meta:{format:string;checksum:string};state:Record<string,unknown>;tables:Record<string,Array<Record<string,unknown>>>};
+  let backup: Snapshot;
+  let readBlob: BlobReader | undefined;
+  if (fileName.endsWith('.zip')) {
+    const loaded = await loadZipSnapshot(fileName);
+    backup = loaded.backup;
+    readBlob = loaded.readBlob;
+  } else {
+    const file = await readBackupFile(fileName,128*1024*1024);
+    if (!file || typeof file.content !== 'string' || !file.content) throw createError({statusCode:404,statusMessage:'Backup file not found'});
+    if (file.sizeBytes>128*1024*1024) reject('Snapshot is too large for in-app restore. Use the yard’s database recovery procedure.');
+    backup = JSON.parse(file.content) as Snapshot;
+    const checksum = createHash('sha256').update(JSON.stringify({state:backup.state,tables:backup.tables})).digest('hex');
+    if (checksum!==backup.meta.checksum) reject('Backup checksum failed; nothing was restored');
+  }
   const requiredTables = canonicalBackupTables.filter((table) => !supplemental.has(table));
-  if (backup.meta?.format!=='mahaffeys-app-state-v2' || !backup.state || !backup.tables || requiredTables.some((table)=>!Array.isArray(backup.tables[table]))) reject('Restore requires a complete v2 server snapshot containing buying, customer and price-sheet tables. Workstation JSON exports are not financial/database backups.');
+  if (!backup.meta?.format?.startsWith('mahaffeys-app-state-v') || !backup.state || !backup.tables || requiredTables.some((table)=>!Array.isArray(backup.tables[table]))) reject('Restore requires a complete server snapshot containing buying, customer and price-sheet tables. Workstation JSON exports are not financial/database backups.');
   const tablesToRestore = canonicalBackupTables.filter((table) => Array.isArray(backup.tables[table]));
-  const checksum = createHash('sha256').update(JSON.stringify({state:backup.state,tables:backup.tables})).digest('hex');
-  if (checksum!==backup.meta.checksum) reject('Backup checksum failed; nothing was restored');
   return withTransaction(async (client) => {
     await lockFinancialState(client);
     await client.query('SELECT pg_advisory_xact_lock(114682)');
@@ -57,11 +96,18 @@ export async function restoreServerBackup(fileName: string,userId: string) {
       const hashes = new Set(saved.map(rowHash));
       if (current.some((row)=>!hashes.has(rowHash(row)))) reject(`Restore would lose or change saved ${table}. Weight tickets are kept.`);
     }
+    for (const table of yardBinWeightBackupTables) {
+      const saved = backup.tables[table];
+      if (!Array.isArray(saved)) continue;
+      const current = wireRows((await client.query(`SELECT * FROM "${table}"`)).rows);
+      const hashes = new Set(saved.map(rowHash));
+      if (current.some((row)=>!hashes.has(rowHash(row)))) reject(`Restore would lose or change saved ${table}. Yard bin weights are kept.`);
+    }
     // Users, learn guides, and uploads are restored by the supplemental pass so an
     // older snapshot can omit them and a user row can point at its approver.
     const handledBySupplemental = new Set(['users', 'learn_resources', 'media_uploads']);
-    await restoreSupplementalTables(client, backup.tables);
-    for (const table of [...tablesToRestore.filter((table) => !handledBySupplemental.has(table)), ...weightTicketBackupTables.filter((table)=>Array.isArray(backup.tables[table]))]) {
+    await restoreSupplementalTables(client, backup.tables, readBlob);
+    for (const table of [...tablesToRestore.filter((table) => !handledBySupplemental.has(table)), ...weightTicketBackupTables.filter((table)=>Array.isArray(backup.tables[table])), ...yardBinWeightBackupTables.filter((table)=>Array.isArray(backup.tables[table]))]) {
       const columns = (await client.query('SELECT column_name,data_type FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=$1',[table])).rows;
       const validColumns = new Set(columns.map((row)=>row.column_name));
       const columnTypes = new Map(columns.map((row)=>[row.column_name, row.data_type]));
@@ -69,10 +115,17 @@ export async function restoreServerBackup(fileName: string,userId: string) {
       for (const row of backup.tables[table]) {
         const keys=Object.keys(row);
         if (!keys.length || keys.some((key)=>!validColumns.has(key))) reject(`Invalid ${table} snapshot columns`);
-        const values = keys.map((key) => {
-          const decoded = decodeBackupCell(String(columnTypes.get(key)), row[key]);
-          return jsonColumns.has(key) ? JSON.stringify(decoded) : decoded;
-        });
+        const values = [];
+        for (const key of keys) {
+          let cell = row[key];
+          const dataType = String(columnTypes.get(key));
+          if (dataType === 'bytea' && cell && typeof cell === 'object' && typeof (cell as {blob?: unknown}).blob === 'string') {
+            if (!readBlob) reject('Backup photo reference cannot be read');
+            cell = await readBlob((cell as {blob: string}).blob);
+          }
+          const decoded = decodeBackupCell(dataType, cell);
+          values.push(jsonColumns.has(key) ? JSON.stringify(decoded) : decoded);
+        }
         const conflictKey = mutableKeys[table];
         const conflict = conflictKey?`ON CONFLICT("${conflictKey}") DO UPDATE SET ${keys.filter((key)=>key!==conflictKey).map((key)=>`"${key}"=EXCLUDED."${key}"`).join(',')}`:'ON CONFLICT DO NOTHING';
         await client.query(`INSERT INTO "${table}" (${keys.map((key)=>`"${key}"`).join(',')}) VALUES(${keys.map((_,index)=>`$${index+1}`).join(',')}) ${conflict}`,values);

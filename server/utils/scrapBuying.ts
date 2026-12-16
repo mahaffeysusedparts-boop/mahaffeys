@@ -5,12 +5,15 @@ import { requireUser, type PublicUser } from './auth';
 import { query, withTransaction } from './db';
 import { auditFor, recordAudit } from './audit';
 import { lockFinancialState, putState, stateValue } from './financialState';
+import { projectOneTicket } from './ticketSync';
 import { readingForScale, serverScale } from './scale';
 import { normalizeWeight, validateScaleReading, validatedBreakdown, validatedItemBreakdown } from '../../src/utils/weighingContract';
 import { activeStages, describeSplitEdit, hasOpenSplit, splitRecord, splitTotalLbs, ticketIsSplitWeighed, type SplitStage } from '../../src/utils/splitWeigh';
 import { repriceScrapLine } from '../../src/utils/weightCalculations';
 import { consumeBinReview } from './binInspections';
+import { applyTicketYardBinWeight } from './yardBinWeight';
 import { intakeRequirementReview } from '../../src/utils/intakeRequirements';
+import { applyShedPhotoToTicket } from './shedCamera';
 import { intakeSellerProfileSchema, persistIntakeSeller } from './intakeCreation';
 import { MAX_ACTIVE_INTAKES, openIntakeIds } from '../../src/utils/intakeQueue';
 import { DEFAULT_INTAKE_REQUIREMENTS, normalizeIntakeRequirements, type IntakeRequirements } from '../../src/types/intakeRequirements';
@@ -96,11 +99,11 @@ async function storeSplitStages(client: PoolClient, ticketId: string, cycleId: s
 }
 
 async function projectTicket(client: PoolClient, ticket: Ticket, userId: string) {
-  const tickets = await stateValue<Ticket[]>(client, 'mahaffeys_tickets', []);
-  await putState(client, 'mahaffeys_tickets', [...tickets.filter((row) => row.id !== ticket.id), ticket], userId);
+  await projectOneTicket(client, ticket, userId);
 }
 
 async function validateSave(client: PoolClient, previous: Ticket, submitted: Ticket, user: PublicUser, binAcknowledgment?: z.infer<typeof buyingCommandSchema>['binAcknowledgment']): Promise<Ticket> {
+  delete submitted.yardBinNotice;
   const buying = {...previous.buying!};
   if (!Array.isArray(submitted.weightTransactions ?? []) || !Array.isArray(submitted.scrapLines ?? []) || !Array.isArray(submitted.weighingCorrections ?? [])) fail('Ticket histories must be arrays',400);
   if (submitted.id !== previous.id || submitted.ticketType !== 'SCRAP_METAL') fail('Ticket identity cannot change');
@@ -210,6 +213,8 @@ async function validateSave(client: PoolClient, previous: Ticket, submitted: Tic
     capture.actorId = user.id;
     row.capture = capture;
     row.operatorName = user.fullName;
+    const pictured = applyShedPhotoToTicket(submitted, row.type, capture.evidencePhotoUrl);
+    if (pictured !== submitted) submitted.complianceCaptures = pictured.complianceCaptures;
     if (submitted.pendingPlatformCapture) { submitted.pendingPlatformCapture.capture = capture; submitted.pendingPlatformCapture.isManual = capture.source === 'MANUAL'; }
     await client.query('INSERT INTO scrap_buying_captures(id,ticket_id,document) VALUES($1,$2,$3::jsonb)', [capture.id,previous.id,JSON.stringify(capture)]);
     let cycleId = previous.buying?.activeCycleId;
@@ -454,6 +459,7 @@ export async function executeBuyingCommand(command: z.infer<typeof buyingCommand
     const result = await client.query('SELECT document FROM scrap_buying_tickets WHERE ticket_id=$1 FOR UPDATE',[command.id]);
     const previous: Ticket | undefined = result.rows[0]?.document;
     let next: Ticket;
+    let yardBinNotice: string[] = [];
     if (command.action === 'CREATE' || command.action === 'ADOPT') {
       if (previous) { if (command.action === 'ADOPT') return previous; fail('Ticket already exists'); }
       const tickets = await stateValue<Ticket[]>(client,'mahaffeys_tickets',[]);
@@ -513,12 +519,16 @@ export async function executeBuyingCommand(command: z.infer<typeof buyingCommand
         next = {...previous,status:'VOIDED',voidedAt:new Date().toISOString(),voidedBy:user.fullName,voidReason:command.reason.trim(),buying:{...previous.buying,stage:'VOIDED'}};
       }
       next.buying = {...next.buying!,revision:previous.buying.revision+1};
+      if (command.action === 'SAVE' || command.action === 'VOID') {
+        yardBinNotice = await applyTicketYardBinWeight(client, next, new Set((previous.scrapLines ?? []).map((line) => line.id)), user.id);
+      }
       await client.query('UPDATE scrap_buying_tickets SET revision=$2,stage=$3,document=$4::jsonb,updated_at=NOW() WHERE ticket_id=$1',[next.id,next.buying.revision,next.buying.stage,JSON.stringify(next)]);
     }
-    await projectTicket(client,next,user.id);
-    await client.query('INSERT INTO scrap_buying_events(id,ticket_id,revision,actor_id,idempotency_key,request_hash,action,result) VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb)',[randomUUID(),next.id,next.buying!.revision,user.id,command.idempotencyKey,hash,command.action,JSON.stringify(next)]);
+    const returned = yardBinNotice.length ? { ...next, yardBinNotice } : next;
+    await projectTicket(client, next, user.id);
+    await client.query('INSERT INTO scrap_buying_events(id,ticket_id,revision,actor_id,idempotency_key,request_hash,action,result) VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb)',[randomUUID(),returned.id,returned.buying!.revision,user.id,command.idempotencyKey,hash,command.action,JSON.stringify(returned)]);
     changed = true;
-    return next;
+    return returned;
   });
   const action = command.action === 'CREATE' ? 'purchase.created'
     : command.action === 'VOID' ? 'purchase.voided'

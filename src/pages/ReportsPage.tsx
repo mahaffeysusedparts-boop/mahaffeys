@@ -16,6 +16,7 @@ import { CustomReportModal } from '@/components/reports/CustomReportModal';
 import { TrueProfitPanel } from '@/components/reports/TrueProfitPanel';
 import { displayPersonName } from '@/utils/displayName';
 import { yardDate } from '@/utils/yardDates';
+import { paidTicket } from '@/utils/paidTickets';
 import { previousReportWindow, reportWindow } from '@/utils/reportWindow';
 
 const money = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number.isFinite(value) ? value : 0);
@@ -48,7 +49,7 @@ export default function ReportsPage({ embedded = false }: { embedded?: boolean }
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
   }, []);
 
-  const { active, previousActive, settled, metrics, windowLabel, chartDays, profitFrom, profitTo } = useMemo(() => {
+  const { active, previousActive, paidTickets, previousPaid, settled, metrics, windowLabel, chartDays, profitFrom, profitTo } = useMemo(() => {
     const preset = (range === '1' || range === '7' || range === '30' || range === '365' ? range : '30') as '1' | '7' | '30' | '365';
     const window = reportWindow(preset);
     const previous = previousReportWindow(preset);
@@ -59,14 +60,22 @@ export default function ReportsPage({ embedded = false }: { embedded?: boolean }
     const completed = tickets.filter((ticket) => ticket.status === 'COMPLETED');
     const activeTickets = completed.filter((ticket) => inWindow(ticket.createdAt, window));
     const previousTickets = completed.filter((ticket) => inWindow(ticket.createdAt, previous));
+    const paidIn = (bounds: { start: number; end: number }) => tickets.flatMap((ticket) => {
+      const paid = paidTicket(ticket);
+      return paid && inWindow(paid.at, bounds) ? [{ ticket, paid }] : [];
+    });
+    const paidTickets = paidIn(window);
+    const previousPaid = paidIn(previous);
     const settledShipments = shipments.filter(
       (shipment) => shipment.status !== 'VOIDED' && shipment.settlement && inWindow(shipment.settlement.settledAt, window),
     );
-    const payouts = activeTickets.reduce((total, ticket) => total + ticket.finalPayout, 0);
+    const payouts = paidTickets.reduce((total, row) => total + row.paid.amount, 0);
     const shipmentRevenue = settledShipments.reduce((total, shipment) => total + (shipment.settlement?.amountPaid ?? 0), 0);
     const derived = deriveOperationsMetrics({ tickets: activeTickets, shipments: settledShipments, vehicles, openQueueCount: 0, delayedTaskCount: 0 });
     return {
       active: activeTickets,
+      paidTickets,
+      previousPaid,
       previousActive: previousTickets,
       settled: settledShipments,
       metrics: { ...derived, completedTickets: activeTickets.length, payouts, shipmentRevenue, grossMargin: shipmentRevenue - payouts, vehiclesProcessed: activeTickets.filter((ticket) => ticket.ticketType === 'CAR_SALVAGE').length },
@@ -80,23 +89,23 @@ export default function ReportsPage({ embedded = false }: { embedded?: boolean }
   const trend = useMemo(() => {
     return chartDays.map((date) => ({
       day: date === yardDate(new Date()) ? 'Today' : date.slice(5),
-      payout: active.filter((ticket) => yardDate(ticket.createdAt) === date).reduce((total, ticket) => total + ticket.finalPayout, 0),
+      payout: paidTickets.filter((row) => yardDate(row.paid.at) === date).reduce((total, row) => total + row.paid.amount, 0),
       revenue: settled.filter((shipment) => yardDate(shipment.settlement!.settledAt) === date).reduce((total, shipment) => total + shipment.settlement!.amountPaid, 0),
     }));
-  }, [active, settled, chartDays]);
+  }, [paidTickets, settled, chartDays]);
 
   const cats = useMemo(() => (
     Object.entries(
-      active
-        .flatMap((ticket) => ticket.scrapLines || [])
+      paidTickets
+        .flatMap((row) => row.ticket.scrapLines || [])
         .reduce<Record<string, number>>((result, line) => ({ ...result, [line.metalCategory]: (result[line.metalCategory] || 0) + line.lineTotal }), {}),
     ).map(([name, value]) => ({ name, value }))
-  ), [active]);
+  ), [paidTickets]);
 
   // Material profitability — payout and $/lb per grade, ranked by total payout.
   const materialRates = useMemo(() => {
     const map = new Map<string, { name: string; category: string; lbs: number; payout: number }>();
-    active.flatMap((ticket) => ticket.scrapLines || []).forEach((line) => {
+    paidTickets.flatMap((row) => row.ticket.scrapLines || []).forEach((line) => {
       const entry = map.get(line.metalName) ?? { name: line.metalName, category: line.metalCategory, lbs: 0, payout: 0 };
       entry.lbs += line.billableWeight;
       entry.payout += line.lineTotal;
@@ -105,22 +114,22 @@ export default function ReportsPage({ embedded = false }: { embedded?: boolean }
     return [...map.values()]
       .map((entry) => ({ ...entry, perLb: entry.lbs > 0 ? entry.payout / entry.lbs : 0 }))
       .sort((a, b) => b.payout - a.payout);
-  }, [active]);
+  }, [paidTickets]);
 
   // Top sellers leaderboard — relationship value at a glance.
   const sellers = useMemo(() => {
     const map = new Map<string, { name: string; tickets: number; lbs: number; payout: number; last: string }>();
-    active.forEach((ticket) => {
+    paidTickets.forEach(({ ticket, paid }) => {
       const name = ticket.customerName || 'Unknown seller';
-      const entry = map.get(name) ?? { name, tickets: 0, lbs: 0, payout: 0, last: ticket.createdAt };
+      const entry = map.get(name) ?? { name, tickets: 0, lbs: 0, payout: 0, last: paid.at };
       entry.tickets += 1;
       entry.lbs += ticketWeight(ticket);
-      entry.payout += ticket.finalPayout;
-      if (ticket.createdAt > entry.last) entry.last = ticket.createdAt;
+      entry.payout += paid.amount;
+      if (paid.at > entry.last) entry.last = paid.at;
       map.set(name, entry);
     });
     return [...map.values()].sort((a, b) => b.payout - a.payout).slice(0, 15);
-  }, [active]);
+  }, [paidTickets]);
 
   const scaleReadings = useMemo(() => {
     const byName = new Map<string, { name: string; scaleIn: number; scaleOut: number }>();
@@ -145,8 +154,8 @@ export default function ReportsPage({ embedded = false }: { embedded?: boolean }
   }, [scaleEvents, chartDays]);
 
   const totalLbsOn = scaleTraffic.reduce((total, day) => total + day.onLbs, 0);
-  const previousPayout = previousActive.reduce((total, ticket) => total + ticket.finalPayout, 0);
-  const currentPayout = active.reduce((total, ticket) => total + ticket.finalPayout, 0);
+  const previousPayout = previousPaid.reduce((total, row) => total + row.paid.amount, 0);
+  const currentPayout = paidTickets.reduce((total, row) => total + row.paid.amount, 0);
   const totalLbs = active.reduce((total, ticket) => total + ticketWeight(ticket), 0);
 
   const kpis = [

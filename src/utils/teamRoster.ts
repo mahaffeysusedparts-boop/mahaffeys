@@ -9,6 +9,14 @@ export function punchesOnYardDay(entries: TimeClockEntry[], day = yardToday()): 
   return entries.filter((entry) => yardDate(entry.clockInAt) === day);
 }
 
+export function openPunches(entries: TimeClockEntry[]): TimeClockEntry[] {
+  return entries.filter((entry) => !entry.clockOutAt);
+}
+
+export function punchStartedOnEarlierDay(entry: Pick<TimeClockEntry, "clockInAt">, today = yardToday()): boolean {
+  return yardDate(entry.clockInAt) !== today;
+}
+
 /** A new asset has a name and an hour meter. It is not due until someone sets a service date. */
 export function newYardAsset(name: string, extras: { assetType?: string; meterReading?: number; id?: string } = {}): EquipmentItem {
   const meterReading = Number.isFinite(extras.meterReading) ? Number(extras.meterReading) : 0;

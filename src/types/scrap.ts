@@ -269,6 +269,8 @@ export interface YardMapItem {
   deletedAt?: string;
   materialGradeId?: string;
   currentLbs?: number;
+  /** Net billable pounds posted by scale weigh-ins. The server owns this; map saves cannot rewrite it. */
+  postedNetLbs?: number;
   capacityLbs?: number;
   linkedEntityType?: YardMapLinkType;
   linkedEntityId?: string;
@@ -481,6 +483,9 @@ export interface Ticket {
   voidedAt?: string;
   voidedBy?: string;
   voidReason?: string;
+
+  /** Shown on the weigh-in screen for this save. Not stored on the ticket. */
+  yardBinNotice?: string[];
 }
 
 export interface WeightTransaction {
@@ -556,7 +561,7 @@ export interface ScaleWeightEvent {
   deltaLbs: number;         // magnitude of the change
   grossAfterLbs: number;    // platform reading after the change
   detectedAt: string;       // ISO timestamp
-  /** Alarm.com shed (or the scale's load camera) frame saved when this reading locked. */
+  /** Frame from the camera named SHED, saved when this reading locked. */
   evidencePhotoUrl?: string;
   evidenceCapturedAt?: string;
 }

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Ticket } from '../../src/types/scrap';
 import type { PublicUser } from './auth';
 
-const mocks = vi.hoisted(() => ({ query: vi.fn(), putState: vi.fn(), audit: vi.fn(), ticket: null as Ticket | null, events: new Map<string, { request_hash: string; result: Ticket }>() }));
+const mocks = vi.hoisted(() => ({ query: vi.fn(), putState: vi.fn(), audit: vi.fn(), ticket: null as Ticket | null, projected: null as string | null, events: new Map<string, { request_hash: string; result: Ticket }>() }));
 vi.mock('nitro/h3', () => ({ createError: ({ statusCode, statusMessage }: { statusCode: number; statusMessage: string }) => Object.assign(new Error(statusMessage), { statusCode }) }));
 vi.mock('./db', () => ({ query: mocks.query, withTransaction: async (run: (client: unknown) => unknown) => run({ query: mocks.query }) }));
 vi.mock('./auth', () => ({ requireUser: vi.fn() }));
@@ -21,7 +21,7 @@ const actor = { id: 'admin', fullName: 'Void Administrator', username: 'admin', 
 const request = (revision = 5) => ({ action: 'VOID' as const, id: 'PAID-VOID', revision, idempotencyKey: crypto.randomUUID(), reason: 'Entry error — wrong seller' });
 
 beforeEach(() => {
-  mocks.events.clear(); mocks.query.mockReset(); mocks.putState.mockReset(); mocks.audit.mockReset();
+  mocks.events.clear(); mocks.query.mockReset(); mocks.putState.mockReset(); mocks.audit.mockReset(); mocks.projected = null;
   mocks.ticket = {
     id: 'PAID-VOID', ticketType: 'SCRAP_METAL', customerName: 'Synthetic Seller', createdAt: '2026-01-01T12:00:00Z', status: 'COMPLETED',
     grossTotal: 20, totalDeductions: 0, finalPayout: 20, payoutMethod: 'Cash', operatorName: actor.fullName, scrapLines: [],
@@ -33,6 +33,9 @@ beforeEach(() => {
     if (sql.includes('FROM intake_ownership')) return { rows: [] };
     if (sql.startsWith('UPDATE scrap_buying_tickets')) { mocks.ticket = JSON.parse(params[3] as string); return { rows: [] }; }
     if (sql.startsWith('INSERT INTO scrap_buying_events')) { mocks.events.set(params[4] as string, { request_hash: params[5] as string, result: JSON.parse(params[7] as string) }); return { rows: [] }; }
+    if (sql.includes("VALUES ('mahaffeys_tickets'")) { mocks.projected = params[0] as string; return { rows: [] }; }
+    if (sql.startsWith('INSERT INTO ticket_sync')) return { rows: [] };
+    if (sql.includes('yard_bin_weight_postings')) return { rows: [] };
     throw new Error(`Unexpected financial SQL: ${sql}`);
   });
 });
@@ -44,7 +47,8 @@ describe('paid purchase voiding', () => {
     const voided = await executeBuyingCommand(command, { ...actor, role });
     expect(voided).toMatchObject({ status: 'VOIDED', voidedBy: actor.fullName, voidReason: command.reason, finalPayout: 20, buying: { stage: 'VOIDED', revision: 6, payment: original.buying!.payment } });
     expect(voided.voidedAt).toBeTruthy();
-    expect(mocks.putState).toHaveBeenCalledWith(expect.anything(), 'mahaffeys_tickets', [voided], actor.id);
+    expect(JSON.parse(mocks.projected!)).toMatchObject({ id: voided.id, status: 'VOIDED', finalPayout: 20 });
+    expect(mocks.putState).not.toHaveBeenCalled();
     expect(await executeBuyingCommand(command, { ...actor, role })).toEqual(voided);
     expect(mocks.events.size).toBe(1);
     expect(mocks.audit).toHaveBeenCalledTimes(1);

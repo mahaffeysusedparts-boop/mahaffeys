@@ -65,7 +65,8 @@ export const VoidTicketDialog: React.FC<VoidTicketDialogProps> = ({ ticket, open
         by: user?.fullName || user?.username || 'Unknown operator', reason: fullReason,
       });
       if (!voided) { toast.error(`Ticket #${ticket.id} could not be found`); return; }
-      toast.success(`Ticket #${ticket.id} voided`, { description: fullReason });
+      const binNote = voided.yardBinNotice?.join(' ');
+      toast.success(`Ticket #${ticket.id} voided`, { description: binNote ? `${fullReason} · ${binNote}` : fullReason });
       onVoided?.(ticket.id); onOpenChange(false);
     } catch (error) { toast.error(error instanceof Error ? error.message : 'Cancellation was not confirmed'); }
     finally { setSaving(false); }
