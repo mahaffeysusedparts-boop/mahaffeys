@@ -73,6 +73,7 @@ export function ItemPropertiesPanel({ item, bays, vehicles, metals, onChange, on
                 </SelectContent>
               </Select>
               {metals.length === 0 && <p className="text-[11px] leading-relaxed text-amber-300">Add materials on the Pricing page before connecting bin contents.</p>}
+              <p className="text-[11px] leading-relaxed text-slate-400">Confirmed scale loads add their billable pounds here. Shipments do not subtract from this total.</p>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1.5"><Label htmlFor="bin-current-weight" className="text-xs text-slate-300">Current lb</Label><Input id="bin-current-weight" type="number" min={0} value={item.currentLbs ?? 0} onChange={(event) => onChange({ currentLbs: Math.max(0, Number(event.target.value) || 0) })} className="rounded-xl border-slate-700 bg-slate-950 text-white" /></div>

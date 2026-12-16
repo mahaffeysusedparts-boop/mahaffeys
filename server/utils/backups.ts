@@ -3,7 +3,7 @@ import { mkdir, open, readdir, readFile, stat, unlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { PoolClient } from "pg";
 import { withTransaction } from "./db";
-import { canonicalBackupTables, weightTicketBackupTables } from './buyingPriceSchema';
+import { canonicalBackupTables, weightTicketBackupTables, yardBinWeightBackupTables } from './buyingPriceSchema';
 import { supplementalBackupTables } from './workforceSchema';
 import { lockFinancialState } from './financialState';
 import { isLocalPreview, localPreviewDirectory } from './databaseMode';
@@ -23,6 +23,7 @@ const BACKUP_FILE_PATTERN = /^app-state-\d{8}-\d{6}\.zip$|^app-state-\d{8}-\d{4}
 const backupTables = [...new Set<string>([
   ...canonicalBackupTables,
   ...weightTicketBackupTables,
+  ...yardBinWeightBackupTables,
   ...supplementalBackupTables.map((entry) => entry.table),
 ])];
 

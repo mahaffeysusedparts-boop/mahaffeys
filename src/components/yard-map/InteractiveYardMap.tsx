@@ -15,6 +15,7 @@ import { CloudOff, Crosshair, Eye, Loader2, Maximize2, Minus, MousePointer2, Plu
 import { toast } from "sonner";
 import { useConfirm } from "@/hooks/useConfirm";
 import { useSearchParams } from 'react-router-dom';
+import { mergeYardBinWeight } from '@/utils/yardBinWeight';
 
 const CANVAS_WIDTH = 2400;
 const CANVAS_HEIGHT = 1500;
@@ -112,7 +113,10 @@ export function InteractiveYardMap({ bays, vehicles, metals }: InteractiveYardMa
           const localUpdatedAt = Date.parse(localItem.updatedAt ?? "") || 0;
           const remoteUpdatedAt = Date.parse(remoteItem?.updatedAt ?? "") || 0;
           if (!remoteItem || localUpdatedAt > remoteUpdatedAt) {
-            merged.set(localItem.id, localItem);
+            const kept = remoteItem && localItem.type === "SCRAP_BIN"
+              ? { ...localItem, ...mergeYardBinWeight(remoteItem, localItem) }
+              : localItem;
+            merged.set(localItem.id, kept);
             preservedLocalEdit = true;
           }
         });

@@ -19,11 +19,22 @@ function cacheTicket(ticket: Ticket) {
   sharedStorage.applyServerValue('mahaffeys_tickets',[...storageService.getTickets().filter((row) => row.id !== ticket.id),ticket]);
   return ticket;
 }
+async function refreshYardLayout() {
+  try {
+    const state = await apiRequest<{ state: Record<string, unknown> }>('/api/state');
+    const layout = state.state.mahaffeys_yard_layout;
+    if (layout === undefined) return;
+    sharedStorage.applyServerValue('mahaffeys_yard_layout', layout);
+    storageService.refreshCacheFromStorage('mahaffeys_yard_layout', layout);
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('mahaffeys:remote-sync', { detail: { key: 'mahaffeys_yard_layout' } }));
+  } catch (error) { console.warn('Yard bin weight was saved; the map will update on the next sync', error); }
+}
 async function command(body: Record<string,unknown>) {
   const userId = authService.getCurrentUser()?.id;
   const ticket = await submitIntakeCommand(body);
   if (authService.getCurrentUser()?.id !== userId) throw new Error('Account changed; the original submission is retained for its owner.');
   cacheTicket(ticket);
+  if (ticket.yardBinNotice?.length) await refreshYardLayout();
   if (!['CREATE','FINALIZE_AND_PAY'].includes(String(body.action))) await acknowledgeIntakeOperation(commandScope(body)).catch(() => undefined);
   return ticket;
 }

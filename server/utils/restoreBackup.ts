@@ -1,5 +1,5 @@
 import { createError } from 'nitro/h3';
-import { canonicalBackupTables, supplementalBackupTables, weightTicketBackupTables } from './buyingPriceSchema';
+import { canonicalBackupTables, supplementalBackupTables, weightTicketBackupTables, yardBinWeightBackupTables } from './buyingPriceSchema';
 import { restoreSupplementalTables } from './supplementalBackup';
 import { createHash } from 'node:crypto';
 import { openBackupZip, readBackupEntry, readBackupFile } from './backups';
@@ -96,11 +96,18 @@ export async function restoreServerBackup(fileName: string,userId: string) {
       const hashes = new Set(saved.map(rowHash));
       if (current.some((row)=>!hashes.has(rowHash(row)))) reject(`Restore would lose or change saved ${table}. Weight tickets are kept.`);
     }
+    for (const table of yardBinWeightBackupTables) {
+      const saved = backup.tables[table];
+      if (!Array.isArray(saved)) continue;
+      const current = wireRows((await client.query(`SELECT * FROM "${table}"`)).rows);
+      const hashes = new Set(saved.map(rowHash));
+      if (current.some((row)=>!hashes.has(rowHash(row)))) reject(`Restore would lose or change saved ${table}. Yard bin weights are kept.`);
+    }
     // Users, learn guides, and uploads are restored by the supplemental pass so an
     // older snapshot can omit them and a user row can point at its approver.
     const handledBySupplemental = new Set(['users', 'learn_resources', 'media_uploads']);
     await restoreSupplementalTables(client, backup.tables, readBlob);
-    for (const table of [...tablesToRestore.filter((table) => !handledBySupplemental.has(table)), ...weightTicketBackupTables.filter((table)=>Array.isArray(backup.tables[table]))]) {
+    for (const table of [...tablesToRestore.filter((table) => !handledBySupplemental.has(table)), ...weightTicketBackupTables.filter((table)=>Array.isArray(backup.tables[table])), ...yardBinWeightBackupTables.filter((table)=>Array.isArray(backup.tables[table]))]) {
       const columns = (await client.query('SELECT column_name,data_type FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=$1',[table])).rows;
       const validColumns = new Set(columns.map((row)=>row.column_name));
       const columnTypes = new Map(columns.map((row)=>[row.column_name, row.data_type]));

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PoolClient } from 'pg';
+import type { YardMapItem } from '../../src/types/scrap';
 import { protectFinancialState } from './financialState';
 
 const historical = {
@@ -33,5 +34,19 @@ describe('historical financial server safeguards', () => {
     await expect(protectFinancialState(client, 'mahaffeys_metal_price_layout', layout, 'scale_operator', 'Scale')).rejects.toThrow('manager');
     expect(client.query).not.toHaveBeenCalled();
     expect(await protectFinancialState(client, 'mahaffeys_metal_price_layout', layout, 'yard_manager', 'Jackson')).toBe(layout);
+  });
+
+  it('keeps scale-posted bin pounds when a stale yard map is saved', async () => {
+    const bin: YardMapItem = {
+      id: 'bin-mixed', type: 'SCRAP_BIN', label: 'Mixed Metal', x: 1, y: 2, width: 100, height: 80, rotation: 0, color: '#10b981',
+      materialGradeId: 'mixed', currentLbs: 56020, postedNetLbs: 1020, capacityLbs: 60000,
+    };
+    const client = { query: vi.fn(async (sql: string, params?: unknown[]) => {
+      if (String(sql).includes('app_state') && params?.[0] === 'mahaffeys_yard_layout') return { rows: [{ value: [bin] }] };
+      if (String(sql).includes('app_state')) return { rows: [{ value: [] }] };
+      return { rows: [] };
+    }) } as unknown as PoolClient;
+    const saved = await protectFinancialState(client, 'mahaffeys_yard_layout', [{ ...bin, x: 30, currentLbs: 55000, postedNetLbs: 0 }], 'scale_operator', 'Scale');
+    expect(saved).toEqual([{ ...bin, x: 30 }]);
   });
 });

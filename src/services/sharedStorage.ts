@@ -6,6 +6,7 @@ import { preserveServerFinancialFields } from "./financialSync";
 import { sameState } from "@/utils/stableJson";
 import { METAL_PRICE_LAYOUT_KEY } from "@/utils/metalPriceLayout";
 import { journalEpoch, mergeScaleEvents, SCALE_EVENTS_KEY, SCALE_JOURNAL_EPOCH_KEY } from "@/utils/scaleJournal";
+import { overlaySyncedYardBin } from "@/utils/yardBinWeight";
 
 const SHARED_KEYS = [
   "mahaffeys_metals",
@@ -421,7 +422,8 @@ function mergeRecords(localValue: unknown, serverValue: unknown) {
   const localIds = new Set(localRecords.map((item) => String(item.id)));
   const mergedLocalRecords = localRecords.map((item) => {
     const serverRecord = serverById.get(String(item.id));
-    return serverRecord ? preserveServerFinancialFields(mergeRecord(item, serverRecord), serverRecord) : item;
+    if (!serverRecord) return item;
+    return overlaySyncedYardBin(item, serverRecord, preserveServerFinancialFields(mergeRecord(item, serverRecord), serverRecord));
   });
   return [...mergedLocalRecords, ...serverRecords.filter((item) => !localIds.has(String(item.id)))];
 }

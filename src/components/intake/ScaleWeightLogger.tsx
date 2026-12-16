@@ -138,6 +138,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
   const [queueClock, setQueueClock] = useState(Date.now);
   useEffect(() => { const timer = window.setInterval(() => setQueueClock(Date.now()), 60000); return () => window.clearInterval(timer); }, []);
   const [activeTicket, setActiveTicket] = useState<Ticket | null>(null);
+  const [binNotices, setBinNotices] = useState<string[]>([]);
   const sellerProfile = useQuery({ queryKey: ['intake-seller', activeTicket?.customerId], enabled: !!activeTicket?.customerId, queryFn: () => customerService.get(activeTicket!.customerId!), staleTime: 30000, refetchInterval: 10000 });
   // Ticket pending a confirmed void (active panel or a queued intake row).
   const [voidTarget, setVoidTarget] = useState<Ticket | null>(null);
@@ -367,6 +368,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
     setSellerDirty(false);
     setAutoCapture(false);
     setPaymentInput(initialBuyingPayment);
+    setBinNotices([]);
     setActiveTicket(null);
     let mounted = true;
     if (activeTicketId) {
@@ -396,6 +398,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
     try {
       const saved = await scrapBuyingService.save(ticket, binAcknowledgment);
       if (activeIdentity.current !== saved.id) return null;
+      if (saved.yardBinNotice?.length) setBinNotices(saved.yardBinNotice);
       setActiveTicket(saved); refreshQueue(); setSaveState('SAVED'); setReviewConfirmed(false);
       return saved;
     } catch (error) {
@@ -1249,6 +1252,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
               try {
                 const confirmed = await scrapBuyingService.retry(id);
                 if (activeIdentity.current !== id) return;
+                if (confirmed.yardBinNotice?.length) setBinNotices(confirmed.yardBinNotice);
                 if (confirmed.buying?.stage === 'PAID') {
                   await draft.clear(); setActiveTicket(null); onActiveTicketChange(null); onTicketCreated(confirmed);
                 } else {
@@ -1270,6 +1274,13 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
       {activeTicket && (
         <>
           <DraftRecoveryBanner draft={draft}/>
+          {binNotices.length > 0 && (
+            <div role="status" data-testid="yard-bin-notice" className="rounded-2xl border border-emerald-600/50 bg-emerald-950 px-4 py-3 text-sm font-semibold shadow-lg shadow-emerald-950/30">
+              {binNotices.map((notice, index) => (
+                <p key={`${notice}-${index}`} className={notice.includes('No bin') ? 'text-amber-200' : 'text-emerald-100'}>{notice}</p>
+              ))}
+            </div>
+          )}
           {draft.recovery && <p className="text-xs text-sky-100">Review recovered inputs against the saved ticket. Auto-capture and payment acknowledgement must be enabled again manually.</p>}
           <fieldset disabled={operationLoading || draft.loading || !!draft.recovery || !!pendingOperation} className="contents">
           {/* Seller summary banner */}

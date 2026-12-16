@@ -35,6 +35,7 @@ beforeEach(() => {
     if (sql.startsWith('INSERT INTO scrap_buying_events')) { mocks.events.set(params[4] as string, { request_hash: params[5] as string, result: JSON.parse(params[7] as string) }); return { rows: [] }; }
     if (sql.includes("VALUES ('mahaffeys_tickets'")) { mocks.projected = params[0] as string; return { rows: [] }; }
     if (sql.startsWith('INSERT INTO ticket_sync')) return { rows: [] };
+    if (sql.includes('yard_bin_weight_postings')) return { rows: [] };
     throw new Error(`Unexpected financial SQL: ${sql}`);
   });
 });
