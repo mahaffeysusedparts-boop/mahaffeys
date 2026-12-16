@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TimeClockEntry } from "@/types/scrap";
-import { assetDueLabel, newYardAsset, punchesOnYardDay } from "./teamRoster";
+import { assetDueLabel, newYardAsset, openPunches, punchStartedOnEarlierDay, punchesOnYardDay } from "./teamRoster";
 
 const punch = (clockInAt: string): TimeClockEntry => ({
   id: clockInAt,
@@ -21,6 +21,14 @@ describe("team roster dates", () => {
     expect(punchesOnYardDay(entries, "2026-06-01")).toHaveLength(2);
     expect(punchesOnYardDay(entries, "2026-06-02")).toHaveLength(1);
     expect(punchesOnYardDay([], "2026-06-02")).toEqual([]);
+  });
+
+  it("keeps an open punch from an earlier Lancaster day visible", () => {
+    const friday = punch("2026-06-05T14:00:00.000Z");
+    const monday = { ...punch("2026-06-08T14:00:00.000Z"), clockOutAt: "2026-06-08T22:00:00.000Z" };
+    expect(openPunches([friday, monday])).toEqual([friday]);
+    expect(punchStartedOnEarlierDay(friday, "2026-06-08")).toBe(true);
+    expect(punchStartedOnEarlierDay(friday, "2026-06-05")).toBe(false);
   });
 
   it("does not mark a new asset overdue just because it was added", () => {

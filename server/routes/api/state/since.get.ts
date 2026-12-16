@@ -17,13 +17,6 @@ const ALLOWED_KEYS = new Set([
 
 const DEFAULT_LIMIT = 2000;
 
-interface StateRow {
-  key: string;
-  value: unknown;
-  updated_at: Date | string;
-  updated_by: string | null;
-}
-
 export default defineHandler(async (event) => {
   await requireUser(event);
   const raw = getQuery(event);
@@ -34,8 +27,8 @@ export default defineHandler(async (event) => {
   }
   const limit = Math.min(Math.max(Number(raw.limit) || DEFAULT_LIMIT, 1), DEFAULT_LIMIT);
 
-  const result = await query<StateRow>(`
-    SELECT key, value, updated_at, updated_by
+  const changed = await query<{ key: string; updated_at: Date | string; updated_by: string | null }>(`
+    SELECT key, updated_at, updated_by
     FROM app_state
     WHERE ($1::timestamptz IS NULL OR updated_at > $1)
       AND key = ANY($2::text[])
@@ -43,9 +36,17 @@ export default defineHandler(async (event) => {
     LIMIT $3
   `, [since ? since.toISOString() : null, [...ALLOWED_KEYS], limit]);
 
-  const entries = result.rows.map((row) => ({
+  const fullKeys = changed.rows.map((row) => row.key).filter((key) => key !== "mahaffeys_tickets");
+  const values = fullKeys.length
+    ? await query<{ key: string; value: unknown }>("SELECT key, value FROM app_state WHERE key = ANY($1::text[])", [fullKeys])
+    : { rows: [] as Array<{ key: string; value: unknown }> };
+  const valueByKey = new Map(values.rows.map((row) => [row.key, row.value]));
+
+  const entries = changed.rows.map((row) => ({
     key: row.key,
-    value: row.value,
+    ...(row.key === "mahaffeys_tickets"
+      ? { changesOnly: true as const }
+      : { value: valueByKey.get(row.key) ?? null }),
     updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at,
     updatedBy: row.updated_by,
   }));

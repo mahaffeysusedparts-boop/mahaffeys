@@ -33,8 +33,13 @@ beforeEach(() => {
     query: async (sql: string, values: unknown[] = []) => {
       transactionQueries.push({ sql, values });
       if (sql.startsWith('SELECT * FROM customers WHERE id = ANY')) return { rows };
+      if (sql === 'SELECT * FROM customers') return { rows };
       if (sql.startsWith('SELECT * FROM customers WHERE id=$1')) return { rows: [rows[1]] };
-      if (sql.includes('SELECT value FROM app_state')) return { rows: [{ value: [{ id: 'ticket-1', customerId: 'old' }, { id: 'ticket-2', customerId: 'complete' }, { id: 'other' }] }] };
+      if (sql.includes('SELECT value FROM app_state')) return { rows: [{ value: [
+        { id: 'ticket-1', customerId: 'old', status: 'PENDING', customerIdNumber: 'OLD-ID', buying: { stage: 'DRAFT' } },
+        { id: 'ticket-2', customerId: 'complete', status: 'COMPLETED', customerIdNumber: 'KEEP', buying: { stage: 'PAID' } },
+        { id: 'other' },
+      ] }] };
       return { rows: [] };
     },
   }));
@@ -48,7 +53,10 @@ describe('customer profile merge', () => {
     expect(transactionQueries.find(row => row.sql.includes('UPDATE customers SET'))?.values).toEqual([
       'complete', 'Sam Seller', '5551234567', 'Driver License', 'DL-1', 'GA', '1 Main', 'ABC', 'GA', 'seller notes', '/api/uploads/id', '["ABC"]', false, null, null, 50, 150,
     ]);
-    expect(transactionQueries.find(row => row.sql.startsWith('UPDATE scrap_buying_tickets'))?.values).toEqual(['complete', ['old', 'complete']]);
+    expect(transactionQueries.find(row => row.sql.startsWith('UPDATE scrap_buying_tickets'))?.values).toEqual(['complete', 'DL-1', ['old', 'complete']]);
+    const written = JSON.parse(String(transactionQueries.find(row => row.sql.includes('INSERT INTO app_state'))?.values[1])) as Array<Record<string, unknown>>;
+    expect(written.find(ticket => ticket.id === 'ticket-1')).toMatchObject({ customerId: 'complete', customerIdNumber: 'DL-1' });
+    expect(written.find(ticket => ticket.id === 'ticket-2')).toMatchObject({ customerId: 'complete', customerIdNumber: 'KEEP' });
     const deleteIndex = transactionQueries.findIndex(row => row.sql.startsWith('DELETE FROM customers'));
     const appStateUpdateIndex = transactionQueries.findIndex(row => row.sql.includes("INSERT INTO app_state"));
     expect(deleteIndex).toBeGreaterThan(appStateUpdateIndex);

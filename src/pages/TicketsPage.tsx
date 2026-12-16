@@ -6,6 +6,7 @@ import { ReceiptModal } from '@/components/receipts/ReceiptModal';
 import { CheckPrintModal } from '@/components/receipts/CheckPrintModal';
 import { VoidTicketDialog } from '@/components/tickets/VoidTicketDialog';
 import { calculateComplianceScore } from '@/utils/complianceUtils';
+import { paidTicket } from '@/utils/paidTickets';
 import { displayPersonName } from '@/utils/displayName';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -139,7 +140,7 @@ export default function TicketsPage() {
     return matchesSearch && matchesType && matchesVoidFilter;
   }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
-  const totalPayoutSum = filteredTickets.reduce((acc, t) => (t.status === 'COMPLETED' ? acc + t.finalPayout : acc), 0);
+  const totalPayoutSum = filteredTickets.reduce((acc, ticket) => acc + (paidTicket(ticket)?.amount ?? 0), 0);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">

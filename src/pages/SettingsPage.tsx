@@ -57,6 +57,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import JSZip from 'jszip';
 
 // Finds every /api/uploads/<uuid> reference so the backup can carry the photo
 // bytes themselves — otherwise the target server 404s on every snapshot URL.
@@ -79,41 +80,12 @@ function collectUploadIds(value: unknown, ids: Set<string>) {
   }
 }
 
-const blobToBase64 = (blob: Blob): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Could not read an image for the backup'));
-    reader.onload = () => resolve((reader.result as string).split(',')[1] || '');
-    reader.readAsDataURL(blob);
-  });
-
 interface PhotoAuditResult {
   connectedHost: string;
   connectedDatabase: string;
   referencedCount: number;
   missingCount: number;
   mediaInDatabase: number;
-}
-
-async function fetchBackupMedia(data: unknown): Promise<{ media: BackupMediaEntry[]; failed: number }> {
-  const ids = new Set<string>();
-  collectUploadIds(data, ids);
-  const media: BackupMediaEntry[] = [];
-  let failed = 0;
-  for (const id of ids) {
-    try {
-      const response = await fetch(`/api/uploads/${id}`, { credentials: 'include' });
-      if (!response.ok) throw new Error(`Upload ${id} returned ${response.status}`);
-      const blob = await response.blob();
-      const contentBase64 = await blobToBase64(blob);
-      if (!contentBase64) throw new Error(`Upload ${id} is empty`);
-      const extension = blob.type.split('/')[1]?.replace('jpeg', 'jpg') || 'jpg';
-      media.push({ id, fileName: `backup-${id}.${extension}`, contentType: blob.type, contentBase64 });
-    } catch {
-      failed += 1;
-    }
-  }
-  return { media, failed };
 }
 
 export default function SettingsPage({ embedded = false }: { embedded?: boolean }) {
@@ -291,19 +263,35 @@ server {
         scaleEvents: storageService.getScaleEvents(),
       };
 
-      // Embed every referenced snapshot so photos survive copying this file
-      // to another server. Without this the URLs 404 ("Upload not found").
-      const { media, failed } = await fetchBackupMedia(data);
-
-      const json = JSON.stringify({ ...data, media }, null, 2);
-      const blob = new Blob([json], { type: 'application/json' });
+      const zip = new JSZip();
+      zip.file('records.json', JSON.stringify(data));
+      const ids = new Set<string>();
+      collectUploadIds(data, ids);
+      const manifest: Array<{ id: string; fileName: string; contentType: string }> = [];
+      let failed = 0;
+      for (const id of ids) {
+        try {
+          const response = await fetch(`/api/uploads/${id}`, { credentials: 'include' });
+          if (!response.ok) throw new Error(`Upload ${id} returned ${response.status}`);
+          const bytes = await response.arrayBuffer();
+          if (!bytes.byteLength) throw new Error(`Upload ${id} is empty`);
+          const contentType = response.headers.get('content-type') || 'image/jpeg';
+          const extension = contentType.split('/')[1]?.replace('jpeg', 'jpg') || 'jpg';
+          zip.file(`media/${id}`, bytes);
+          manifest.push({ id, fileName: `backup-${id}.${extension}`, contentType });
+        } catch {
+          failed += 1;
+        }
+      }
+      zip.file('media.json', JSON.stringify(manifest));
+      const blob = await zip.generateAsync({ type: 'blob', streamFiles: true });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `Mahaffeys_LocalBackup_${new Date().toISOString().slice(0, 10)}.json`;
+      link.download = `Mahaffeys_LocalBackup_${new Date().toISOString().slice(0, 10)}.zip`;
       link.click();
       URL.revokeObjectURL(url);
-      toast.success(`Backup downloaded with ${media.length} photo${media.length === 1 ? '' : 's'} embedded`, {
+      toast.success(`Backup downloaded with ${manifest.length} photo${manifest.length === 1 ? '' : 's'} saved separately`, {
         description: failed > 0 ? `${failed} photo(s) could not be read and were skipped.` : undefined,
       });
     } catch (error) {
@@ -313,50 +301,65 @@ server {
     }
   };
 
+  const importBackupData = async (data: Record<string, unknown>, media: BackupMediaEntry[]) => {
+    for (const entry of media) {
+      await apiRequest<{ restored: number }>('/api/uploads/import', {
+        method: 'POST',
+        body: JSON.stringify({ media: [entry] }),
+      });
+    }
+    if (media.length > 0) toast.success(`Restored ${media.length} photo${media.length === 1 ? '' : 's'} to the server`);
+    const state: Record<string, unknown> = {
+      mahaffeys_metals: data.metals,
+      mahaffeys_car_rates: data.carRates,
+      mahaffeys_customers: data.customers,
+      mahaffeys_tickets: data.tickets,
+      mahaffeys_settings: data.settings,
+      mahaffeys_cat_codes: data.catCodes,
+      mahaffeys_container_drops: data.containerDrops,
+      mahaffeys_cash_drawer: data.cashDrawer,
+      mahaffeys_yard_bays: data.yardBays,
+      mahaffeys_pull_parts: data.pullParts,
+      mahaffeys_pull_yard_vehicles: data.pullVehicles,
+      mahaffeys_core_returns: data.coreReturns,
+      mahaffeys_admission_passes: data.admissionPasses,
+      mahaffeys_scale_events: data.scaleEvents,
+    };
+    if ('metalPriceLayout' in data) state.mahaffeys_metal_price_layout = data.metalPriceLayout;
+    await sharedStorage.importState(Object.fromEntries(Object.entries(state).filter(([, value]) => value !== undefined)));
+    toast.success('Backup imported into the shared PC database');
+    setTimeout(() => window.location.reload(), 800);
+  };
+
   const handleImportBackup = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = async (evt) => {
+    void (async () => {
       try {
-        const data = JSON.parse(evt.target?.result as string);
-
-        // Restore the embedded snapshots first so ticket/customer photo URLs
-        // resolve before the records referencing them land in the database.
-        if (Array.isArray(data.media) && data.media.length > 0) {
-          const result = await apiRequest<{ restored: number }>('/api/uploads/import', {
-            method: 'POST',
-            body: JSON.stringify({ media: data.media }),
-          });
-          toast.success(`Restored ${result.restored} photo${result.restored === 1 ? '' : 's'} to the server`);
+        const head = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+        const isZip = file.name.endsWith('.zip') || (head[0] === 0x50 && head[1] === 0x4b);
+        if (isZip) {
+          const zip = await JSZip.loadAsync(await file.arrayBuffer());
+          const recordsFile = zip.file('records.json');
+          if (!recordsFile) throw new Error('This backup has no records file');
+          const data = JSON.parse(await recordsFile.async('string')) as Record<string, unknown>;
+          const manifestFile = zip.file('media.json');
+          const manifest = manifestFile ? JSON.parse(await manifestFile.async('string')) as BackupMediaEntry[] : [];
+          const media: BackupMediaEntry[] = [];
+          for (const item of manifest) {
+            const photo = zip.file(`media/${item.id}`);
+            if (!photo) continue;
+            media.push({ ...item, contentBase64: await photo.async('base64') });
+          }
+          await importBackupData(data, media);
+          return;
         }
-
-        const state: Record<string, unknown> = {
-          mahaffeys_metals: data.metals,
-          mahaffeys_car_rates: data.carRates,
-          mahaffeys_customers: data.customers,
-          mahaffeys_tickets: data.tickets,
-          mahaffeys_settings: data.settings,
-          mahaffeys_cat_codes: data.catCodes,
-          mahaffeys_container_drops: data.containerDrops,
-          mahaffeys_cash_drawer: data.cashDrawer,
-          mahaffeys_yard_bays: data.yardBays,
-          mahaffeys_pull_parts: data.pullParts,
-          mahaffeys_pull_yard_vehicles: data.pullVehicles,
-          mahaffeys_core_returns: data.coreReturns,
-          mahaffeys_admission_passes: data.admissionPasses,
-          mahaffeys_scale_events: data.scaleEvents,
-        };
-        if ('metalPriceLayout' in data) state.mahaffeys_metal_price_layout = data.metalPriceLayout;
-        await sharedStorage.importState(Object.fromEntries(Object.entries(state).filter(([, value]) => value !== undefined)));
-        toast.success("Backup imported into the shared PC database");
-        setTimeout(() => window.location.reload(), 800);
+        const data = JSON.parse(await file.text()) as Record<string, unknown> & { media?: BackupMediaEntry[] };
+        await importBackupData(data, Array.isArray(data.media) ? data.media : []);
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Failed to import this backup file");
+        toast.error(error instanceof Error ? error.message : 'Failed to import this backup file');
       }
-    };
-    reader.readAsText(file);
+    })();
   };
 
   const handleResetData = () => {
@@ -400,7 +403,7 @@ server {
           type="file"
           ref={importFileInputRef}
           onChange={handleImportBackup}
-          accept="application/json,.json"
+          accept="application/json,.json,application/zip,.zip"
           className="hidden"
         />
 
@@ -1290,7 +1293,7 @@ server {
                 className="bg-slate-800 border-slate-700 hover:bg-slate-700 text-emerald-400 text-xs font-semibold"
               >
                 <Download className="w-3.5 h-3.5 mr-1.5" />
-                {isExportingBackup ? 'Embedding Photos…' : 'Download JSON Backup'}
+                {isExportingBackup ? 'Saving photos…' : 'Download backup'}
               </Button>
 
               <Button
@@ -1298,7 +1301,7 @@ server {
                 variant="outline"
                 className="bg-slate-800 border-slate-700 hover:bg-slate-700 text-sky-400 text-xs font-semibold"
               >
-                <Upload className="w-3.5 h-3.5 mr-1.5" /> Import JSON Backup
+                <Upload className="w-3.5 h-3.5 mr-1.5" /> Import backup
               </Button>
 
               <Button

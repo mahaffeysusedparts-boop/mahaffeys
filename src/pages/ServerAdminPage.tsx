@@ -348,7 +348,7 @@ export default function ServerAdminPage({ embedded = false }: { embedded?: boole
                         </div>
 
                         <p className="mt-4 rounded-xl border border-amber-800 bg-amber-950 p-3 text-xs text-amber-100">
-                          New v2 server snapshots include relational buying, payment, customer and price-sheet tables plus private PDF originals. Use Restore v2 here, not Settings’ workstation JSON import. External camera/ID upload files still need the yard’s separate media backup and recovery procedure. Recovery is not permission to pay historical tickets again.
+                          Backups are zip files: records in one piece, each photo or PDF in its own. Older JSON snapshots still restore. Use Restore here for a server snapshot. Recovery is not permission to pay historical tickets again.
                         </p>
                       </>
                     )}

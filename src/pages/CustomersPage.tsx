@@ -147,10 +147,19 @@ export default function CustomersPage() {
   };
 
   const toggleMergeCustomer = (customerId: string) => {
-    setSelectedMergeIds(current => current.includes(customerId)
-      ? current.filter(id => id !== customerId)
-      : [...current, customerId]);
+    setSelectedMergeIds(current => {
+      if (current.includes(customerId)) return current.filter(id => id !== customerId);
+      const group = duplicateGroups.find(item => item.customers.some(customer => customer.id === customerId));
+      if (!group) return current;
+      if (current.length > 0 && !current.every(id => group.customers.some(customer => customer.id === id))) {
+        toast.error('Merge one duplicate group at a time');
+        return current;
+      }
+      return [...current, customerId];
+    });
   };
+  const selectedMergeGroup = duplicateGroups.find(group => selectedMergeIds.every(id => group.customers.some(customer => customer.id === id)) && selectedMergeIds.some(id => group.customers.some(customer => customer.id === id)));
+  const keptMergeCustomer = selectedMergeGroup?.customers.find(customer => customer.id === selectedMergeGroup.suggestedKeepId);
 
   const mergeSelected = async () => {
     if (selectedMergeIds.length < 2) return;
@@ -208,6 +217,9 @@ export default function CustomersPage() {
                   {merging ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Merge selected ({selectedMergeIds.length})
                 </Button>
               </div>
+              {selectedMergeIds.length >= 2 && keptMergeCustomer && (
+                <p className="text-xs text-amber-100" data-testid="merge-kept-id">Open tickets will be paid under {keptMergeCustomer.fullName}'s ID {keptMergeCustomer.idNumber || 'with no ID number on file'}.</p>
+              )}
               <div className="space-y-3">
                 {duplicateGroups.map(group => (
                   <div key={group.customers.map(customer => customer.id).join(':')} className="rounded-xl border border-amber-800 bg-slate-950/70 p-3">

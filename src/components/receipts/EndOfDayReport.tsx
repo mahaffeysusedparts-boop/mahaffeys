@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { storageService } from '@/services/storageService';
 import { Ticket, CashDrawerLog } from '@/types/scrap';
+import { paidTicket } from '@/utils/paidTickets';
 import { addYardDays, yardDate, yardDayStart } from '@/utils/yardDates';
 import { downloadCsv } from '@/utils/exportUtils';
 import {
@@ -77,17 +78,26 @@ function buildSummary(ymd: string): DaySummary {
     entry.count += 1;
     entry.grossLbs += w.gross;
     entry.netLbs += w.net;
-    entry.payout += t.finalPayout;
     typeMap.set(t.ticketType, entry);
   });
 
+  const paidToday = allTickets.flatMap((ticket) => {
+    const paid = paidTicket(ticket);
+    return paid && yardDate(paid.at) === ymd ? [{ ticket, paid }] : [];
+  });
+  paidToday.forEach(({ ticket, paid }) => {
+    const entry = typeMap.get(ticket.ticketType) || { count: 0, grossLbs: 0, netLbs: 0, payout: 0 };
+    entry.payout += paid.amount;
+    typeMap.set(ticket.ticketType, entry);
+  });
+
   const methodMap = new Map<string, { count: number; total: number; checkNumbers: string[] }>();
-  tickets.forEach((t) => {
-    const key = t.payoutMethod || 'Other';
+  paidToday.forEach(({ ticket, paid }) => {
+    const key = paid.method || 'Other';
     const entry = methodMap.get(key) || { count: 0, total: 0, checkNumbers: [] };
     entry.count += 1;
-    entry.total += t.finalPayout;
-    if (t.payoutMethod === 'Check' && t.checkNumber) entry.checkNumbers.push(t.checkNumber);
+    entry.total += paid.amount;
+    if (paid.method === 'Check' && ticket.checkNumber) entry.checkNumbers.push(ticket.checkNumber);
     methodMap.set(key, entry);
   });
 
@@ -111,7 +121,7 @@ function buildSummary(ymd: string): DaySummary {
     countsByType: [...typeMap.entries()].map(([type, v]) => ({ type, ...v })),
     totalGrossLbs: [...typeMap.values()].reduce((acc, v) => acc + v.grossLbs, 0),
     totalNetLbs: [...typeMap.values()].reduce((acc, v) => acc + v.netLbs, 0),
-    totalPayout: tickets.reduce((acc, t) => acc + t.finalPayout, 0),
+    totalPayout: paidToday.reduce((acc, row) => acc + row.paid.amount, 0),
     payoutsByMethod: [...methodMap.entries()].map(([method, v]) => ({ method, ...v })),
     cash: {
       openingBalance,

@@ -47,6 +47,7 @@ import { YardAttention } from "@/components/dashboard/YardAttention";
 import { getNmvtisStatus, shouldShowNmvtisWarning } from "@/utils/complianceUtils";
 import { canOpenWorkspace } from "@/utils/workspaceSections";
 import { formatUsd, moneyTone } from "@/utils/money";
+import { paidTicket } from "@/utils/paidTickets";
 import { isYardClosedDay, previousOpenDay, yardDate, yardWeekdayName } from "@/utils/yardDates";
 import { currentVehicleSummary, type VehicleSummary } from "@/utils/yardInventory";
 
@@ -116,7 +117,11 @@ export default function DashboardPage() {
 
   const todayTickets = completedTickets.filter((t) => onYardDay(t.createdAt, todayKey));
   const baselineTickets = completedTickets.filter(t => onYardDay(t.createdAt, baselineKey));
-  const yesterdayPayout = baselineTickets.reduce((total, t) => total + t.finalPayout, 0);
+  const payoutOn = (key: string) => tickets.reduce((total, ticket) => {
+    const paid = paidTicket(ticket);
+    return paid && yardDate(paid.at) === key ? total + paid.amount : total;
+  }, 0);
+  const yesterdayPayout = payoutOn(baselineKey);
   const yesterdayWeight = baselineTickets.reduce((total, t) => total + ticketWeight(t), 0);
   const yesterdayCars = tickets.filter(t => t.ticketType === 'CAR_SALVAGE' && onYardDay(t.createdAt, baselineKey)).length;
 
@@ -126,8 +131,8 @@ export default function DashboardPage() {
   );
 
   // Calculate Key KPIs
-  const totalTodayPayout = todayTickets.reduce((acc, t) => acc + t.finalPayout, 0);
-  const totalLifetimePayout = completedTickets.reduce((acc, t) => acc + t.finalPayout, 0);
+  const totalTodayPayout = payoutOn(todayKey);
+  const totalLifetimePayout = tickets.reduce((total, ticket) => total + (paidTicket(ticket)?.amount ?? 0), 0);
 
   const totalScrapLbsToday = todayTickets.reduce((acc, t) => {
     if (t.ticketType === "CAR_SALVAGE" && t.carRecord) {

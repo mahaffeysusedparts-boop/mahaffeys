@@ -70,5 +70,6 @@ describe('Lancaster report windows', () => {
     expect(yardDate(new Date(window.start))).toBe('2026-01-01');
     const previous = previousReportWindow('365', new Date('2026-03-02T16:00:00.000Z'));
     expect(yardDate(new Date(previous.start))).toBe('2025-01-01');
+    expect(yardDate(new Date(previous.end - 1))).toBe('2025-03-02');
   });
 });

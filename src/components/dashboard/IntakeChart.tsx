@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { Ticket } from '@/types/scrap';
+import { paidTicket } from '@/utils/paidTickets';
 
 export function ticketWeight(ticket: Ticket) {
   return ticket.ticketType === 'CAR_SALVAGE' && ticket.carRecord
@@ -17,13 +18,22 @@ export function IntakeChart({ tickets, now }: { tickets: Ticket[]; now: Date }) 
   const [metric, setMetric] = useState<'both' | 'payout' | 'scrapLbs'>('both');
   const data = useMemo(() => {
     const totals = new Map<string, { payout: number; scrapLbs: number; count: number }>();
-    tickets.filter(ticket => ticket.status === 'COMPLETED').forEach(ticket => {
-      const key = new Date(ticket.createdAt).toDateString();
-      const total = totals.get(key) ?? { payout: 0, scrapLbs: 0, count: 0 };
-      total.payout += ticket.finalPayout;
-      total.scrapLbs += ticketWeight(ticket);
-      total.count += 1;
-      totals.set(key, total);
+    tickets.forEach(ticket => {
+      const paid = paidTicket(ticket);
+      if (paid) {
+        const key = new Date(paid.at).toDateString();
+        const total = totals.get(key) ?? { payout: 0, scrapLbs: 0, count: 0 };
+        total.payout += paid.amount;
+        total.count += 1;
+        totals.set(key, total);
+      }
+      if (ticket.status === 'COMPLETED') {
+        const key = new Date(ticket.createdAt).toDateString();
+        const total = totals.get(key) ?? { payout: 0, scrapLbs: 0, count: 0 };
+        total.scrapLbs += ticketWeight(ticket);
+        if (!paid) total.count += 1;
+        totals.set(key, total);
+      }
     });
     return Array.from({ length: Number(days) }, (_, index) => {
       const date = new Date(now);
