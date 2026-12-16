@@ -5,6 +5,7 @@ import { requireUser } from '../../../utils/auth';
 import { withTransaction } from '../../../utils/db';
 import { lockFinancialState, putState, stateValue, stableFinancialJSON } from '../../../utils/financialState';
 import { getAdcCameraConfigs } from '../../../utils/alarmComConfig';
+import { readGo2rtcLiveConfig } from '../../../utils/go2rtcConfig';
 import { evidenceCameraChoices, evidenceMappingSchema, validateEvidenceMappings } from '../../../utils/scaleEvidenceConfig';
 import type { ScaleConfig, IpCamera } from '../../../../src/types/scrap';
 
@@ -20,7 +21,7 @@ export default defineHandler(async event => {
     const scale = settings.scales?.find(row => row.id === parsed.data.scaleId);
     if (!scale) throw createError({statusCode:404,statusMessage:'Scale no longer exists; reload configuration'});
     const localCameras = await stateValue<IpCamera[]>(client,'mahaffeys_ip_cameras',[]);
-    const mappings = validateEvidenceMappings(parsed.data.mappings,evidenceCameraChoices(localCameras, await getAdcCameraConfigs()));
+    const mappings = validateEvidenceMappings(parsed.data.mappings,evidenceCameraChoices(localCameras, await getAdcCameraConfigs(), readGo2rtcLiveConfig().streams));
     if (stableFinancialJSON(scale.evidenceCameras ?? {}) !== stableFinancialJSON(mappings) && stableFinancialJSON(scale.evidenceCameras ?? {}) !== stableFinancialJSON(parsed.data.expectedMappings)) {
       throw createError({statusCode:409,statusMessage:'Camera mappings changed on another workstation; reload before saving'});
     }

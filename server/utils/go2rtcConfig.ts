@@ -56,3 +56,12 @@ export function readGo2rtcLiveConfig(
   if (!url || !privateHttpUrl(url) || streams.length === 0) return { enabled: false, streams: [] };
   return { enabled: true, streams };
 }
+
+/** Private bridge address for server-side frame grabs. Never send this to the browser. */
+export function readGo2rtcBaseUrl(
+  env: { url?: string } = { url: process.env.NITRO_GO2RTC_URL },
+): string | null {
+  const url = env.url?.trim() ?? "";
+  if (!privateHttpUrl(url)) return null;
+  return url.replace(/\/+$/, "");
+}
