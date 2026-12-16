@@ -1,22 +1,22 @@
+import { SHED_PHOTO_WAIT_MS } from '@/utils/shedPhoto';
 import { apiRequest } from './apiClient';
 
 export interface ShedPhoto {
   url?: string;
   capturedAt?: string;
+  missed?: boolean;
 }
 
-/** Ask the shed camera for a frame. A miss or a timeout returns no photo. */
+/** Ask the camera named SHED for a frame. A miss or a timeout returns no photo. */
 export async function captureShedPhoto(scaleId: string | null): Promise<ShedPhoto> {
   try {
-    const result = await Promise.race([
-      apiRequest<{ attached: boolean; url?: string; capturedAt?: string }>('/api/scale/evidence-snapshot', {
-        method: 'POST',
-        body: JSON.stringify({ scaleId }),
-      }),
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 4000)),
-    ]);
-    return result.attached && result.url ? { url: result.url, capturedAt: result.capturedAt } : {};
+    const result = await apiRequest<{ attached: boolean; url?: string; capturedAt?: string }>('/api/scale/evidence-snapshot', {
+      method: 'POST',
+      body: JSON.stringify({ scaleId }),
+      signal: AbortSignal.timeout(SHED_PHOTO_WAIT_MS),
+    });
+    return result.attached && result.url ? { url: result.url, capturedAt: result.capturedAt } : { missed: true };
   } catch {
-    return {};
+    return { missed: true };
   }
 }

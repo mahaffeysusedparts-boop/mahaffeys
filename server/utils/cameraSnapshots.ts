@@ -8,13 +8,14 @@ export function snapshotContentType(bytes:Buffer): 'image/jpeg' | 'image/png' {
   if (bytes.length >= 57 && bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])) && bytes.toString('ascii',12,16) === 'IHDR' && bytes.readUInt32BE(16) > 0 && bytes.readUInt32BE(20) > 0 && bytes.includes(Buffer.from('IDAT')) && bytes.subarray(-12).equals(Buffer.from([0,0,0,0,73,69,78,68,174,66,96,130]))) return 'image/png';
   throw new Error('Camera did not return a complete JPEG or PNG snapshot');
 }
-export async function acquireCameraSnapshot(cameraId:string,requestSignal?:AbortSignal) {
+export async function acquireCameraSnapshot(cameraId:string,requestSignal?:AbortSignal,timeoutMs?:number) {
   const camera = await loadCameraById(cameraId);
   const source = resolveRtspSource(camera);
-  const signal = requestSignal ? AbortSignal.any([requestSignal,AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000);
+  const limit = timeoutMs ?? 15000;
+  const signal = requestSignal ? AbortSignal.any([requestSignal,AbortSignal.timeout(limit)]) : AbortSignal.timeout(limit);
   signal.throwIfAborted();
   let bytes:Buffer;
-  if (source) bytes = await grabRtspFrame(source);
+  if (source) bytes = timeoutMs ? await grabRtspFrame(source,timeoutMs) : await grabRtspFrame(source);
   else {
     const response = await proxyHttpCamera(camera,true,signal);
     if (!response.body) throw new Error('Camera returned no image');
