@@ -12,6 +12,7 @@ import { activeStages, describeSplitEdit, hasOpenSplit, splitRecord, splitTotalL
 import { repriceScrapLine } from '../../src/utils/weightCalculations';
 import { consumeBinReview } from './binInspections';
 import { intakeRequirementReview } from '../../src/utils/intakeRequirements';
+import { applyShedPhotoToTicket } from './shedCamera';
 import { intakeSellerProfileSchema, persistIntakeSeller } from './intakeCreation';
 import { MAX_ACTIVE_INTAKES, openIntakeIds } from '../../src/utils/intakeQueue';
 import { DEFAULT_INTAKE_REQUIREMENTS, normalizeIntakeRequirements, type IntakeRequirements } from '../../src/types/intakeRequirements';
@@ -210,6 +211,8 @@ async function validateSave(client: PoolClient, previous: Ticket, submitted: Tic
     capture.actorId = user.id;
     row.capture = capture;
     row.operatorName = user.fullName;
+    const pictured = applyShedPhotoToTicket(submitted, row.type, capture.evidencePhotoUrl);
+    if (pictured !== submitted) submitted.complianceCaptures = pictured.complianceCaptures;
     if (submitted.pendingPlatformCapture) { submitted.pendingPlatformCapture.capture = capture; submitted.pendingPlatformCapture.isManual = capture.source === 'MANUAL'; }
     await client.query('INSERT INTO scrap_buying_captures(id,ticket_id,document) VALUES($1,$2,$3::jsonb)', [capture.id,previous.id,JSON.stringify(capture)]);
     let cycleId = previous.buying?.activeCycleId;

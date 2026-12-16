@@ -23,5 +23,12 @@ describe('bounded camera snapshots (synthetic sources)',() => {
   it('uses stored RTSP source and checks its result',async () => {
     mocks.source.mockReturnValue('rtsp://synthetic-camera/live');mocks.rtsp.mockResolvedValue(Buffer.from('not an image'));
     await expect(acquireCameraSnapshot('stored-camera')).rejects.toThrow('complete JPEG or PNG');expect(mocks.http).not.toHaveBeenCalled();
+    expect(mocks.rtsp).toHaveBeenCalledWith('rtsp://synthetic-camera/live');
+  });
+  it('gives a slow RTSP camera the extra time the caller asked for',async () => {
+    mocks.source.mockReturnValue('rtsp://synthetic-camera/live');mocks.rtsp.mockResolvedValue(png);
+    const snapshot = await acquireCameraSnapshot('stored-camera', undefined, 25_000);
+    expect(snapshot.contentType).toBe('image/png');
+    expect(mocks.rtsp).toHaveBeenCalledWith('rtsp://synthetic-camera/live', 25_000);
   });
 });

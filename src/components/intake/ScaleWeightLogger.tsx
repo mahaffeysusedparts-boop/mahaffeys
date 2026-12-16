@@ -8,6 +8,7 @@ import { goToIntakeField } from './IntakeFieldGuidance';
 import { MetalGrade, ScaleStatus, ScrapTicketLine, Ticket, WeightTransaction, ScaleConfig, ScaleWeighingMode } from '@/types/scrap';
 import { scaleService } from '@/services/scaleService';
 import { captureShedPhoto } from '@/services/scaleEvidenceCapture';
+import { SHED_PHOTO_MISS_NOTE } from '@/utils/shedPhoto';
 import { storageService } from '@/services/storageService';
 import { authService } from '@/services/authService';
 import { scrapBuyingService } from '@/services/scrapBuyingService';
@@ -505,18 +506,33 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
     return true;
   };
 
-  const withShedPhoto = async (capture: WeightCapture): Promise<WeightCapture> => {
+  const withShedPhoto = async (capture: WeightCapture): Promise<{ capture: WeightCapture; missed: boolean }> => {
     const photo = await captureShedPhoto(capture.scaleId);
-    return photo.url ? { ...capture, evidencePhotoUrl: photo.url, evidenceCapturedAt: photo.capturedAt } : capture;
+    if (!photo.url) return { capture, missed: true };
+    return { capture: { ...capture, evidencePhotoUrl: photo.url, evidenceCapturedAt: photo.capturedAt }, missed: false };
+  };
+
+  const takeShedPhoto = async (capture: WeightCapture) => {
+    if (busyRef.current) return null;
+    busyRef.current = true;
+    setSaveState('PENDING');
+    try {
+      return await withShedPhoto(capture);
+    } catch (error) {
+      busyRef.current = false;
+      throw error;
+    }
   };
 
   const commitInWeight = async (lbs: number, capture = makeCapture(lbs, false)) => {
     if (!activeTicket || weighingMode !== 'VEHICLE_IN_OUT' || !validateCapture(lbs)) return;
-    capture = await withShedPhoto(capture);
     if (activeTicket.scaleGrossInWeight != null) {
       toast.error('This intake already has an IN weight logged');
       return;
     }
+    const pictured = await takeShedPhoto(capture);
+    if (!pictured) return;
+    capture = pictured.capture;
     const next: Ticket = {
       ...activeTicket,
       scaleGrossInWeight: lbs,
@@ -525,7 +541,9 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
       scaleTareOutAt: undefined,
       weightTransactions: recordTransaction(activeTicket, 'SCALE_IN', capture),
     };
+    busyRef.current = false;
     if (!await persist(next)) return false;
+    if (pictured.missed) toast.message(SHED_PHOTO_MISS_NOTE);
     toast.success(`IN weight logged: ${fmtLbs(lbs)} LBS`, {
       description: `${activeTicket.customerName} is on the yard. Pick the metal grade below, then log the OUT weight after the load dumps.`,
     });
@@ -534,9 +552,6 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
 
   const commitOutWeight = async (lbs: number, capture = makeCapture(lbs, false)) => {
     if (!activeTicket || weighingMode !== 'VEHICLE_IN_OUT' || weighState !== 'AWAITING_OUT' || !validateCapture(lbs)) return;
-    capture = await withShedPhoto(capture);
-    const latestBin = await binQuery.refetch();
-    if (latestBin.isError || !latestBin.data?.cycles[0]?.review) toast.warning('Bin review is not confirmed. OUT is allowed; review deductions before confirming the load.');
     const grossIn = activeTicket.scaleGrossInWeight ?? 0;
     const net = grossIn - lbs;
     if (net <= 0) {
@@ -545,13 +560,22 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
       });
       return;
     }
-    const next: Ticket = {
-      ...activeTicket,
-      scaleTareOutWeight: lbs,
-      scaleTareOutAt: capture.capturedAt,
-      weightTransactions: recordTransaction(activeTicket, 'SCALE_OUT', capture),
-    };
-    if (!await persist(next)) return false;
+    const pictured = await takeShedPhoto(capture);
+    if (!pictured) return;
+    capture = pictured.capture;
+    try {
+      const latestBin = await binQuery.refetch();
+      if (latestBin.isError || !latestBin.data?.cycles[0]?.review) toast.warning('Bin review is not confirmed. OUT is allowed; review deductions before confirming the load.');
+      const next: Ticket = {
+        ...activeTicket,
+        scaleTareOutWeight: lbs,
+        scaleTareOutAt: capture.capturedAt,
+        weightTransactions: recordTransaction(activeTicket, 'SCALE_OUT', capture),
+      };
+      busyRef.current = false;
+      if (!await persist(next)) return false;
+    } finally { busyRef.current = false; }
+    if (pictured.missed) toast.message(SHED_PHOTO_MISS_NOTE);
     toast.success(`OUT weight logged: ${fmtLbs(lbs)} LBS`, {
       description: `Net scrap weight: ${fmtLbs(net)} LBS — review the grade and add the load to the ticket.`,
     });
@@ -778,12 +802,15 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
       toast.error('Scale tare is active. Select scale-applied tare or clear it before capture.');
       return;
     }
-    const pictured = await withShedPhoto(capture);
-    const draft = { capturedLbs: lbs, tareLbs, tareTreatment: singleTareMode, isManual, capture: pictured };
+    const pictured = await takeShedPhoto(capture);
+    if (!pictured) return;
+    busyRef.current = false;
+    const draft = { capturedLbs: lbs, tareLbs, tareTreatment: singleTareMode, isManual, capture: pictured.capture };
     if (!await persist({ ...activeTicket, pendingPlatformCapture: draft,
-      weightTransactions: recordTransaction(activeTicket, 'SINGLE_WEIGHT', pictured) })) return;
+      weightTransactions: recordTransaction(activeTicket, 'SINGLE_WEIGHT', pictured.capture) })) return;
     if (isManual) setSingleManualWeight('');
     setSingleManualTare('');
+    if (pictured.missed) toast.message(SHED_PHOTO_MISS_NOTE);
     toast.success(`Captured ${fmtLbs(lbs)} LBS${isManual ? ' (manual)' : ''} — review this batch`);
   };
 
@@ -1731,7 +1758,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
                             {tx.splitLabel && <span className="text-sky-200">{tx.splitLabel}</span>}
                             <span className="text-slate-400">{tx.scaleName || 'Unstamped platform'}</span>
                             {tx.capture && <span className="text-amber-200">{tx.capture.originalWeight} {tx.capture.originalUnit} · {tx.capture.source === 'MANUAL' ? 'MANUAL' : tx.capture.stable ? 'STABLE' : 'UNSTABLE OVERRIDE'}</span>}
-                            {tx.capture?.evidencePhotoUrl && <a href={tx.capture.evidencePhotoUrl} target="_blank" rel="noreferrer" className="text-sky-300 underline">Shed photo</a>}
+                            {tx.capture?.evidencePhotoUrl && <a href={tx.capture.evidencePhotoUrl} target="_blank" rel="noreferrer" className="text-sky-300 underline">{tx.type === 'SCALE_IN' ? 'Load photo' : tx.type === 'SCALE_OUT' ? "Seller's vehicle" : 'Shed photo'}</a>}
                           </div>
                           <span className="text-slate-500">
                             {tx.operatorName || '—'} ·{' '}
