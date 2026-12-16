@@ -2,6 +2,7 @@ import { defineHandler } from 'nitro';
 import { requireUser } from '../../../utils/auth';
 import { query } from '../../../utils/db';
 import { getAdcCameraConfigs } from '../../../utils/alarmComConfig';
+import { readGo2rtcLiveConfig } from '../../../utils/go2rtcConfig';
 import { evidenceCameraChoices } from '../../../utils/scaleEvidenceConfig';
 import type { ScaleConfig, IpCamera } from '../../../../src/types/scrap';
 
@@ -13,6 +14,6 @@ export default defineHandler(async event => {
   const cameras = Array.isArray(stored) ? stored as IpCamera[] : [];
   return {
     scales:(settings?.scales ?? []).map(scale => ({id:scale.id,name:scale.name,evidenceCameras:scale.evidenceCameras ?? {}})),
-    cameras:evidenceCameraChoices(cameras, await getAdcCameraConfigs()).map(camera => ({id:camera.id,name:camera.name})),
+    cameras:evidenceCameraChoices(cameras, await getAdcCameraConfigs(), readGo2rtcLiveConfig().streams).map(camera => ({id:camera.id,name:camera.name})),
   };
 });

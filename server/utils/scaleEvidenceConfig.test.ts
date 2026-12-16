@@ -18,6 +18,26 @@ describe('scale evidence mappings',() => {
       [{deviceId:'front',name:'Front Door',isActive:true},{deviceId:'off',name:'Off',isActive:false}],
     )).toEqual([{id:'local',name:'Local',isActive:true},{id:'adc-front',name:'Front Door',isActive:true}]);
   });
+  it('offers the live Alarm.com cameras by display name and lets a scale save one', () => {
+    const live = [
+      ['a-front','A-Front'],['b-front-left','B-Front Left'],['c-front-right','C-Front Right'],
+      ['d-left-side','D-Left Side'],['e-right-side','E-Right Side'],['f-back','F-Back'],
+      ['h-shed','H-Shed'],['i-lobby','I-Lobby'],['j-warehouse','J-Warehouse'],['l-tire-shed','L-Tire Shed'],
+    ] as const;
+    const choices = evidenceCameraChoices(
+      [{id:'local',name:'Scale Overview',isActive:true}],
+      [],
+      live.map(([src,name]) => ({src,name})),
+    );
+    expect(choices).toEqual([
+      {id:'local',name:'Scale Overview',isActive:true},
+      ...live.map(([src,name]) => ({id:`bridge-${src}`,name,isActive:true})),
+    ]);
+    expect(validateEvidenceMappings({load:'bridge-h-shed',vehicle:'bridge-a-front',plate:'bridge-l-tire-shed'},choices)).toEqual({
+      load:'bridge-h-shed',vehicle:'bridge-a-front',plate:'bridge-l-tire-shed',
+    });
+    expect(() => validateEvidenceMappings({load:'bridge-not-live'},choices)).toThrow();
+  });
   it('preserves acknowledged mappings against stale whole-settings updates',async () => {
     const client = {query:async () => ({rows:[{value:{scales:[{id:'truck',evidenceCameras:{load:'load-camera'}}]}}]})} as unknown as PoolClient;
     const incoming = {yardName:'New name',scales:[{id:'truck',name:'Renamed scale',evidenceCameras:{load:'truck-camera'}},{id:'new-scale',evidenceCameras:{plate:'truck-camera'}}]};

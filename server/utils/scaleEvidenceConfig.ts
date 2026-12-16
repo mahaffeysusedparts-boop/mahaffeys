@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { createError } from 'nitro/h3';
 import type { PoolClient } from 'pg';
 import type { ScaleConfig } from '../../src/types/scrap';
+import { bridgeCameraChoices, type BridgeStreamName } from '../../src/utils/bridgeCamera';
 
 export const evidenceMappingSchema = z.object({
   load: z.string().trim().min(1).max(120).optional(),
@@ -15,10 +16,11 @@ export interface EvidenceCameraChoice {
   isActive: boolean;
 }
 
-/** Local cameras already saved on the Cameras page, plus synced Alarm.com cameras. */
+/** Saved yard cameras, synced Alarm.com cameras, and the live bridge streams. */
 export function evidenceCameraChoices(
   local: Array<{id?: string; name?: string; isActive?: boolean; provider?: string}>,
   adc: Array<{deviceId: string; name: string; isActive: boolean}>,
+  bridge: readonly BridgeStreamName[] = [],
 ): EvidenceCameraChoice[] {
   const choices: EvidenceCameraChoice[] = [];
   const saved = Array.isArray(local) ? local : [];
@@ -34,6 +36,10 @@ export function evidenceCameraChoices(
     if (choices.some(choice => choice.id === id)) continue;
     choices.push({id, name: camera.name, isActive: true});
   }
+  for (const camera of bridgeCameraChoices(bridge)) {
+    if (choices.some(choice => choice.id === camera.id)) continue;
+    choices.push(camera);
+  }
   return choices;
 }
 
@@ -41,7 +47,7 @@ export function validateEvidenceMappings(value: unknown, cameras: Array<{id: str
   const parsed = evidenceMappingSchema.safeParse(value);
   if (!parsed.success) throw createError({statusCode:400,statusMessage:'Invalid scale evidence camera mappings'});
   if (Object.values(parsed.data).some(id => !cameras.some(camera => camera.id === id && camera.isActive === true))) {
-    throw createError({statusCode:400,statusMessage:'Select an existing active camera from the Cameras page'});
+    throw createError({statusCode:400,statusMessage:'Select a saved camera or a live Alarm.com camera'});
   }
   return parsed.data;
 }

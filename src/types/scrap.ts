@@ -561,7 +561,7 @@ export interface ScaleWeightEvent {
   deltaLbs: number;         // magnitude of the change
   grossAfterLbs: number;    // platform reading after the change
   detectedAt: string;       // ISO timestamp
-  /** Frame from the camera named SHED, saved when this reading locked. */
+  /** Frame from the scale's load camera, saved when this reading locked. */
   evidencePhotoUrl?: string;
   evidenceCapturedAt?: string;
 }

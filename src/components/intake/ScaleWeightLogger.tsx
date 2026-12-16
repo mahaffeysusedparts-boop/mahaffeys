@@ -8,7 +8,7 @@ import { goToIntakeField } from './IntakeFieldGuidance';
 import { MetalGrade, ScaleStatus, ScrapTicketLine, Ticket, WeightTransaction, ScaleConfig, ScaleWeighingMode } from '@/types/scrap';
 import { scaleService } from '@/services/scaleService';
 import { captureShedPhoto } from '@/services/scaleEvidenceCapture';
-import { SHED_PHOTO_MISS_NOTE } from '@/utils/shedPhoto';
+import { shedPhotoMissNote } from '@/utils/shedPhoto';
 import { storageService } from '@/services/storageService';
 import { authService } from '@/services/authService';
 import { scrapBuyingService } from '@/services/scrapBuyingService';
@@ -509,9 +509,9 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
     return true;
   };
 
-  const withShedPhoto = async (capture: WeightCapture): Promise<{ capture: WeightCapture; missed: boolean }> => {
+  const withShedPhoto = async (capture: WeightCapture): Promise<{ capture: WeightCapture; missed: boolean; reason?: string }> => {
     const photo = await captureShedPhoto(capture.scaleId);
-    if (!photo.url) return { capture, missed: true };
+    if (!photo.url) return { capture, missed: true, reason: photo.reason };
     return { capture: { ...capture, evidencePhotoUrl: photo.url, evidenceCapturedAt: photo.capturedAt }, missed: false };
   };
 
@@ -546,7 +546,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
     };
     busyRef.current = false;
     if (!await persist(next)) return false;
-    if (pictured.missed) toast.message(SHED_PHOTO_MISS_NOTE);
+    if (pictured.missed) toast.message(shedPhotoMissNote(pictured.reason));
     toast.success(`IN weight logged: ${fmtLbs(lbs)} LBS`, {
       description: `${activeTicket.customerName} is on the yard. Pick the metal grade below, then log the OUT weight after the load dumps.`,
     });
@@ -578,7 +578,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
       busyRef.current = false;
       if (!await persist(next)) return false;
     } finally { busyRef.current = false; }
-    if (pictured.missed) toast.message(SHED_PHOTO_MISS_NOTE);
+    if (pictured.missed) toast.message(shedPhotoMissNote(pictured.reason));
     toast.success(`OUT weight logged: ${fmtLbs(lbs)} LBS`, {
       description: `Net scrap weight: ${fmtLbs(net)} LBS — review the grade and add the load to the ticket.`,
     });
@@ -813,7 +813,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
       weightTransactions: recordTransaction(activeTicket, 'SINGLE_WEIGHT', pictured.capture) })) return;
     if (isManual) setSingleManualWeight('');
     setSingleManualTare('');
-    if (pictured.missed) toast.message(SHED_PHOTO_MISS_NOTE);
+    if (pictured.missed) toast.message(shedPhotoMissNote(pictured.reason));
     toast.success(`Captured ${fmtLbs(lbs)} LBS${isManual ? ' (manual)' : ''} — review this batch`);
   };
 
