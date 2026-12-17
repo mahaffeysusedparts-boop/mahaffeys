@@ -3,9 +3,10 @@ import { METAL_PRICE_LAYOUT_KEY } from "@/utils/metalPriceLayout";
 /**
  * Who may write a shared yard record.
  *
- * Administrators and yard managers can write any allowed key. Scale operators
- * stay on the scale desk. Yard employees stay on the yard, the fleet, and the
- * team board. Every other role is refused.
+ * Administrators can write any allowed key. Yard managers can write any allowed
+ * key except price catalogs. Scale operators stay on the scale desk. Yard
+ * employees stay on the yard, the fleet, and the team board. Every other role
+ * is refused.
  */
 const MANAGER_ROLES = new Set(["admin", "yard_manager"]);
 
@@ -35,18 +36,26 @@ const YARD_KEYS = new Set([
   "mahaffeys_tasks",
 ]);
 
-/** Prices, cash, settings, and the metal layout stay with managers even though they are shared keys. */
-export const MANAGER_STATE_KEYS = new Set([
+/** Scrap, parts-adjacent buy rates, converter codes, and their arrangement. Administrators only. */
+export const PRICE_STATE_KEYS = new Set([
   "mahaffeys_metals",
   METAL_PRICE_LAYOUT_KEY,
   "mahaffeys_car_rates",
   "mahaffeys_cat_codes",
+  "mahaffeys_rate_history",
+]);
+
+export function canEditPrices(role: string | undefined | null): boolean {
+  return role === "admin";
+}
+
+/** Cash, settings, and shipments stay with managers. Price catalogs do not. */
+export const MANAGER_STATE_KEYS = new Set([
   "mahaffeys_settings",
   "mahaffeys_nmvtis_logs",
   "mahaffeys_cash_drawer",
   "mahaffeys_shipments",
   "mahaffeys_mills",
-  "mahaffeys_rate_history",
   "mahaffeys_operations_goals",
   "mahaffeys_operations_alert_rules",
   "mahaffeys_operations_alerts",
@@ -54,6 +63,9 @@ export const MANAGER_STATE_KEYS = new Set([
 ]);
 
 export function stateWriteDenial(role: string, key: string): string | null {
+  if (PRICE_STATE_KEYS.has(key)) {
+    return canEditPrices(role) ? null : "Only an administrator can change prices.";
+  }
   if (MANAGER_ROLES.has(role)) return null;
   if (role === "scale_operator" && SCALE_KEYS.has(key)) return null;
   if (role === "yard_employee" && YARD_KEYS.has(key)) return null;

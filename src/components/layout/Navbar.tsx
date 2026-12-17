@@ -33,6 +33,7 @@ import { Input } from '@/components/ui/input';
 import {
   Scale,
   Car,
+  DollarSign,
   Receipt,
   Users,
   Settings,
@@ -112,6 +113,7 @@ export const Navbar: React.FC = () => {
     { label: 'Public Inventory', path: '/inventory', icon: Wrench },
     { label: 'Compliance & NMVTIS', path: '/compliance', icon: ShieldCheck },
     { label: 'IP Cameras', path: '/cameras', icon: Camera },
+    { label: 'Pricing', path: '/pricing', icon: DollarSign },
     { label: 'Ticket Ledger', path: '/tickets', icon: Receipt },
     { label: 'Weight Tickets', path: '/weight-tickets', icon: Scale },
     { label: 'Containers', path: '/containers', icon: Truck },
@@ -129,9 +131,11 @@ export const Navbar: React.FC = () => {
 
   const itemActive = (path: string) => path === '/learn'
     ? location.pathname === '/learn' || location.pathname.startsWith('/learn/')
-    : location.pathname === path || (path === '/' && location.pathname === '/dashboard');
+    : path === '/pricing'
+      ? location.pathname === '/pricing'
+      : location.pathname === path || (path === '/' && location.pathname === '/dashboard');
 
-  const primaryPaths = ['/', '/intake', '/cash-drawer', '/pull-a-part', '/bin-inspection', '/tickets'];
+  const primaryPaths = ['/', '/intake', '/pricing', '/cash-drawer', '/pull-a-part', '/bin-inspection', '/tickets'];
   const primaryItems = primaryPaths.map(path => navItems.find(item => item.path === path)).filter((item): item is typeof navItems[number] => !!item);
   const moreItems = navItems.filter(item => !primaryPaths.includes(item.path) && item.path !== '/settings');
   const currentPage = navItems.find(item => itemActive(item.path))?.label ?? 'Mahaffeys';

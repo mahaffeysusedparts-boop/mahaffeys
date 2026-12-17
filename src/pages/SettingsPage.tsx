@@ -880,8 +880,7 @@ server {
 
           <CardContent className="p-4 space-y-4">
             <p className="text-xs text-slate-400 leading-relaxed">
-              Admins can override which pages each role can open. Defaults ship conservative; admins always have
-              access to everything and cannot be locked out. Changes are persisted to the synced yard settings.
+              Admins can override which pages each role can open. Pricing stays available to every employee, including when a custom list is already saved. Other saved pages are left as they are. Admins always have access to everything and cannot be locked out.
             </p>
 
             <div className="space-y-3">
@@ -890,26 +889,31 @@ server {
                 const allPages = PAGE_KEYS.filter((key) => {
                   if (role === 'admin') return true;
                   if (role === 'yard_manager') return true;
-                  if (role === 'scale_operator') return ['dashboard', 'intake', 'scale-log', 'tickets', 'cash-drawer', 'customers', 'cameras', 'learn'].includes(key);
-                  if (role === 'yard_employee') return ['dashboard', 'yard-map', 'pull-a-part', 'containers', 'public-inventory', 'learn'].includes(key);
+                  if (role === 'scale_operator') return ['dashboard', 'intake', 'scale-log', 'tickets', 'cash-drawer', 'customers', 'cameras', 'learn', 'pricing'].includes(key);
+                  if (role === 'yard_employee') return ['dashboard', 'yard-map', 'pull-a-part', 'containers', 'public-inventory', 'learn', 'pricing'].includes(key);
                   return false;
                 });
+                const selectedCount = allPages.filter((page) => page === 'pricing' || current.includes(page)).length;
                 return (
                   <div key={role} className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2">
                     <div className="flex items-center justify-between">
                       <p className="text-xs font-bold text-white capitalize">{role.replace('_', ' ')}</p>
                       <Badge variant="outline" className="text-[10px] border-slate-700 text-slate-400">
-                        {current.length} page{current.length !== 1 ? 's' : ''} selected
+                        {selectedCount} page{selectedCount !== 1 ? 's' : ''} selected
                       </Badge>
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
                       {allPages.map((page) => {
-                        const isSelected = current.includes(page);
+                        const locked = page === 'pricing';
+                        const isSelected = locked || current.includes(page);
                         return (
                           <button
                             key={page}
                             type="button"
+                            aria-pressed={isSelected}
+                            title={locked ? 'Every employee can view Pricing' : undefined}
                             onClick={() => {
+                              if (locked) return;
                               const next = isSelected
                                 ? current.filter((p) => p !== page)
                                 : [...current, page];
@@ -918,7 +922,7 @@ server {
                             className={`p-2 rounded-lg border text-[10px] font-medium transition-all ${isSelected
                                 ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
                                 : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-300'
-                              }`}
+                              } ${locked ? 'cursor-default' : ''}`}
                           >
                             {PAGE_LABELS[page]}
                           </button>

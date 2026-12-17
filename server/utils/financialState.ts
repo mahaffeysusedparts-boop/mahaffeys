@@ -75,7 +75,7 @@ export async function protectFinancialState(client: PoolClient, key: string, inc
     return [...rows, ...previous.filter(old => !rows.some(row => row.id === old.id))];
   }
   if (['mahaffeys_metals','mahaffeys_car_rates','mahaffeys_cat_codes',METAL_PRICE_LAYOUT_KEY].includes(key)) {
-    if (!['admin','yard_manager'].includes(actorRole)) throw createError({statusCode:403,statusMessage:'Buying rate/grade changes require a manager or administrator'});
+    if (actorRole !== 'admin') throw createError({statusCode:403,statusMessage:'Only an administrator can change prices.'});
     await lockFinancialState(client);return incoming;
   }
   if (key === SCALE_EVENTS_KEY) {

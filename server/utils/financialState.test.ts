@@ -28,12 +28,15 @@ describe('historical financial server safeguards', () => {
     expect(await protectFinancialState(clientWithHistory(), 'mahaffeys_tickets', [historical], 'admin', 'Administrator')).toEqual([historical]);
   });
 
-  it('saves scrap price grouping for a manager and leaves the arrangement untouched', async () => {
+  it('saves scrap price grouping for an administrator and refuses everyone else', async () => {
     const client = { query: vi.fn(async () => ({ rows: [] })) } as unknown as PoolClient;
     const layout = { version: 1 as const, groups: [{ id: 'copper', name: 'Copper', sortOrder: 0 }], placements: [{ metalId: 'bare', groupId: 'copper', sortOrder: 0 }] };
-    await expect(protectFinancialState(client, 'mahaffeys_metal_price_layout', layout, 'scale_operator', 'Scale')).rejects.toThrow('manager');
+    await expect(protectFinancialState(client, 'mahaffeys_metal_price_layout', layout, 'scale_operator', 'Scale')).rejects.toThrow('administrator');
+    await expect(protectFinancialState(client, 'mahaffeys_metals', [], 'yard_manager', 'Jackson')).rejects.toThrow('administrator');
+    await expect(protectFinancialState(client, 'mahaffeys_car_rates', [], 'yard_manager', 'Jackson')).rejects.toThrow('administrator');
+    await expect(protectFinancialState(client, 'mahaffeys_cat_codes', [], 'yard_employee', 'Alex')).rejects.toThrow('administrator');
     expect(client.query).not.toHaveBeenCalled();
-    expect(await protectFinancialState(client, 'mahaffeys_metal_price_layout', layout, 'yard_manager', 'Jackson')).toBe(layout);
+    expect(await protectFinancialState(client, 'mahaffeys_metal_price_layout', layout, 'admin', 'Ada')).toBe(layout);
   });
 
   it('keeps scale-posted bin pounds when a stale yard map is saved', async () => {

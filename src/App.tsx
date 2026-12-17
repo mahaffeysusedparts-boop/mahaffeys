@@ -97,7 +97,7 @@ const App = () => (
               <Route path="/cameras" element={guarded(<CamerasPage />, "cameras")} />
               <Route path="/tickets" element={guarded(<TicketsPage />, "tickets")} />
               <Route path="/weight-tickets" element={guarded(<WeightTicketsPage />, "tickets")} />
-              <Route path="/pricing" element={guarded(<Navigate to="/settings?section=pricing" replace />, "pricing")} />
+              <Route path="/pricing" element={guarded(<WorkspacePage kind="pricing" />, "pricing")} />
               <Route path="/containers" element={guarded(<ContainersPage />, "containers")} />
               <Route path="/cash-drawer" element={guarded(<CashDrawerPage />, "cash-drawer")} />
               <Route path="/yard-map" element={guarded(<YardMapPage />, "yard-map")} />

@@ -11,6 +11,10 @@ async function mockWorkspace(page: Page, role = 'admin') {
     else if (path === '/api/state') response = { state: { mahaffeys_tickets: [], mahaffeys_shipments: [], mahaffeys_metals: [], mahaffeys_scale_events: [], mahaffeys_settings: { yardName: 'Test Yard', scales: [] } } };
     else if (path === '/api/scale/status') response = { connected: false, weight: 0, unit: 'LBS', isStable: false, isZero: true, registry: [] };
     else if (path === '/api/scrap-buying/requirements') response = { revision: 1, requirePhotos: false, requirePhone: false, requireAddress: false, requireSellerId: false, requireVehiclePlate: false, requireExplicitReview: false };
+    else if (path.startsWith('/api/reports/true-profit')) response = {
+      from: '2026-01-01', to: '2026-01-02', days: [],
+      totals: { junkyardSales: 0, customers: 0, averageSpentPerCustomer: null, copartNet: 0, copartSoldCount: 0, millPayments: 0, millSettlementCount: 0, scalePayouts: { cash: 0, check: 0, other: 0, total: 0, ticketCount: 0 }, moneyIn: 0, moneyOut: 0, profit: 0, daysWithJunkyardEntry: 0 },
+    };
     await route.fulfill({ json: response });
   });
 }
@@ -32,7 +36,7 @@ test('Phone navigation opens consolidated settings and analytics and preserves o
   await expect(page).toHaveURL(/\/settings$/);
   await expect(drawer).not.toBeVisible();
   const settings = page.getByRole('navigation', { name: 'Settings sections' });
-  await expect(settings.getByRole('link')).toHaveCount(5);
+  await expect(settings.getByRole('link')).toHaveCount(4);
   await settings.getByRole('link', { name: 'User access', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'User access' })).toBeVisible();
   await expect(page.locator('header')).toHaveCount(1);
@@ -43,9 +47,12 @@ test('Phone navigation opens consolidated settings and analytics and preserves o
   await expect(analytics.getByRole('link')).toHaveCount(5);
   await analytics.getByRole('link', { name: 'Operations review', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Operations review' })).toBeVisible();
-  await page.goto('/pricing');
-  await expect(page).toHaveURL(/\/settings\?section=pricing$/);
-  await expect(settings.getByRole('link', { name: 'Pricing & parts' })).toHaveAttribute('aria-current', 'page');
+  await page.goto('/settings?section=pricing');
+  await expect(page).toHaveURL(/\/pricing$/);
+  const pricing = page.getByRole('navigation', { name: 'Pricing sections' });
+  await expect(pricing.getByRole('link')).toHaveCount(3);
+  await expect(pricing.getByRole('link', { name: 'Scrap Pricing', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { name: 'Pricing', exact: true })).toBeVisible();
 });
 
 test('Scale operators only see permitted analytics and cannot open reports directly', async ({ page }) => {
