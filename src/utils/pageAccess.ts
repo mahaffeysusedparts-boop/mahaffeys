@@ -32,7 +32,7 @@ export const PAGE_LABELS: Record<PageKey, string> = {
   containers: 'Containers',
   'public-inventory': 'Public inventory',
   compliance: 'Compliance & NMVTIS',
-  pricing: 'Pricing / Metal Rates',
+  pricing: 'Pricing',
   shipments: 'Mill Shipments',
   copart: 'Copart',
   reports: 'Reports',
@@ -49,9 +49,15 @@ export const PAGE_LABELS: Record<PageKey, string> = {
 export const ROLE_PAGE_ACCESS: Record<UserRole, PageKey[]> = {
   admin: [...PAGE_KEYS],
   yard_manager: [...PAGE_KEYS],
-  scale_operator: ['dashboard', 'intake', 'bin-inspection', 'scale-log', 'tickets', 'cash-drawer', 'customers', 'cameras', 'learn'],
-    yard_employee: ['dashboard', 'bin-inspection', 'yard-map', 'pull-a-part', 'containers', 'public-inventory', 'fleet', 'learn'],
+  scale_operator: ['dashboard', 'intake', 'bin-inspection', 'scale-log', 'tickets', 'cash-drawer', 'customers', 'cameras', 'pricing', 'learn'],
+  yard_employee: ['dashboard', 'bin-inspection', 'yard-map', 'pull-a-part', 'containers', 'public-inventory', 'fleet', 'pricing', 'learn'],
 };
+
+/**
+ * Pages every employee can open even when Settings has a custom list for their role.
+ * Pricing view is one of these so a saved list is not rewritten and is not missing the new page.
+ */
+const ALWAYS_VIEWABLE: readonly PageKey[] = ['pricing'];
 
 /** Route path → page key (used by the Navbar to hide links a role cannot open). */
 export const PATH_TO_PAGE_KEY: Record<string, PageKey> = {
@@ -90,10 +96,13 @@ export type PageAccessOverrides = Partial<Record<UserRole, string[]>>;
 export function effectivePageAccess(role: UserRole, overrides?: PageAccessOverrides): PageKey[] {
   if (role === 'admin') return [...PAGE_KEYS];
   const custom = overrides?.[role];
-  if (Array.isArray(custom) && custom.length > 0) {
-    return custom.filter((key): key is PageKey => (PAGE_KEYS as readonly string[]).includes(key));
+  const granted = Array.isArray(custom) && custom.length > 0
+    ? custom.filter((key): key is PageKey => (PAGE_KEYS as readonly string[]).includes(key))
+    : [...ROLE_PAGE_ACCESS[role]];
+  for (const page of ALWAYS_VIEWABLE) {
+    if (!granted.includes(page)) granted.push(page);
   }
-  return ROLE_PAGE_ACCESS[role];
+  return granted;
 }
 
 export function hasPageAccess(role: UserRole, pageKey: PageKey, overrides?: PageAccessOverrides): boolean {

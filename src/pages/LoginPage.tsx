@@ -370,7 +370,7 @@ export default function LoginPage() {
                       <SelectContent className="bg-slate-900 border-slate-800 text-white text-xs">
                         <SelectItem value="yard_employee">Yard Employee (General Yard Access)</SelectItem>
                         <SelectItem value="scale_operator">Scale Operator (Intake, Scale & Tickets)</SelectItem>
-                        <SelectItem value="yard_manager">Yard Manager (Full Operations & Pricing)</SelectItem>
+                        <SelectItem value="yard_manager">Yard Manager (Full Operations)</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>

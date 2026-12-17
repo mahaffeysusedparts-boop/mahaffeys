@@ -12,9 +12,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ListPlus, Plus, Search, Sparkles } from "lucide-react";
+import { ListPlus, Pencil, Plus, Search, Sparkles, Trash2 } from "lucide-react";
 
 const SORTS: { value: CatCodeSort; label: string }[] = [
   { value: "code", label: "Code order" },
@@ -24,7 +23,11 @@ const SORTS: { value: CatCodeSort; label: string }[] = [
   { value: "price-asc", label: "Price (Low–High)" },
 ];
 
-const selectClass = "h-9 rounded-md border border-slate-800 bg-slate-950 px-2 text-xs text-white";
+const selectClass = "h-11 rounded-xl border border-slate-700 bg-slate-950 px-3 text-base text-white";
+
+function money(value: number) {
+  return value.toLocaleString("en-US", { style: "currency", currency: "USD" });
+}
 
 function CatCodePhoto({
   code,
@@ -39,9 +42,7 @@ function CatCodePhoto({
     setFailed(false);
   }, [src]);
   const showImage = Boolean(src) && !failed;
-  const frame = size === "thumb"
-    ? "h-14 w-14"
-    : "h-72 w-full";
+  const frame = size === "thumb" ? "h-14 w-14" : "h-72 w-full";
   return (
     <span className={`flex ${frame} shrink-0 items-center justify-center overflow-hidden bg-slate-950`}>
       {showImage ? (
@@ -63,67 +64,111 @@ function CatCodePhoto({
   );
 }
 
-const CatCodeRow = memo(function CatCodeRow({
+function PhotoButton({ code, onOpen }: { code: CatalyticConverterCode; onOpen: (code: CatalyticConverterCode) => void }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(code)}
+      data-code={code.code}
+      aria-label={`View ${code.make} converter photo`}
+      className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-700 p-0"
+    >
+      <CatCodePhoto code={code} size="thumb" />
+    </button>
+  );
+}
+
+const CatCodeCard = memo(function CatCodeCard({
   cat,
+  canEdit,
   onOpen,
   onEdit,
+  onDelete,
 }: {
   cat: CatalyticConverterCode;
+  canEdit: boolean;
   onOpen: (cat: CatalyticConverterCode) => void;
   onEdit: (cat: CatalyticConverterCode) => void;
+  onDelete?: (cat: CatalyticConverterCode) => void;
 }) {
   return (
-    <TableRow className="border-slate-800 hover:bg-slate-800/40 text-xs">
-      <TableCell className="w-16">
-        <button
-          type="button"
-          onClick={() => onOpen(cat)}
-          aria-label={`View converter ${cat.code}`}
-          className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-md border border-slate-700 p-0"
-        >
-          <CatCodePhoto code={cat} size="thumb" />
-        </button>
-      </TableCell>
-      <TableCell className="font-bold text-purple-300 font-mono tracking-wider">{cat.code}</TableCell>
-      <TableCell className="font-sans font-semibold text-white">
-        {cat.make}
-        {cat.notes && <span className="block text-[10px] font-normal text-slate-400">{cat.notes}</span>}
-      </TableCell>
-      <TableCell className="font-sans">
-        <Badge variant="outline" className="border-slate-700 text-slate-300 text-[10px]">{cat.category}</Badge>
-      </TableCell>
-      <TableCell className="text-purple-300 font-bold font-mono">{cat.ptGrams}g</TableCell>
-      <TableCell className="text-sky-300 font-bold font-mono">{cat.pdGrams}g</TableCell>
-      <TableCell className="text-emerald-300 font-bold font-mono">{cat.rhGrams}g</TableCell>
-      <TableCell className="text-right font-extrabold text-emerald-400 font-mono text-sm">
-        ${cat.avgMarketValue.toFixed(2)}
-      </TableCell>
-      <TableCell className="text-right">
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => onEdit(cat)}
-          aria-label={`Edit converter ${cat.code}`}
-          className="h-8 border-slate-700 bg-slate-900 px-2 text-[11px] text-slate-200 hover:bg-slate-800"
-        >
-          Edit
-        </Button>
-      </TableCell>
-    </TableRow>
+    <article className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
+      <div className="flex items-start gap-3">
+        <PhotoButton code={cat} onOpen={onOpen} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="break-all font-mono text-base font-bold text-purple-300">{cat.code}</p>
+              <p className="mt-1 text-sm font-semibold text-white">{cat.make}</p>
+              <p className="text-xs text-slate-400">{cat.category}</p>
+            </div>
+            <p className="text-right text-lg font-black text-emerald-300">{money(cat.avgMarketValue)}</p>
+          </div>
+        </div>
+      </div>
+      <dl className="mt-3 grid grid-cols-3 gap-2 text-center text-sm">
+        <div className="rounded-lg bg-slate-900 p-2"><dt className="text-xs text-slate-400">Pt</dt><dd className="font-bold text-purple-200">{cat.ptGrams}g</dd></div>
+        <div className="rounded-lg bg-slate-900 p-2"><dt className="text-xs text-slate-400">Pd</dt><dd className="font-bold text-sky-200">{cat.pdGrams}g</dd></div>
+        <div className="rounded-lg bg-slate-900 p-2"><dt className="text-xs text-slate-400">Rh</dt><dd className="font-bold text-emerald-200">{cat.rhGrams}g</dd></div>
+      </dl>
+      {cat.notes && <p className="mt-2 text-xs text-slate-400">{cat.notes}</p>}
+      {canEdit && (
+        <div className="mt-3 flex gap-2">
+          <Button type="button" onClick={() => onEdit(cat)} variant="outline" aria-label={`Edit ${cat.code}`} className="h-11 flex-1 rounded-xl border-slate-700 bg-slate-900 text-white"><Pencil className="mr-1 h-4 w-4" /> Edit</Button>
+          {onDelete && <Button type="button" onClick={() => onDelete(cat)} variant="outline" aria-label={`Delete ${cat.code}`} className="h-11 flex-1 rounded-xl border-red-900 bg-red-950 text-red-200"><Trash2 className="mr-1 h-4 w-4" /> Delete</Button>}
+        </div>
+      )}
+    </article>
+  );
+});
+
+const CatCodeRow = memo(function CatCodeRow({
+  cat,
+  canEdit,
+  onOpen,
+  onEdit,
+  onDelete,
+}: {
+  cat: CatalyticConverterCode;
+  canEdit: boolean;
+  onOpen: (cat: CatalyticConverterCode) => void;
+  onEdit: (cat: CatalyticConverterCode) => void;
+  onDelete?: (cat: CatalyticConverterCode) => void;
+}) {
+  return (
+    <tr className="border-t border-slate-800">
+      <td className="p-3"><PhotoButton code={cat} onOpen={onOpen} /></td>
+      <td className="p-3 font-mono font-bold tracking-wide text-purple-300">{cat.code}</td>
+      <td className="p-3 font-semibold text-white">{cat.make}{cat.notes && <span className="mt-1 block text-xs font-normal text-slate-400">{cat.notes}</span>}</td>
+      <td className="p-3"><Badge variant="outline" className="border-slate-700 text-slate-200">{cat.category}</Badge></td>
+      <td className="p-3 font-bold text-purple-200">{cat.ptGrams}g</td>
+      <td className="p-3 font-bold text-sky-200">{cat.pdGrams}g</td>
+      <td className="p-3 font-bold text-emerald-200">{cat.rhGrams}g</td>
+      <td className="p-3 text-right font-mono text-base font-black text-emerald-300">{money(cat.avgMarketValue)}</td>
+      {canEdit && (
+        <td className="p-3 text-right">
+          <Button type="button" onClick={() => onEdit(cat)} variant="ghost" className="h-11 text-slate-200" aria-label={`Edit ${cat.code}`}><Pencil className="h-4 w-4" /></Button>
+          {onDelete && <Button type="button" onClick={() => onDelete(cat)} variant="ghost" className="h-11 text-red-300" aria-label={`Delete ${cat.code}`}><Trash2 className="h-4 w-4" /></Button>}
+        </td>
+      )}
+    </tr>
   );
 });
 
 export function CatCodeRegistry({
   codes,
+  canEdit = true,
   onAdd,
   onSync,
   onEdit,
+  onDelete,
 }: {
   codes: CatalyticConverterCode[];
+  canEdit?: boolean;
   onAdd: () => void;
   onSync: () => void;
   onEdit: (code: CatalyticConverterCode) => void;
+  onDelete?: (code: CatalyticConverterCode) => void;
 }) {
   const [search, setSearch] = useState("");
   const [make, setMake] = useState("all");
@@ -138,6 +183,7 @@ export function CatCodeRegistry({
   );
   const view = useMemo(() => paginateCatCodes(filtered, page, CAT_CODE_PAGE_SIZE), [filtered, page]);
   const openPreview = useCallback((code: CatalyticConverterCode) => setPreview(code), []);
+  const columnCount = canEdit ? 9 : 8;
 
   useEffect(() => {
     setPage(1);
@@ -159,131 +205,97 @@ export function CatCodeRegistry({
               Search stamped shell numbers, filter by make, and open a photo to price the converter.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              onClick={onSync}
-              variant="outline"
-              className="bg-slate-800 border-slate-700 text-purple-300 hover:bg-slate-700 hover:text-purple-200 font-semibold text-xs gap-1.5"
-            >
-              <ListPlus className="w-4 h-4" /> Sync Common Codes
-            </Button>
-            <Button
-              type="button"
-              onClick={onAdd}
-              className="bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs gap-1.5"
-            >
-              <Plus className="w-4 h-4" /> Add Converter Code
-            </Button>
-          </div>
+          {canEdit && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" onClick={onSync} variant="outline" className="h-11 rounded-xl border-slate-700 bg-slate-800 text-purple-200 hover:bg-slate-700">
+                <ListPlus className="mr-1 h-4 w-4" /> Sync Common Codes
+              </Button>
+              <Button type="button" onClick={onAdd} className="h-11 rounded-xl bg-purple-600 font-semibold text-white hover:bg-purple-500">
+                <Plus className="mr-1 h-4 w-4" /> Add Converter Code
+              </Button>
+            </div>
+          )}
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[14rem] flex-1">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-500" />
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="relative min-w-[16rem] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-slate-400" />
             <Input
               aria-label="Search converter codes"
-              placeholder="Search code, make, or notes..."
+              placeholder="Search code, make, or notes"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               autoComplete="off"
-              className="bg-slate-950 border-slate-800 text-xs pl-8 h-9"
+              className="h-11 border-slate-700 bg-slate-950 pl-10 text-base text-white"
             />
           </div>
-          <select
-            aria-label="Filter by make"
-            value={make}
-            onChange={(event) => setMake(event.target.value)}
-            className={`${selectClass} max-w-full`}
-          >
+          <select aria-label="Filter by make" value={make} onChange={(event) => setMake(event.target.value)} className={`${selectClass} max-w-full`}>
             <option value="all">All Makes ({codes.length.toLocaleString("en-US")})</option>
             {makes.map((option) => (
-              <option key={option.make} value={option.make}>
-                {option.make} ({option.count.toLocaleString("en-US")})
-              </option>
+              <option key={option.make} value={option.make}>{option.make} ({option.count.toLocaleString("en-US")})</option>
             ))}
           </select>
-          <select
-            aria-label="Sort converters"
-            value={sort}
-            onChange={(event) => setSort(event.target.value as CatCodeSort)}
-            className={selectClass}
-          >
-            {SORTS.map((option) => (
-              <option key={option.value} value={option.value}>{option.label}</option>
-            ))}
+          <select aria-label="Sort converters" value={sort} onChange={(event) => setSort(event.target.value as CatCodeSort)} className={selectClass}>
+            {SORTS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
         </div>
       </CardHeader>
-
       <CardContent className="p-0">
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader className="bg-slate-950">
-              <TableRow className="border-slate-800 text-xs">
-                <TableHead className="text-slate-400 w-16">Photo</TableHead>
-                <TableHead className="text-slate-400">OEM Serial Code</TableHead>
-                <TableHead className="text-slate-400">Make / Brand</TableHead>
-                <TableHead className="text-slate-400">Converter Category</TableHead>
-                <TableHead className="text-slate-400">Pt (Platinum)</TableHead>
-                <TableHead className="text-slate-400">Pd (Palladium)</TableHead>
-                <TableHead className="text-slate-400">Rh (Rhodium)</TableHead>
-                <TableHead className="text-slate-400 text-right">Est. Market Value ($)</TableHead>
-                <TableHead className="text-slate-400 text-right">Edit</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
+        <div data-cat-cards className="grid gap-3 p-3 lg:hidden">
+          {view.items.map((cat) => (
+            <CatCodeCard key={cat.id} cat={cat} canEdit={canEdit} onOpen={openPreview} onEdit={onEdit} onDelete={onDelete} />
+          ))}
+          {view.total === 0 && <p className="px-2 py-8 text-center text-sm text-slate-400">No converter codes match this search.</p>}
+        </div>
+        <div data-cat-table className="hidden overflow-x-auto lg:block">
+          <table className="w-full min-w-[960px] text-left text-sm">
+            <thead className="bg-slate-950 text-slate-300">
+              <tr>
+                <th className="p-3">Photo</th>
+                <th className="p-3">OEM code</th>
+                <th className="p-3">Make</th>
+                <th className="p-3">Category</th>
+                <th className="p-3">Pt</th>
+                <th className="p-3">Pd</th>
+                <th className="p-3">Rh</th>
+                <th className="p-3 text-right">Estimated payout</th>
+                {canEdit && <th className="p-3 text-right">Actions</th>}
+              </tr>
+            </thead>
+            <tbody>
               {view.items.map((cat) => (
-                <CatCodeRow key={cat.id} cat={cat} onOpen={openPreview} onEdit={onEdit} />
+                <CatCodeRow key={cat.id} cat={cat} canEdit={canEdit} onOpen={openPreview} onEdit={onEdit} onDelete={onDelete} />
               ))}
               {view.total === 0 && (
-                <TableRow>
-                  <TableCell colSpan={9} className="text-center text-slate-500 text-xs py-10">
-                    No converter codes match this search. Tap &quot;Sync Common Codes&quot; to load the industry list.
-                  </TableCell>
-                </TableRow>
+                <tr>
+                  <td colSpan={columnCount} className="px-3 py-10 text-center text-slate-400">No converter codes match this search.</td>
+                </tr>
               )}
-            </TableBody>
-          </Table>
+            </tbody>
+          </table>
         </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 px-4 py-3 text-xs text-slate-300">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 px-4 py-3 text-sm text-slate-300">
           <p>
             {view.total === 0
               ? "Showing 0 converters"
               : `Showing ${view.start.toLocaleString("en-US")}–${view.end.toLocaleString("en-US")} of ${view.total.toLocaleString("en-US")}`}
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" size="sm" variant="outline" className="h-8 border-slate-700 bg-slate-950 text-xs" disabled={view.page <= 1} onClick={() => setPage(1)}>
-              First
-            </Button>
-            <Button type="button" size="sm" variant="outline" className="h-8 border-slate-700 bg-slate-950 text-xs" disabled={view.page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>
-              Previous
-            </Button>
+            <Button type="button" size="sm" variant="outline" className="h-11 border-slate-700 bg-slate-950" disabled={view.page <= 1} onClick={() => setPage(1)}>First</Button>
+            <Button type="button" size="sm" variant="outline" className="h-11 border-slate-700 bg-slate-950" disabled={view.page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>Previous</Button>
             <label className="flex items-center gap-1.5">
               Page
-              <select
-                aria-label="Converter page"
-                value={view.page}
-                onChange={(event) => setPage(Number(event.target.value))}
-                className={selectClass}
-              >
+              <select aria-label="Converter page" value={view.page} onChange={(event) => setPage(Number(event.target.value))} className={selectClass}>
                 {Array.from({ length: view.pageCount }, (_, index) => (
                   <option key={index + 1} value={index + 1}>{index + 1}</option>
                 ))}
               </select>
               of {view.pageCount.toLocaleString("en-US")}
             </label>
-            <Button type="button" size="sm" variant="outline" className="h-8 border-slate-700 bg-slate-950 text-xs" disabled={view.page >= view.pageCount} onClick={() => setPage((current) => current + 1)}>
-              Next
-            </Button>
-            <Button type="button" size="sm" variant="outline" className="h-8 border-slate-700 bg-slate-950 text-xs" disabled={view.page >= view.pageCount} onClick={() => setPage(view.pageCount)}>
-              Last
-            </Button>
+            <Button type="button" size="sm" variant="outline" className="h-11 border-slate-700 bg-slate-950" disabled={view.page >= view.pageCount} onClick={() => setPage((current) => current + 1)}>Next</Button>
+            <Button type="button" size="sm" variant="outline" className="h-11 border-slate-700 bg-slate-950" disabled={view.page >= view.pageCount} onClick={() => setPage(view.pageCount)}>Last</Button>
           </div>
         </div>
       </CardContent>
-
       <Dialog open={preview !== null} onOpenChange={(open) => { if (!open) setPreview(null); }}>
         <DialogContent className="bg-slate-950 text-slate-100 border-slate-800 sm:max-w-xl">
           {preview && (
@@ -301,7 +313,7 @@ export function CatCodeRegistry({
                 </div>
                 <div>
                   <dt className="text-[11px] uppercase tracking-wide text-slate-500">Price</dt>
-                  <dd className="font-mono font-bold text-emerald-400">${preview.avgMarketValue.toFixed(2)}</dd>
+                  <dd className="font-mono font-bold text-emerald-400">{money(preview.avgMarketValue)}</dd>
                 </div>
                 <div className="col-span-2">
                   <dt className="text-[11px] uppercase tracking-wide text-slate-500">Notes</dt>

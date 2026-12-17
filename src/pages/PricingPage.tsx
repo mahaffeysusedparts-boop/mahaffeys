@@ -1,19 +1,19 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { MetalGrade, AutoSalvageCategoryRate, CatalyticConverterCode } from '@/types/scrap';
 import { storageService } from '@/services/storageService';
-import { CatCodeRegistry } from '@/components/pricing/CatCodeRegistry';
-import { buildCatCodeDraft } from '@/utils/catCodeLookup';
+import { useAuth } from '@/context/AuthContext';
 import { Navbar } from '@/components/layout/Navbar';
 import { PriceSheetManager } from '@/components/pricing/PriceSheetManager';
+import { PublishedPartsPrices } from '@/components/pricing/PublishedPartsPrices';
 import { MetalPriceList } from '@/components/pricing/MetalPriceList';
 import { useMetalPriceLayout } from '@/hooks/useMetalPriceLayout';
 import { layoutFromGroups, resolveMetalPriceGroups } from '@/utils/metalPriceLayout';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { canEditPrices } from '@/utils/stateAccess';
+import { buildCatCodeDraft } from '@/utils/catCodeLookup';
+import { CatCodeRegistry } from '@/components/pricing/CatCodeRegistry';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import {
@@ -35,18 +35,13 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import {
-  DollarSign,
   Car,
   Scale,
   Save,
   Plus,
-  Zap,
   TrendingUp,
   RotateCcw,
   Sparkles,
-  ShieldAlert,
-  Flame,
-  Award,
   Trash2,
   Star,
 } from 'lucide-react';
@@ -60,19 +55,48 @@ const METAL_CATEGORIES: MetalGrade['category'][] = [
   'Batteries & Auto',
 ];
 
-export default function PricingPage({ embedded = false }: { embedded?: boolean }) {
+const CAT_CATEGORIES: CatalyticConverterCode['category'][] = [
+  'Domestic Large',
+  'Foreign Small',
+  'Exotic / High-Grade',
+  'Aftermarket',
+  'Diesel DPF Filter',
+];
+
+export type PricingSection = 'scrap' | 'parts' | 'cats';
+
+function money(value: number) {
+  return value.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+}
+
+export default function PricingPage({ embedded = false, section = 'scrap' }: { embedded?: boolean; section?: PricingSection }) {
+  const { user } = useAuth();
+  const canEdit = canEditPrices(user?.role);
   const [metals, setMetals] = useState<MetalGrade[]>(storageService.getMetals());
   const [carRates, setCarRates] = useState<AutoSalvageCategoryRate[]>(storageService.getCarRates());
   const [catCodes, setCatCodes] = useState<CatalyticConverterCode[]>(storageService.getCatCodes());
   const { layout, saveLayout, refreshLayout } = useMetalPriceLayout();
   const metalGroups = useMemo(() => resolveMetalPriceGroups(metals, layout), [metals, layout]);
   const persistMetalGroups = (next: typeof metalGroups) => {
-    if (next === metalGroups) return;
+    if (!canEdit || next === metalGroups) return;
     saveLayout(layoutFromGroups(next));
   };
 
+  useEffect(() => {
+    if (canEdit) return;
+    const refresh = () => {
+      setMetals(storageService.getMetals());
+      setCarRates(storageService.getCarRates());
+      setCatCodes(storageService.getCatCodes());
+    };
+    const keys = ['mahaffeys_metals', 'mahaffeys_car_rates', 'mahaffeys_cat_codes'] as const;
+    const unsubscribers = keys.map((key) => storageService.subscribe(key, refresh));
+    return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
+  }, [canEdit]);
+
   const [addCatModalOpen, setAddCatModalOpen] = useState(false);
-  const [editingCat, setEditingCat] = useState<CatalyticConverterCode | null>(null);
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
+  const [catDeleteTarget, setCatDeleteTarget] = useState<CatalyticConverterCode | null>(null);
 
   // Metal grade add/edit management
   const [metalModalOpen, setMetalModalOpen] = useState(false);
@@ -95,7 +119,6 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
   const [newPdGrams, setNewPdGrams] = useState(1.8);
   const [newRhGrams, setNewRhGrams] = useState(0.3);
   const [newVal, setNewVal] = useState(180);
-  const [newNotes, setNewNotes] = useState('');
   const [newImageUrl, setNewImageUrl] = useState('');
 
   // Editing states
@@ -105,6 +128,7 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
   };
 
   const handleSaveMetals = () => {
+    if (!canEdit) return;
     const previous = storageService.getMetals();
     metals.forEach((metal) => {
       const oldRate = previous.find((item) => item.id === metal.id)?.ratePerLb;
@@ -150,6 +174,7 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
   };
 
   const handleSaveMetalGrade = () => {
+    if (!canEdit) return;
     const name = metalForm.name.trim();
     const code = metalForm.code.trim().toUpperCase();
     if (!name) {
@@ -207,6 +232,7 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
   };
 
   const handleTogglePopular = (metal: MetalGrade) => {
+    if (!canEdit) return;
     const updated = metals.map((m) =>
       m.id === metal.id ? { ...m, isPopular: !m.isPopular } : m
     );
@@ -220,7 +246,7 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
   };
 
   const handleDeleteMetalGrade = () => {
-    if (!metalDeleteTarget) return;
+    if (!canEdit || !metalDeleteTarget) return;
     const updated = metals.filter((m) => m.id !== metalDeleteTarget.id);
     setMetals(updated);
     storageService.saveMetals(updated);
@@ -236,12 +262,14 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
   };
 
   const handleSaveCarRates = () => {
+    if (!canEdit) return;
     storageService.saveCarRates(carRates);
     toast.success('Auto salvage category rates saved');
   };
 
   // Quick rate adjustment
   const handleBulkMetalBump = (category: string, delta: number) => {
+    if (!canEdit) return;
     const updated = metals.map((m) => {
       if (m.category === category) {
         return { ...m, ratePerLb: Math.max(0.01, Math.round((m.ratePerLb + delta) * 100) / 100) };
@@ -253,8 +281,9 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
     toast.success(`Adjusted ${category} rates by ${delta > 0 ? '+' : ''}$${delta.toFixed(2)}/lb`);
   };
 
-  const resetCatForm = () => {
-    setEditingCat(null);
+  // Save new Cat Code
+  const openAddCat = () => {
+    setEditingCatId(null);
     setNewCode('');
     setNewMake('Ford');
     setNewCategory('Domestic Large');
@@ -262,17 +291,12 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
     setNewPdGrams(1.8);
     setNewRhGrams(0.3);
     setNewVal(180);
-    setNewNotes('');
     setNewImageUrl('');
-  };
-
-  const openAddCatModal = () => {
-    resetCatForm();
     setAddCatModalOpen(true);
   };
 
-  const openEditCatModal = (cat: CatalyticConverterCode) => {
-    setEditingCat(cat);
+  const openEditCat = (cat: CatalyticConverterCode) => {
+    setEditingCatId(cat.id);
     setNewCode(cat.code);
     setNewMake(cat.make);
     setNewCategory(cat.category);
@@ -280,42 +304,67 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
     setNewPdGrams(cat.pdGrams);
     setNewRhGrams(cat.rhGrams);
     setNewVal(cat.avgMarketValue);
-    setNewNotes(cat.notes ?? '');
     setNewImageUrl(cat.imageUrl ?? '');
     setAddCatModalOpen(true);
   };
 
-  // Save a new code, or edit one without dropping imageUrl and other stored fields.
   const handleSaveCatCode = () => {
+    if (!canEdit) return;
+    const code = newCode.toUpperCase().trim();
+    if (!code) {
+      toast.error("OEM Serial Code is required");
+      return;
+    }
+    if ([newPtGrams, newPdGrams, newRhGrams, newVal].some((value) => !Number.isFinite(value) || value < 0)) {
+      toast.error('Assay grams and payout must be zero or greater');
+      return;
+    }
     const existing = storageService.getCatCodes();
-    const previous = editingCat ? (existing.find((cat) => cat.id === editingCat.id) ?? editingCat) : null;
-    const result = buildCatCodeDraft(previous, {
-      code: newCode,
+    if (existing.some((entry) => entry.id !== editingCatId && entry.code.toUpperCase() === code)) {
+      toast.error(`Converter code ${code} is already on the list`);
+      return;
+    }
+    const previous = editingCatId ? existing.find((entry) => entry.id === editingCatId) ?? null : null;
+    const drafted = buildCatCodeDraft(previous, {
+      code,
       make: newMake,
       category: newCategory,
       ptGrams: newPtGrams,
       pdGrams: newPdGrams,
       rhGrams: newRhGrams,
-      avgMarketValue: newVal,
-      notes: newNotes,
+      avgMarketValue: Math.round(newVal * 100) / 100,
+      notes: previous ? (previous.notes ?? '') : 'Added from Cat Pricing',
       imageUrl: newImageUrl,
     });
-    if ('error' in result) {
-      toast.error(result.error);
+    if ('error' in drafted) {
+      toast.error(drafted.error);
       return;
     }
-    const updated = editingCat
-      ? existing.map((cat) => (cat.id === editingCat.id ? result.entry : cat))
-      : [result.entry, ...existing];
+    const saved = drafted.entry;
+    const updated = editingCatId
+      ? existing.map((entry) => (entry.id === editingCatId ? saved : entry))
+      : [saved, ...existing];
     storageService.saveCatCodes(updated);
-    setCatCodes(storageService.getCatCodes());
+    setCatCodes(updated);
     setAddCatModalOpen(false);
-    toast.success(editingCat ? `Updated converter code: ${result.entry.code}` : `Added OEM Catalytic Converter Code: ${result.entry.code}`);
-    resetCatForm();
+    setEditingCatId(null);
+    toast.success(editingCatId ? `Updated converter code ${saved.code}` : `Added converter code ${saved.code}`);
+    setNewCode('');
+    setNewImageUrl('');
+  };
+
+  const handleDeleteCatCode = () => {
+    if (!canEdit || !catDeleteTarget) return;
+    const updated = storageService.getCatCodes().filter((entry) => entry.id !== catDeleteTarget.id);
+    storageService.saveCatCodes(updated);
+    setCatCodes(updated);
+    toast.success(`Removed converter code ${catDeleteTarget.code}`);
+    setCatDeleteTarget(null);
   };
 
   // Merge any common industry codes missing from the registry
   const handleSyncCommonCodes = () => {
+    if (!canEdit) return;
     const added = storageService.mergeCommonCatCodes();
     setCatCodes(storageService.getCatCodes());
     if (added > 0) {
@@ -333,60 +382,56 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         
-        {/* Header Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900 p-5 rounded-2xl border border-slate-800 shadow-xl">
+        <div className="flex flex-col gap-4 rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-xl sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex items-center gap-2">
-              <DollarSign className="w-6 h-6 text-emerald-400" />
-              <h1 className="text-2xl font-bold text-white tracking-tight">
-                Metal & Auto Salvage Pricing Catalog
-              </h1>
+              {section === 'parts' ? <Car className="h-6 w-6 text-emerald-400" /> : section === 'cats' ? <Sparkles className="h-6 w-6 text-purple-400" /> : <Scale className="h-6 w-6 text-emerald-400" />}
+              <h2 className="text-xl font-bold tracking-tight text-white sm:text-2xl">
+                {section === 'parts' ? 'Part Pricing' : section === 'cats' ? 'Cat Pricing' : 'Scrap Pricing'}
+              </h2>
             </div>
-            <p className="text-xs text-slate-400 mt-1">
-                    Scrap metal prices, car prices, and the catalytic converter code list. The code list is the yard’s own list, not a live metal market.
+            <p className="mt-1 max-w-3xl text-sm text-slate-300">
+              {section === 'parts'
+                ? 'Published parts prices for the counter and the yard. The public guide uses this same list.'
+                : section === 'cats'
+                  ? 'Catalytic converter codes and the yard’s estimated payout. This is the yard list, not a live metal market.'
+                  : 'Scrap metal buy prices and vehicle scrap rates. The scale uses these same numbers.'}
             </p>
           </div>
-
-          <div className="flex items-center gap-2">
-            <Button
-              onClick={() => {
-                storageService.resetPricingToDefaults();
-                setMetals(storageService.getMetals());
-                setCarRates(storageService.getCarRates());
-                setCatCodes(storageService.getCatCodes());
-                refreshLayout();
-                toast.info('Price catalog reset to factory default rates');
-              }}
-              variant="outline"
-              size="sm"
-              className="bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700 text-xs"
-            >
-              <RotateCcw className="w-3.5 h-3.5 mr-1" /> Reset Defaults
-            </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {!canEdit && (
+              <p className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-semibold text-slate-200">View only. An administrator can change prices.</p>
+            )}
+            {canEdit && section === 'scrap' && (
+              <Button
+                onClick={() => {
+                  storageService.resetPricingToDefaults();
+                  setMetals(storageService.getMetals());
+                  setCarRates(storageService.getCarRates());
+                  setCatCodes(storageService.getCatCodes());
+                  refreshLayout();
+                  toast.info('Price catalog reset to factory default rates');
+                }}
+                variant="outline"
+                className="h-11 rounded-xl border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+              >
+                <RotateCcw className="mr-1 h-4 w-4" /> Reset Defaults
+              </Button>
+            )}
           </div>
         </div>
 
-        {/* Tabs for Metals, Auto Salvage, and Catalytic Converters */}
-        <Tabs defaultValue="metals" className="space-y-6">
-          <TabsList className="flex h-auto w-full max-w-full flex-wrap justify-start gap-1 border border-slate-800 bg-slate-900 p-1">
-            <TabsTrigger value="metals" className="text-xs font-bold flex items-center gap-1.5">
-              <Scale className="w-4 h-4 text-emerald-400" /> Scrap Metal Rates ($/LB)
-            </TabsTrigger>
-            <TabsTrigger value="cars" className="text-xs font-bold flex items-center gap-1.5">
-              <Car className="w-4 h-4 text-amber-400" /> Auto Salvage Rates ($/TON)
-            </TabsTrigger>
-            <TabsTrigger value="cats" className="text-xs font-bold flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-purple-400" /> Catalytic Converter OEM Serial Lookup
-            </TabsTrigger>
-            <TabsTrigger value="parts-pdf" className="rounded-xl text-xs font-bold data-[state=active]:bg-emerald-700 data-[state=active]:text-white">PDF Parts Prices</TabsTrigger>
-          </TabsList>
-          <TabsContent value="parts-pdf"><PriceSheetManager/></TabsContent>
+        {section === 'parts' && (
+          <div className="space-y-6">
+            <PublishedPartsPrices />
+            {canEdit ? <PriceSheetManager /> : null}
+          </div>
+        )}
 
-          {/* TAB 1: Scrap Metals Catalog */}
-          <TabsContent value="metals" className="space-y-6">
+        {section === 'scrap' && (
+          <div className="space-y-6">
             
-            {/* Quick Bulk Bump Toolbar */}
-            <Card className="bg-slate-900/90 border-slate-800 text-white p-4">
+            {canEdit && <Card className="bg-slate-900/90 border-slate-800 text-white p-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-center gap-2 text-xs font-semibold text-slate-300">
                   <TrendingUp className="w-4 h-4 text-emerald-400" /> Quick Category Market Adjustments:
@@ -425,7 +470,7 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
                   </Button>
                 </div>
               </div>
-            </Card>
+            </Card>}
 
             {/* Metal Rates Table */}
             <Card className="bg-slate-900 border-slate-800 text-white shadow-xl overflow-hidden">
@@ -438,13 +483,14 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
                     Add, edit, pin, group, or rearrange metal grades. Order and groups are shared with every scale and phone.
                   </p>
                 </div>
+                {canEdit && (
                 <Button
                   onClick={openAddMetalModal}
-                  size="sm"
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shrink-0"
+                  className="h-11 shrink-0 rounded-xl bg-emerald-600 font-bold text-white hover:bg-emerald-500"
                 >
-                  <Plus className="w-4 h-4 mr-1" /> Add Metal Grade
+                  <Plus className="mr-1 h-4 w-4" /> Add Metal Grade
                 </Button>
+                )}
               </CardHeader>
 
               <CardContent className="p-0">
@@ -455,114 +501,80 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
                   onTogglePopular={handleTogglePopular}
                   onEdit={openEditMetalModal}
                   onDelete={setMetalDeleteTarget}
+                  readOnly={!canEdit}
                 />
               </CardContent>
             </Card>
-          </TabsContent>
 
-          {/* TAB 2: Auto Salvage Rates */}
-          <TabsContent value="cars" className="space-y-6">
             <Card className="bg-slate-900 border-slate-800 text-white shadow-xl">
-              <CardHeader className="py-4 px-6 bg-slate-950/60 border-b border-slate-800 flex flex-row items-center justify-between">
+              <CardHeader className="flex flex-col gap-3 border-b border-slate-800 bg-slate-950/60 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                 <div>
-                  <CardTitle className="text-base font-bold text-white">
-                    Pull-A-Part Vehicle Category Tonnage Rates
-                  </CardTitle>
-                  <p className="text-xs text-slate-400">
-                    Configure base rate per ton and component bonuses (catalytic converter, engine, battery)
+                  <CardTitle className="text-base font-bold text-white">Vehicle scrap rates</CardTitle>
+                  <p className="mt-1 text-sm text-slate-300">
+                    Per-ton buy rate and bonuses for a catalytic converter, engine, or battery. Paid tickets keep the rate they were written with.
                   </p>
                 </div>
-                <Button
-                  onClick={handleSaveCarRates}
-                  size="sm"
-                  className="bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs"
-                >
-                  <Save className="w-3.5 h-3.5 mr-1" /> Save Auto Rates
-                </Button>
+                {canEdit && (
+                  <Button onClick={handleSaveCarRates} className="h-11 rounded-xl bg-amber-600 font-bold text-white hover:bg-amber-500">
+                    <Save className="mr-1 h-4 w-4" /> Save vehicle rates
+                  </Button>
+                )}
               </CardHeader>
-
-              <CardContent className="p-0">
-                <Table>
-                  <TableHeader className="bg-slate-950">
-                    <TableRow className="border-slate-800 text-xs">
-                      <TableHead className="text-slate-400">Vehicle Category</TableHead>
-                      <TableHead className="text-slate-400">Rate per Ton ($)</TableHead>
-                      <TableHead className="text-slate-400">Cat Converter Bonus ($)</TableHead>
-                      <TableHead className="text-slate-400">Engine / Trans Bonus ($)</TableHead>
-                      <TableHead className="text-slate-400">Battery Bonus ($)</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {carRates.map((r) => (
-                      <TableRow key={r.id} className="border-slate-800 hover:bg-slate-800/40 text-xs font-mono">
-                        <TableCell className="font-sans font-bold text-white">
-                          {r.categoryName}
-                          <span className="block text-[10px] font-normal text-slate-400">{r.description}</span>
-                        </TableCell>
-
-                        <TableCell>
-                          <Input
-                            type="number"
-                            value={r.ratePerTon}
-                            onChange={(e) => handleCarRateChange(r.id, 'ratePerTon', parseFloat(e.target.value) || 0)}
-                            className="w-28 h-8 bg-slate-950 border-slate-700 text-emerald-400 font-bold text-xs"
-                          />
-                        </TableCell>
-
-                        <TableCell>
-                          <Input
-                            type="number"
-                            value={r.flatBonusWithCat}
-                            onChange={(e) => handleCarRateChange(r.id, 'flatBonusWithCat', parseFloat(e.target.value) || 0)}
-                            className="w-24 h-8 bg-slate-950 border-slate-700 text-amber-300 text-xs"
-                          />
-                        </TableCell>
-
-                        <TableCell>
-                          <Input
-                            type="number"
-                            value={r.flatBonusWithEngine}
-                            onChange={(e) => handleCarRateChange(r.id, 'flatBonusWithEngine', parseFloat(e.target.value) || 0)}
-                            className="w-24 h-8 bg-slate-950 border-slate-700 text-amber-300 text-xs"
-                          />
-                        </TableCell>
-
-                        <TableCell>
-                          <Input
-                            type="number"
-                            value={r.flatBonusWithBattery}
-                            onChange={(e) => handleCarRateChange(r.id, 'flatBonusWithBattery', parseFloat(e.target.value) || 0)}
-                            className="w-24 h-8 bg-slate-950 border-slate-700 text-amber-300 text-xs"
-                          />
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+              <CardContent className="grid gap-3 p-4 sm:grid-cols-2">
+                {carRates.map((rate) => (
+                  <article key={rate.id} className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
+                    <h3 className="text-base font-bold text-white">{rate.categoryName}</h3>
+                    <p className="mt-1 text-sm text-slate-400">{rate.description}</p>
+                    <dl className="mt-4 grid grid-cols-2 gap-3">
+                      {([
+                        ['Rate per ton', 'ratePerTon', rate.ratePerTon],
+                        ['Cat converter bonus', 'flatBonusWithCat', rate.flatBonusWithCat],
+                        ['Engine / trans bonus', 'flatBonusWithEngine', rate.flatBonusWithEngine],
+                        ['Battery bonus', 'flatBonusWithBattery', rate.flatBonusWithBattery],
+                      ] as const).map(([label, field, value]) => (
+                        <div key={field}>
+                          <dt className="text-xs font-semibold text-slate-400">{label}</dt>
+                          {canEdit ? (
+                            <Input
+                              aria-label={`${rate.categoryName} ${label}`}
+                              type="number"
+                              inputMode="decimal"
+                              value={value}
+                              onChange={(event) => handleCarRateChange(rate.id, field, parseFloat(event.target.value) || 0)}
+                              className="mt-1 h-11 border-slate-700 bg-slate-900 font-mono text-base font-bold text-emerald-300"
+                            />
+                          ) : (
+                            <dd className="mt-1 text-lg font-black text-emerald-300">{money(value)}</dd>
+                          )}
+                        </div>
+                      ))}
+                    </dl>
+                  </article>
+                ))}
               </CardContent>
             </Card>
-          </TabsContent>
+          </div>
+        )}
 
-          {/* TAB 3: CATALYTIC CONVERTER OEM SERIAL LOOKUP */}
-          <TabsContent value="cats" className="space-y-6">
-            <CatCodeRegistry
-              codes={catCodes}
-              onAdd={openAddCatModal}
-              onSync={handleSyncCommonCodes}
-              onEdit={openEditCatModal}
-            />
-          </TabsContent>
-
-        </Tabs>
+        {section === 'cats' && (
+          <CatCodeRegistry
+            codes={catCodes}
+            canEdit={canEdit}
+            onAdd={openAddCat}
+            onSync={handleSyncCommonCodes}
+            onEdit={openEditCat}
+            onDelete={setCatDeleteTarget}
+          />
+        )}
 
       </main>
 
       {/* Add Converter Code Modal */}
-      <Dialog open={addCatModalOpen} onOpenChange={(open) => { setAddCatModalOpen(open); if (!open) setEditingCat(null); }}>
+      <Dialog open={addCatModalOpen} onOpenChange={setAddCatModalOpen}>
         <DialogContent className="bg-slate-950 text-slate-100 border-slate-800 sm:max-w-[480px]">
           <DialogHeader>
             <DialogTitle className="text-base font-bold text-white flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-purple-400" /> {editingCat ? 'Edit Catalytic Converter Code' : 'Add OEM Catalytic Converter Code'}
+              <Sparkles className="w-5 h-5 text-purple-400" /> {editingCatId ? 'Update converter code' : 'Add converter code'}
             </DialogTitle>
           </DialogHeader>
 
@@ -647,16 +659,6 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
             </div>
 
             <div>
-              <Label className="text-slate-300">Notes</Label>
-              <Input
-                value={newNotes}
-                onChange={(e) => setNewNotes(e.target.value)}
-                placeholder="Where this shell is found"
-                className="bg-slate-900 border-slate-800 text-white text-xs mt-1"
-              />
-            </div>
-
-            <div>
               <Label className="text-slate-300">Photo URL</Label>
               <Input
                 value={newImageUrl}
@@ -664,7 +666,7 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
                 placeholder="/api/cat-images/17410-0P020.webp"
                 className="bg-slate-900 border-slate-800 text-white text-xs mt-1 font-mono"
               />
-              <p className="text-[10px] text-slate-500 mt-1">Leave blank when there is no photo. The list shows N/A.</p>
+              <p className="mt-1 text-[10px] text-slate-500">Leave blank when there is no photo. The list shows N/A.</p>
             </div>
           </div>
 
@@ -673,11 +675,28 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
               Cancel
             </Button>
             <Button onClick={handleSaveCatCode} className="bg-purple-600 hover:bg-purple-500 text-white font-bold">
-              {editingCat ? 'Save Changes' : 'Save Code'}
+              {editingCatId ? 'Save changes' : 'Add code'}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={catDeleteTarget !== null} onOpenChange={(open) => !open && setCatDeleteTarget(null)}>
+        <AlertDialogContent className="border-slate-800 bg-slate-950 text-slate-100">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2 text-white">
+              <Trash2 className="h-5 w-5 text-red-400" /> Remove {catDeleteTarget?.code}?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-slate-400">
+              This code leaves the yard price list. Tickets already written keep their recorded amounts.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700">Keep code</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteCatCode} className="bg-red-600 font-bold text-white hover:bg-red-500">Remove code</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Add / Edit Metal Grade Modal */}
       <Dialog open={metalModalOpen} onOpenChange={setMetalModalOpen}>

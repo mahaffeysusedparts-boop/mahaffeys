@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { BarChart3, Settings } from 'lucide-react';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { BarChart3, DollarSign, Settings } from 'lucide-react';
 import { Navbar } from '@/components/layout/Navbar';
 import { LoadingSpinner } from '@/components/layout/LoadingSpinner';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
@@ -30,17 +30,28 @@ export default function WorkspacePage({ kind }: { kind: WorkspaceKind }) {
   const requested = params.get('section');
   // Explicit section URLs still pass through the original access gate; never silently grant access.
   const selected = sections.find(section => section.id === requested) ?? available[0];
-  const title = kind === 'settings' ? 'Settings' : 'Analytics';
-  const Icon = kind === 'settings' ? Settings : BarChart3;
+  if (kind === 'settings' && requested === 'pricing') return <Navigate to="/pricing" replace />;
+
+  const title = kind === 'settings' ? 'Settings' : kind === 'analytics' ? 'Analytics' : 'Pricing';
+  const Icon = kind === 'settings' ? Settings : kind === 'analytics' ? BarChart3 : DollarSign;
+  const blurb = kind === 'settings'
+    ? 'All configuration and administration in one place.'
+    : kind === 'analytics'
+      ? 'All reports, activity, and performance in one place.'
+      : 'Scrap, part, and catalytic converter prices. Everyone can look them up. An administrator changes them.';
 
   const content = kind === 'settings' ? {
-    general: <SettingsPage embedded />, pricing: <PricingPage embedded />,
+    general: <SettingsPage embedded />,
     notifications: <PhoneNotificationSettings />,
     users: <UserManagementPage embedded />, server: <ServerAdminPage embedded />,
-  } : {
+  } : kind === 'analytics' ? {
     reports: <ReportsPage embedded />, operations: <OperationsReviewPage embedded />,
     scales: <ScaleLogPage embedded />, health: <SystemHealthPage embedded />,
     business: <main className="mx-auto max-w-7xl px-3 py-6 sm:px-6"><BusinessIntelligence /></main>,
+  } : {
+    scrap: <PricingPage embedded section="scrap" />,
+    parts: <PricingPage embedded section="parts" />,
+    cats: <PricingPage embedded section="cats" />,
   };
 
   return (
@@ -52,7 +63,7 @@ export default function WorkspacePage({ kind }: { kind: WorkspaceKind }) {
             <div className="rounded-xl bg-emerald-600/20 p-3 text-emerald-300"><Icon className="h-6 w-6" /></div>
             <div className="min-w-0">
               <h1 className="text-2xl font-black tracking-tight">{title}</h1>
-              <p className="mt-1 text-sm text-slate-300">{kind === 'settings' ? 'All configuration and administration in one place.' : 'All reports, activity, and performance in one place.'}</p>
+              <p className="mt-1 text-sm text-slate-300">{blurb}</p>
             </div>
           </div>
           <nav aria-label={`${title} sections`} className="mt-4 flex flex-wrap gap-2">

@@ -14,7 +14,7 @@ import type { PriceSheetDraft, ReviewedPriceRow } from '@/types/priceSheets';
 
 export function PriceSheetManager() {
   const {user} = useAuth();
-  const allowed = user?.role==='admin'||user?.role==='yard_manager';
+  const allowed = user?.role==='admin';
   const queryClient = useQueryClient();
   const list = useQuery({queryKey:['price-sheets'],queryFn:priceSheetService.list,enabled:allowed,refetchInterval:5000});
   const [draft,setDraft] = useState<PriceSheetDraft|null>(null);
@@ -42,7 +42,7 @@ export function PriceSheetManager() {
     try {normalizePartsPrice(row.priceKind,row.price);} catch(cause) {reviewError=cause instanceof Error?cause.message:'Invalid price';}
     if(!row.reviewed||!row.category.trim()||!row.name.trim())reviewError='Explicitly review every row and complete all categories, names and prices';
   }
-  if(!allowed)return <p className="rounded-xl border border-amber-700 bg-amber-950 p-4 text-amber-100">Only a yard manager or administrator can import and publish price sheets. <Link to="/parts-prices" className="underline">View published parts prices</Link>.</p>;
+  if(!allowed)return null;
   return <section className="space-y-5 rounded-2xl border border-emerald-800 bg-slate-950 p-4 text-white sm:p-6">
     <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="flex items-center gap-2 text-xl font-bold"><FileText className="text-emerald-300"/>PDF parts-price publication</h2><p className="mt-2 max-w-3xl text-sm text-slate-200">Upload → extract → review/edit → preview → explicitly publish. Original PDFs stay private. Replacements never change scrap buying rates; the previous published list stays live until successful publication.</p></div><Link to="/parts-prices" target="_blank" className="rounded-xl border border-emerald-700 px-3 py-2 text-sm font-semibold text-emerald-200">Open public prices ↗</Link></div>
     <div className="rounded-xl border border-slate-700 bg-slate-900 p-4"><label htmlFor="price-sheet-upload" className="mb-2 flex items-center gap-2 font-semibold"><Upload className="h-4 w-4 text-teal-300"/>Upload a representative price PDF</label><Input id="price-sheet-upload" type="file" accept="application/pdf,.pdf" disabled={busy} onChange={(event)=>{const file=event.target.files?.[0];event.target.value='';if(file&&leaveDraft())void run(async()=>{apply(await priceSheetService.upload(file));setOriginal(true);});}} className="rounded-xl border-slate-600 bg-slate-950 text-white"/><p className="mt-2 text-xs text-slate-200">Maximum 5 MB, 20 pages, 500 rows; one extraction job at a time, 30-second worker deadline. OCR is not enabled: scanned PDFs can be manually transcribed and reviewed. Do not upload sensitive seller documents here.</p></div>

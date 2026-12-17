@@ -108,6 +108,36 @@ describe('scrap price list controls', () => {
     container.remove();
   });
 
+  it('shows prices without edit controls when the list is view-only', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const groups = resolveMetalPriceGroups(metals, null);
+    const onRateChange = vi.fn();
+    const onGroupsChange = vi.fn();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(createElement(MetalPriceList, {
+        groups,
+        onGroupsChange,
+        onRateChange,
+        onTogglePopular: vi.fn(),
+        onEdit: vi.fn(),
+        onDelete: vi.fn(),
+        readOnly: true,
+      }));
+    });
+    expect(container.textContent).toContain('$0.08');
+    expect(container.textContent).toContain('/ lb');
+    expect(container.querySelector('[aria-label="Move Steel up"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Edit Steel"]')).toBeNull();
+    expect(container.querySelector('input')).toBeNull();
+    expect(onRateChange).not.toHaveBeenCalled();
+    expect(onGroupsChange).not.toHaveBeenCalled();
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
   it('saves the arrangement beside the price catalog and does not rewrite prices', () => {
     storageService.resetPricingToDefaults();
     storageService.saveMetals(metals);

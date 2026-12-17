@@ -23,6 +23,8 @@ interface MetalPriceListProps {
   onTogglePopular: (metal: MetalGrade) => void;
   onEdit: (metal: MetalGrade) => void;
   onDelete: (metal: MetalGrade) => void;
+  /** Hides reorder, rate, and catalog controls. Prices stay readable. */
+  readOnly?: boolean;
 }
 
 type DragSession = {
@@ -82,6 +84,7 @@ export function MetalPriceList({
   onTogglePopular,
   onEdit,
   onDelete,
+  readOnly = false,
 }: MetalPriceListProps) {
   const [newGroupName, setNewGroupName] = useState('');
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
@@ -199,12 +202,12 @@ export function MetalPriceList({
   return (
     <div className={dragging ? 'select-none' : undefined}>
       <div className="border-b border-slate-800 px-4 py-3 sm:px-6">
-        <p className="text-xs leading-relaxed text-slate-400">
-          Grades are grouped for the price list. Drag a handle, or use the arrows, to move a grade or a whole group.
-          The order is saved with your scrap prices, so it stays put after a refresh and matches on the scale computer and your phone.
-          Moving a grade does not change its price.
+        <p className="text-sm leading-relaxed text-slate-300">
+          {readOnly
+            ? 'These are the yard’s current buy prices per pound. An administrator updates them. The scale uses this same list.'
+            : 'Grades are grouped for the price list. Drag a handle, or use the arrows, to move a grade or a whole group. The order is saved with your scrap prices, so it stays put after a refresh and matches on the scale computer and your phone. Moving a grade does not change its price.'}
         </p>
-        <form
+        {!readOnly && <form
           className="mt-3 flex flex-col gap-2 sm:flex-row"
           onSubmit={(event) => {
             event.preventDefault();
@@ -221,12 +224,12 @@ export function MetalPriceList({
           <Button type="submit" className="h-11 bg-slate-800 text-white hover:bg-slate-700">
             <Plus className="h-4 w-4" /> Add group
           </Button>
-        </form>
+        </form>}
       </div>
 
       {groups.length === 0 && (
-        <p className="px-6 py-10 text-center text-xs text-slate-500">
-          No metal grades configured. Tap &quot;Add Metal Grade&quot; to start building your buy list.
+        <p className="px-6 py-10 text-center text-sm text-slate-400">
+          {readOnly ? 'No metal grades are on the price list yet.' : 'No metal grades configured. Tap "Add Metal Grade" to start building your buy list.'}
         </p>
       )}
 
@@ -244,6 +247,7 @@ export function MetalPriceList({
               className={`overflow-hidden rounded-xl border bg-slate-950/50 ${emptyDrop ? 'border-emerald-400' : 'border-slate-800'} ${groupTop ? 'shadow-[inset_0_3px_0_0_#34d399]' : ''} ${groupBottom ? 'shadow-[inset_0_-3px_0_0_#34d399]' : ''}`}
             >
               <div className="flex items-center gap-1 border-b border-slate-800 bg-slate-950 px-2 py-2 sm:px-3">
+                {!readOnly && <>
                 <Button
                   type="button"
                   variant="ghost"
@@ -268,7 +272,8 @@ export function MetalPriceList({
                 <Button type="button" variant="ghost" size="icon" aria-label={`Move ${group.name} group down`} disabled={groupIndex === groups.length - 1} onClick={() => applyGroups(shiftGroup(groups, group.id, 1))} className="h-11 w-11 text-slate-300 hover:bg-slate-800 hover:text-white">
                   <ChevronDown className="h-5 w-5" />
                 </Button>
-                <div className="min-w-0 flex-1">
+                </>}
+                <div className="min-w-0 flex-1 px-2">
                   {editingGroupId === group.id ? (
                     <form
                       className="flex gap-2"
@@ -305,6 +310,7 @@ export function MetalPriceList({
                     </h3>
                   )}
                 </div>
+                {!readOnly && <>
                 <Button
                   type="button"
                   variant="ghost"
@@ -331,6 +337,7 @@ export function MetalPriceList({
                 >
                   <Trash2 className="h-4 w-4" />
                 </Button>
+                </>}
               </div>
 
               <ul data-price-items className="divide-y divide-slate-800">
@@ -347,6 +354,7 @@ export function MetalPriceList({
                       className={`flex flex-col gap-2 px-2 py-2 sm:flex-row sm:items-center sm:px-3 ${dragging?.metalId === metal.id ? 'opacity-40' : ''} ${showTop ? 'shadow-[inset_0_3px_0_0_#34d399]' : ''} ${showBottom ? 'shadow-[inset_0_-3px_0_0_#34d399]' : ''}`}
                     >
                       <div className="flex min-w-0 items-start gap-1">
+                      {!readOnly && <>
                       <Button
                         type="button"
                         variant="ghost"
@@ -373,6 +381,7 @@ export function MetalPriceList({
                           <ChevronDown className="h-5 w-5" />
                         </Button>
                       </div>
+                      </>}
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-bold text-white">{metal.name}</span>
@@ -385,7 +394,7 @@ export function MetalPriceList({
                       </div>
                       </div>
                       <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
-                        {groups.length > 1 && (
+                        {!readOnly && groups.length > 1 && (
                           <label className="flex min-w-[11rem] flex-1 items-center gap-2 text-[11px] text-slate-400">
                             Move to
                             <select
@@ -402,6 +411,13 @@ export function MetalPriceList({
                           </label>
                         )}
                       <div className="ml-auto flex flex-col items-end gap-1">
+                        {readOnly ? (
+                          <p aria-label={`${metal.name} price per pound`} className="font-mono text-lg font-black text-emerald-300">
+                            ${metal.ratePerLb.toFixed(2)}<span className="ml-1 text-xs font-semibold text-slate-400">/ lb</span>
+                            {metal.isPopular ? <span className="ml-2 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-300">Popular</span> : null}
+                          </p>
+                        ) : (
+                        <>
                         <div className="flex items-center gap-1">
                           <span className="font-mono text-slate-500">$</span>
                           <Input
@@ -424,6 +440,8 @@ export function MetalPriceList({
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         </div>
+                        </>
+                        )}
                       </div>
                       </div>
                     </li>
