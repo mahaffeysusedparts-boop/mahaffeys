@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { MetalGrade, AutoSalvageCategoryRate, CatalyticConverterCode } from '@/types/scrap';
 import { storageService } from '@/services/storageService';
+import { CatCodeRegistry } from '@/components/pricing/CatCodeRegistry';
+import { buildCatCodeDraft } from '@/utils/catCodeLookup';
 import { Navbar } from '@/components/layout/Navbar';
 import { PriceSheetManager } from '@/components/pricing/PriceSheetManager';
 import { MetalPriceList } from '@/components/pricing/MetalPriceList';
@@ -42,13 +44,11 @@ import {
   TrendingUp,
   RotateCcw,
   Sparkles,
-  Search,
   ShieldAlert,
   Flame,
   Award,
   Trash2,
   Star,
-  ListPlus,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -71,9 +71,8 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
     saveLayout(layoutFromGroups(next));
   };
 
-  // Search & Filters for Cat Codes
-  const [catSearch, setCatSearch] = useState('');
   const [addCatModalOpen, setAddCatModalOpen] = useState(false);
+  const [editingCat, setEditingCat] = useState<CatalyticConverterCode | null>(null);
 
   // Metal grade add/edit management
   const [metalModalOpen, setMetalModalOpen] = useState(false);
@@ -96,6 +95,8 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
   const [newPdGrams, setNewPdGrams] = useState(1.8);
   const [newRhGrams, setNewRhGrams] = useState(0.3);
   const [newVal, setNewVal] = useState(180);
+  const [newNotes, setNewNotes] = useState('');
+  const [newImageUrl, setNewImageUrl] = useState('');
 
   // Editing states
   const handleMetalRateChange = (id: string, newRate: number) => {
@@ -252,28 +253,65 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
     toast.success(`Adjusted ${category} rates by ${delta > 0 ? '+' : ''}$${delta.toFixed(2)}/lb`);
   };
 
-  // Save new Cat Code
+  const resetCatForm = () => {
+    setEditingCat(null);
+    setNewCode('');
+    setNewMake('Ford');
+    setNewCategory('Domestic Large');
+    setNewPtGrams(2.5);
+    setNewPdGrams(1.8);
+    setNewRhGrams(0.3);
+    setNewVal(180);
+    setNewNotes('');
+    setNewImageUrl('');
+  };
+
+  const openAddCatModal = () => {
+    resetCatForm();
+    setAddCatModalOpen(true);
+  };
+
+  const openEditCatModal = (cat: CatalyticConverterCode) => {
+    setEditingCat(cat);
+    setNewCode(cat.code);
+    setNewMake(cat.make);
+    setNewCategory(cat.category);
+    setNewPtGrams(cat.ptGrams);
+    setNewPdGrams(cat.pdGrams);
+    setNewRhGrams(cat.rhGrams);
+    setNewVal(cat.avgMarketValue);
+    setNewNotes(cat.notes ?? '');
+    setNewImageUrl(cat.imageUrl ?? '');
+    setAddCatModalOpen(true);
+  };
+
+  // Save a new code, or edit one without dropping imageUrl and other stored fields.
   const handleSaveCatCode = () => {
-    if (!newCode.trim()) {
-      toast.error("OEM Serial Code is required");
-      return;
-    }
-    const newEntry: CatalyticConverterCode = {
-      id: `cat-${Date.now()}`,
-      code: newCode.toUpperCase().trim(),
+    const existing = storageService.getCatCodes();
+    const previous = editingCat ? (existing.find((cat) => cat.id === editingCat.id) ?? editingCat) : null;
+    const result = buildCatCodeDraft(previous, {
+      code: newCode,
       make: newMake,
       category: newCategory,
       ptGrams: newPtGrams,
       pdGrams: newPdGrams,
       rhGrams: newRhGrams,
       avgMarketValue: newVal,
-      notes: "Added via Converter Estimator Tool",
-    };
-    storageService.saveCatCodes([newEntry, ...storageService.getCatCodes()]);
+      notes: newNotes,
+      imageUrl: newImageUrl,
+    });
+    if ('error' in result) {
+      toast.error(result.error);
+      return;
+    }
+    const updated = editingCat
+      ? existing.map((cat) => (cat.id === editingCat.id ? result.entry : cat))
+      : [result.entry, ...existing];
+    storageService.saveCatCodes(updated);
     setCatCodes(storageService.getCatCodes());
     setAddCatModalOpen(false);
-    toast.success(`Added OEM Catalytic Converter Code: ${newEntry.code}`);
-    setNewCode('');
+    toast.success(editingCat ? `Updated converter code: ${result.entry.code}` : `Added OEM Catalytic Converter Code: ${result.entry.code}`);
+    resetCatForm();
   };
 
   // Merge any common industry codes missing from the registry
@@ -288,13 +326,6 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
       toast.info('All common OEM codes are already in your registry');
     }
   };
-
-  const filteredCatCodes = catCodes.filter(
-    (c) =>
-      c.code.toLowerCase().includes(catSearch.toLowerCase()) ||
-      c.make.toLowerCase().includes(catSearch.toLowerCase()) ||
-      c.category.toLowerCase().includes(catSearch.toLowerCase())
-  );
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
@@ -514,94 +545,12 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
 
           {/* TAB 3: CATALYTIC CONVERTER OEM SERIAL LOOKUP */}
           <TabsContent value="cats" className="space-y-6">
-            {/* Main Table & Search */}
-            <Card className="bg-slate-900 border-slate-800 text-white shadow-xl overflow-hidden">
-              <CardHeader className="py-4 px-6 bg-slate-950/60 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <CardTitle className="text-base font-bold text-white flex items-center gap-2">
-                    <Sparkles className="w-5 h-5 text-purple-400" /> Catalytic Converter OEM Stamped Code Registry ({catCodes.length})
-                  </CardTitle>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Search stamped shell numbers to estimate precious metal assay content and statutory market valuation.
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative">
-                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-500" />
-                    <Input
-                      placeholder="Search code, make or category (e.g. 17410-0P020, Toyota, TF)..."
-                      value={catSearch}
-                      onChange={(e) => setCatSearch(e.target.value)}
-                      className="bg-slate-950 border-slate-800 text-xs pl-8 w-60"
-                    />
-                  </div>
-
-                  <Button
-                    onClick={handleSyncCommonCodes}
-                    variant="outline"
-                    className="bg-slate-800 border-slate-700 text-purple-300 hover:bg-slate-700 hover:text-purple-200 font-semibold text-xs gap-1.5"
-                  >
-                    <ListPlus className="w-4 h-4" /> Sync Common Codes
-                  </Button>
-
-                  <Button
-                    onClick={() => setAddCatModalOpen(true)}
-                    className="bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs gap-1.5"
-                  >
-                    <Plus className="w-4 h-4" /> Add Converter Code
-                  </Button>
-                </div>
-              </CardHeader>
-
-              <CardContent className="p-0">
-                <Table>
-                  <TableHeader className="bg-slate-950">
-                    <TableRow className="border-slate-800 text-xs">
-                      <TableHead className="text-slate-400">OEM Serial Code</TableHead>
-                      <TableHead className="text-slate-400">Make / Brand</TableHead>
-                      <TableHead className="text-slate-400">Converter Category</TableHead>
-                      <TableHead className="text-slate-400">Pt (Platinum)</TableHead>
-                      <TableHead className="text-slate-400">Pd (Palladium)</TableHead>
-                      <TableHead className="text-slate-400">Rh (Rhodium)</TableHead>
-                      <TableHead className="text-slate-400 text-right">Est. Market Value ($)</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredCatCodes.map((cat) => (
-                      <TableRow key={cat.id} className="border-slate-800 hover:bg-slate-800/40 text-xs font-mono">
-                        <TableCell className="font-bold text-purple-300 font-mono tracking-wider">{cat.code}</TableCell>
-                        <TableCell className="font-sans font-semibold text-white">
-                          {cat.make}
-                          {cat.notes && (
-                            <span className="block text-[10px] font-normal text-slate-400">{cat.notes}</span>
-                          )}
-                        </TableCell>
-                        <TableCell className="font-sans">
-                          <Badge variant="outline" className="border-slate-700 text-slate-300 text-[10px]">
-                            {cat.category}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-purple-300 font-bold">{cat.ptGrams}g</TableCell>
-                        <TableCell className="text-sky-300 font-bold">{cat.pdGrams}g</TableCell>
-                        <TableCell className="text-emerald-300 font-bold">{cat.rhGrams}g</TableCell>
-                        <TableCell className="text-right font-extrabold text-emerald-400 font-mono text-sm">
-                          ${cat.avgMarketValue.toFixed(2)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                    {filteredCatCodes.length === 0 && (
-                      <TableRow>
-                        <TableCell colSpan={7} className="text-center text-slate-500 text-xs py-10">
-                          No converter codes match "{catSearch}". Tap "Sync Common Codes" to load the industry list.
-                        </TableCell>
-                      </TableRow>
-                    )}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-
+            <CatCodeRegistry
+              codes={catCodes}
+              onAdd={openAddCatModal}
+              onSync={handleSyncCommonCodes}
+              onEdit={openEditCatModal}
+            />
           </TabsContent>
 
         </Tabs>
@@ -609,11 +558,11 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
       </main>
 
       {/* Add Converter Code Modal */}
-      <Dialog open={addCatModalOpen} onOpenChange={setAddCatModalOpen}>
+      <Dialog open={addCatModalOpen} onOpenChange={(open) => { setAddCatModalOpen(open); if (!open) setEditingCat(null); }}>
         <DialogContent className="bg-slate-950 text-slate-100 border-slate-800 sm:max-w-[480px]">
           <DialogHeader>
             <DialogTitle className="text-base font-bold text-white flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-purple-400" /> Add OEM Catalytic Converter Code
+              <Sparkles className="w-5 h-5 text-purple-400" /> {editingCat ? 'Edit Catalytic Converter Code' : 'Add OEM Catalytic Converter Code'}
             </DialogTitle>
           </DialogHeader>
 
@@ -643,7 +592,7 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
                 <Label className="text-slate-300">Category</Label>
                 <select
                   value={newCategory}
-                  onChange={(e) => setNewCategory(e.target.value as any)}
+                  onChange={(e) => setNewCategory(e.target.value as CatalyticConverterCode['category'])}
                   className="w-full h-9 bg-slate-900 border border-slate-800 rounded-md text-xs text-white px-2 mt-1"
                 >
                   <option value="Domestic Large">Domestic Large</option>
@@ -696,6 +645,27 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
                 className="bg-slate-900 border-slate-800 text-emerald-400 font-bold text-xs mt-1 font-mono"
               />
             </div>
+
+            <div>
+              <Label className="text-slate-300">Notes</Label>
+              <Input
+                value={newNotes}
+                onChange={(e) => setNewNotes(e.target.value)}
+                placeholder="Where this shell is found"
+                className="bg-slate-900 border-slate-800 text-white text-xs mt-1"
+              />
+            </div>
+
+            <div>
+              <Label className="text-slate-300">Photo URL</Label>
+              <Input
+                value={newImageUrl}
+                onChange={(e) => setNewImageUrl(e.target.value)}
+                placeholder="/api/cat-images/17410-0P020.webp"
+                className="bg-slate-900 border-slate-800 text-white text-xs mt-1 font-mono"
+              />
+              <p className="text-[10px] text-slate-500 mt-1">Leave blank when there is no photo. The list shows N/A.</p>
+            </div>
           </div>
 
           <DialogFooter className="pt-2 border-t border-slate-800">
@@ -703,7 +673,7 @@ export default function PricingPage({ embedded = false }: { embedded?: boolean }
               Cancel
             </Button>
             <Button onClick={handleSaveCatCode} className="bg-purple-600 hover:bg-purple-500 text-white font-bold">
-              Save Code
+              {editingCat ? 'Save Changes' : 'Save Code'}
             </Button>
           </DialogFooter>
         </DialogContent>

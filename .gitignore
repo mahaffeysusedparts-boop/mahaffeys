@@ -39,3 +39,6 @@ dist-ssr
 
 # Private local preview records and backups
 /data/local-preview/
+
+# Converter thumbnails dropped on the server. Survives rebuilds because it is outside .output.
+/data/cat-images/

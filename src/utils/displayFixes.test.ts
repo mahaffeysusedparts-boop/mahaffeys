@@ -45,6 +45,7 @@ describe('display fixes', () => {
   it('rewrites cross-site upload links onto this site', () => {
     expect(sameOriginMediaUrl('https://other.example/api/uploads/abc')).toBe('/api/uploads/abc');
     expect(sameOriginMediaUrl('/api/uploads/abc')).toBe('/api/uploads/abc');
+    expect(sameOriginMediaUrl('https://other.example/api/cat-images/cat.webp')).toBe('/api/cat-images/cat.webp');
     expect(sameOriginMediaUrl('https://cdn.example/photo.jpg')).toBe('https://cdn.example/photo.jpg');
   });
 });
