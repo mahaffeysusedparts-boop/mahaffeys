@@ -65,7 +65,7 @@ The sign-in screen is titled **Mahaffeys Local**.
 
 1. Open the **Request Access** tab.
 2. Fill in **Full Name**, **Username**, and **Password**. The password needs at least 8 characters.
-3. Choose a **Requested Role**: **Yard Employee (General Yard Access)**, **Scale Operator (Intake, Scale & Tickets)**, or **Yard Manager (Full Operations & Pricing)**. Administrator is not on this list.
+3. Choose a **Requested Role**: **Yard Employee (General Yard Access)**, **Scale Operator (Intake, Scale & Tickets)**, or **Yard Manager (Full Operations)**. Administrator is not on this list. Everyone can view Pricing. An administrator changes prices.
 4. Tap **Submit Access Request**.
 5. The next screen is **Account Review Pending**. An administrator has to approve you before you can use the yard screens.
 6. Tap **Check Approval Status / Refresh** after they approve you. **Sign Out** is on that screen too.

@@ -1,7 +1,7 @@
 import { UserRole } from '@/types/scrap';
 import { hasPageAccess, type PageAccessOverrides, type PageKey } from '@/utils/pageAccess';
 
-export type WorkspaceKind = 'settings' | 'analytics';
+export type WorkspaceKind = 'settings' | 'analytics' | 'pricing';
 export interface WorkspaceSection {
   id: string;
   label: string;
@@ -13,9 +13,13 @@ export const workspaceSections: Record<WorkspaceKind, WorkspaceSection[]> = {
   settings: [
     { id: 'general', label: 'Yard settings', page: 'settings', adminOnly: true },
     { id: 'notifications', label: 'Phone notifications' },
-    { id: 'pricing', label: 'Pricing & parts', page: 'pricing' },
     { id: 'users', label: 'User access', page: 'users', adminOnly: true },
     { id: 'server', label: 'Server & backups', page: 'server-admin', adminOnly: true },
+  ],
+  pricing: [
+    { id: 'scrap', label: 'Scrap Pricing', page: 'pricing' },
+    { id: 'parts', label: 'Part Pricing', page: 'pricing' },
+    { id: 'cats', label: 'Cat Pricing', page: 'pricing' },
   ],
   analytics: [
     { id: 'reports', label: 'Reports', page: 'reports' },

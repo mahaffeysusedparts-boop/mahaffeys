@@ -13,7 +13,7 @@ import type { PriceSheetDraft, PublishedPartsPrices, ReviewedPriceRow } from '..
 export const MAX_PDF_BYTES = 5*1024*1024;
 export async function priceSheetUser(event: H3Event) {
   const user = await requireUser(event);
-  if (!['admin','yard_manager'].includes(user.role)) throw createError({statusCode:403,statusMessage:'Price-sheet management requires a manager or administrator'});
+  if (user.role !== 'admin') throw createError({statusCode:403,statusMessage:'Only an administrator can change prices.'});
   return user;
 }
 export const priceRowSchema = z.object({id:z.string().uuid(),category:z.string().max(120),name:z.string().max(200),

@@ -108,9 +108,9 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
 
   const roleDescriptions: Record<UserRole, string> = {
     admin: "Everything — users, settings, server admin, and all operations.",
-    yard_manager: "Full operations oversight; page access can be trimmed in Settings.",
-    scale_operator: "Scale desk: intake, tickets, cash drawer, customers, cameras.",
-    yard_employee: "Yard floor: dashboard, yard map, pull-a-part, containers.",
+    yard_manager: "Full operations oversight. Can view prices; an administrator changes them.",
+    scale_operator: "Scale desk: intake, tickets, cash drawer, customers, cameras, and pricing.",
+    yard_employee: "Yard floor: dashboard, yard map, pull-a-part, containers, and pricing.",
   };
 
   // At-a-glance effective permissions per role (respects Settings overrides).
