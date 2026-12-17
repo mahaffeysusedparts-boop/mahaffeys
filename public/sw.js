@@ -43,6 +43,7 @@ self.addEventListener("fetch", (event) => {
   if (
     url.pathname === "/api/state/since"
     || url.pathname.startsWith("/api/uploads/")
+    || url.pathname.startsWith("/api/cat-images/")
     || url.pathname.startsWith("/api/cameras/")
   ) return;
 

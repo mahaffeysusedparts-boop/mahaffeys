@@ -9,10 +9,11 @@ import { MetalPriceList } from '@/components/pricing/MetalPriceList';
 import { useMetalPriceLayout } from '@/hooks/useMetalPriceLayout';
 import { layoutFromGroups, resolveMetalPriceGroups } from '@/utils/metalPriceLayout';
 import { canEditPrices } from '@/utils/stateAccess';
+import { buildCatCodeDraft } from '@/utils/catCodeLookup';
+import { CatCodeRegistry } from '@/components/pricing/CatCodeRegistry';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import {
@@ -41,11 +42,8 @@ import {
   TrendingUp,
   RotateCcw,
   Sparkles,
-  Search,
   Trash2,
   Star,
-  ListPlus,
-  Pencil,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -96,8 +94,6 @@ export default function PricingPage({ embedded = false, section = 'scrap' }: { e
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
   }, [canEdit]);
 
-  // Search & Filters for Cat Codes
-  const [catSearch, setCatSearch] = useState('');
   const [addCatModalOpen, setAddCatModalOpen] = useState(false);
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [catDeleteTarget, setCatDeleteTarget] = useState<CatalyticConverterCode | null>(null);
@@ -123,6 +119,7 @@ export default function PricingPage({ embedded = false, section = 'scrap' }: { e
   const [newPdGrams, setNewPdGrams] = useState(1.8);
   const [newRhGrams, setNewRhGrams] = useState(0.3);
   const [newVal, setNewVal] = useState(180);
+  const [newImageUrl, setNewImageUrl] = useState('');
 
   // Editing states
   const handleMetalRateChange = (id: string, newRate: number) => {
@@ -294,6 +291,7 @@ export default function PricingPage({ embedded = false, section = 'scrap' }: { e
     setNewPdGrams(1.8);
     setNewRhGrams(0.3);
     setNewVal(180);
+    setNewImageUrl('');
     setAddCatModalOpen(true);
   };
 
@@ -306,6 +304,7 @@ export default function PricingPage({ embedded = false, section = 'scrap' }: { e
     setNewPdGrams(cat.pdGrams);
     setNewRhGrams(cat.rhGrams);
     setNewVal(cat.avgMarketValue);
+    setNewImageUrl(cat.imageUrl ?? '');
     setAddCatModalOpen(true);
   };
 
@@ -325,18 +324,23 @@ export default function PricingPage({ embedded = false, section = 'scrap' }: { e
       toast.error(`Converter code ${code} is already on the list`);
       return;
     }
-    const saved: CatalyticConverterCode = {
-      id: editingCatId ?? `cat-${Date.now()}`,
+    const previous = editingCatId ? existing.find((entry) => entry.id === editingCatId) ?? null : null;
+    const drafted = buildCatCodeDraft(previous, {
       code,
-      make: newMake.trim() || 'Unknown',
+      make: newMake,
       category: newCategory,
       ptGrams: newPtGrams,
       pdGrams: newPdGrams,
       rhGrams: newRhGrams,
       avgMarketValue: Math.round(newVal * 100) / 100,
-      notes: editingCatId ? existing.find((entry) => entry.id === editingCatId)?.notes : 'Added from Cat Pricing',
-      photoUrl: editingCatId ? existing.find((entry) => entry.id === editingCatId)?.photoUrl : undefined,
-    };
+      notes: previous ? (previous.notes ?? '') : 'Added from Cat Pricing',
+      imageUrl: newImageUrl,
+    });
+    if ('error' in drafted) {
+      toast.error(drafted.error);
+      return;
+    }
+    const saved = drafted.entry;
     const updated = editingCatId
       ? existing.map((entry) => (entry.id === editingCatId ? saved : entry))
       : [saved, ...existing];
@@ -346,6 +350,7 @@ export default function PricingPage({ embedded = false, section = 'scrap' }: { e
     setEditingCatId(null);
     toast.success(editingCatId ? `Updated converter code ${saved.code}` : `Added converter code ${saved.code}`);
     setNewCode('');
+    setNewImageUrl('');
   };
 
   const handleDeleteCatCode = () => {
@@ -370,13 +375,6 @@ export default function PricingPage({ embedded = false, section = 'scrap' }: { e
       toast.info('All common OEM codes are already in your registry');
     }
   };
-
-  const filteredCatCodes = catCodes.filter(
-    (c) =>
-      c.code.toLowerCase().includes(catSearch.toLowerCase()) ||
-      c.make.toLowerCase().includes(catSearch.toLowerCase()) ||
-      c.category.toLowerCase().includes(catSearch.toLowerCase())
-  );
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
@@ -559,114 +557,14 @@ export default function PricingPage({ embedded = false, section = 'scrap' }: { e
         )}
 
         {section === 'cats' && (
-          <div className="space-y-6">
-            {/* Main Table & Search */}
-            <Card className="bg-slate-900 border-slate-800 text-white shadow-xl overflow-hidden">
-              <CardHeader className="py-4 px-6 bg-slate-950/60 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <CardTitle className="text-base font-bold text-white flex items-center gap-2">
-                    <Sparkles className="w-5 h-5 text-purple-400" /> Catalytic Converter OEM Stamped Code Registry ({catCodes.length})
-                  </CardTitle>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Search stamped shell numbers to estimate precious metal assay content and statutory market valuation.
-                  </p>
-                </div>
-
-                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
-                  <div className="relative min-w-[16rem] flex-1">
-                    <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-slate-400" />
-                    <Input
-                      aria-label="Search converter codes"
-                      placeholder="Search code, make, or category"
-                      value={catSearch}
-                      onChange={(e) => setCatSearch(e.target.value)}
-                      className="h-11 border-slate-700 bg-slate-950 pl-10 text-base text-white"
-                    />
-                  </div>
-                  {canEdit && (
-                    <>
-                      <Button onClick={handleSyncCommonCodes} variant="outline" className="h-11 rounded-xl border-slate-700 bg-slate-800 text-purple-200 hover:bg-slate-700">
-                        <ListPlus className="mr-1 h-4 w-4" /> Sync Common Codes
-                      </Button>
-                      <Button onClick={openAddCat} className="h-11 rounded-xl bg-purple-600 font-semibold text-white hover:bg-purple-500">
-                        <Plus className="mr-1 h-4 w-4" /> Add Converter Code
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </CardHeader>
-
-              <CardContent className="p-0">
-                <div className="grid gap-3 p-3 lg:hidden">
-                  {filteredCatCodes.map((cat) => (
-                    <article key={cat.id} className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="break-all font-mono text-base font-bold text-purple-300">{cat.code}</p>
-                          <p className="mt-1 text-sm font-semibold text-white">{cat.make}</p>
-                          <p className="text-xs text-slate-400">{cat.category}</p>
-                        </div>
-                        <p className="text-right text-lg font-black text-emerald-300">{money(cat.avgMarketValue)}</p>
-                      </div>
-                      <dl className="mt-3 grid grid-cols-3 gap-2 text-center text-sm">
-                        <div className="rounded-lg bg-slate-900 p-2"><dt className="text-xs text-slate-400">Pt</dt><dd className="font-bold text-purple-200">{cat.ptGrams}g</dd></div>
-                        <div className="rounded-lg bg-slate-900 p-2"><dt className="text-xs text-slate-400">Pd</dt><dd className="font-bold text-sky-200">{cat.pdGrams}g</dd></div>
-                        <div className="rounded-lg bg-slate-900 p-2"><dt className="text-xs text-slate-400">Rh</dt><dd className="font-bold text-emerald-200">{cat.rhGrams}g</dd></div>
-                      </dl>
-                      {cat.notes && <p className="mt-2 text-xs text-slate-400">{cat.notes}</p>}
-                      {canEdit && (
-                        <div className="mt-3 flex gap-2">
-                          <Button onClick={() => openEditCat(cat)} variant="outline" className="h-11 flex-1 rounded-xl border-slate-700 bg-slate-900 text-white"><Pencil className="mr-1 h-4 w-4" /> Edit</Button>
-                          <Button onClick={() => setCatDeleteTarget(cat)} variant="outline" className="h-11 flex-1 rounded-xl border-red-900 bg-red-950 text-red-200"><Trash2 className="mr-1 h-4 w-4" /> Delete</Button>
-                        </div>
-                      )}
-                    </article>
-                  ))}
-                  {filteredCatCodes.length === 0 && <p className="px-2 py-8 text-center text-sm text-slate-400">No converter codes match “{catSearch}”.</p>}
-                </div>
-                <div className="hidden overflow-x-auto lg:block">
-                <table className="w-full min-w-[880px] text-left text-sm">
-                  <thead className="bg-slate-950 text-slate-300">
-                    <tr>
-                      <th className="p-3">OEM code</th>
-                      <th className="p-3">Make</th>
-                      <th className="p-3">Category</th>
-                      <th className="p-3">Pt</th>
-                      <th className="p-3">Pd</th>
-                      <th className="p-3">Rh</th>
-                      <th className="p-3 text-right">Estimated payout</th>
-                      {canEdit && <th className="p-3 text-right">Actions</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredCatCodes.map((cat) => (
-                      <tr key={cat.id} className="border-t border-slate-800">
-                        <td className="p-3 font-mono font-bold tracking-wide text-purple-300">{cat.code}</td>
-                        <td className="p-3 font-semibold text-white">{cat.make}{cat.notes && <span className="mt-1 block text-xs font-normal text-slate-400">{cat.notes}</span>}</td>
-                        <td className="p-3"><Badge variant="outline" className="border-slate-700 text-slate-200">{cat.category}</Badge></td>
-                        <td className="p-3 font-bold text-purple-200">{cat.ptGrams}g</td>
-                        <td className="p-3 font-bold text-sky-200">{cat.pdGrams}g</td>
-                        <td className="p-3 font-bold text-emerald-200">{cat.rhGrams}g</td>
-                        <td className="p-3 text-right font-mono text-base font-black text-emerald-300">{money(cat.avgMarketValue)}</td>
-                        {canEdit && (
-                          <td className="p-3 text-right">
-                            <Button onClick={() => openEditCat(cat)} variant="ghost" className="h-11 text-slate-200" aria-label={`Edit ${cat.code}`}><Pencil className="h-4 w-4" /></Button>
-                            <Button onClick={() => setCatDeleteTarget(cat)} variant="ghost" className="h-11 text-red-300" aria-label={`Delete ${cat.code}`}><Trash2 className="h-4 w-4" /></Button>
-                          </td>
-                        )}
-                      </tr>
-                    ))}
-                    {filteredCatCodes.length === 0 && (
-                      <tr>
-                        <td colSpan={canEdit ? 8 : 7} className="px-3 py-10 text-center text-slate-400">No converter codes match “{catSearch}”.</td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+          <CatCodeRegistry
+            codes={catCodes}
+            canEdit={canEdit}
+            onAdd={openAddCat}
+            onSync={handleSyncCommonCodes}
+            onEdit={openEditCat}
+            onDelete={setCatDeleteTarget}
+          />
         )}
 
       </main>
@@ -706,7 +604,7 @@ export default function PricingPage({ embedded = false, section = 'scrap' }: { e
                 <Label className="text-slate-300">Category</Label>
                 <select
                   value={newCategory}
-                  onChange={(e) => setNewCategory(e.target.value as any)}
+                  onChange={(e) => setNewCategory(e.target.value as CatalyticConverterCode['category'])}
                   className="w-full h-9 bg-slate-900 border border-slate-800 rounded-md text-xs text-white px-2 mt-1"
                 >
                   <option value="Domestic Large">Domestic Large</option>
@@ -758,6 +656,17 @@ export default function PricingPage({ embedded = false, section = 'scrap' }: { e
                 onChange={(e) => setNewVal(parseFloat(e.target.value) || 0)}
                 className="bg-slate-900 border-slate-800 text-emerald-400 font-bold text-xs mt-1 font-mono"
               />
+            </div>
+
+            <div>
+              <Label className="text-slate-300">Photo URL</Label>
+              <Input
+                value={newImageUrl}
+                onChange={(e) => setNewImageUrl(e.target.value)}
+                placeholder="/api/cat-images/17410-0P020.webp"
+                className="bg-slate-900 border-slate-800 text-white text-xs mt-1 font-mono"
+              />
+              <p className="mt-1 text-[10px] text-slate-500">Leave blank when there is no photo. The list shows N/A.</p>
             </div>
           </div>
 

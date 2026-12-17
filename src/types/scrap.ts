@@ -129,6 +129,8 @@ export interface CatalyticConverterCode {
   rhGrams: number;
   avgMarketValue: number;
   notes?: string;
+  /** Optional converter photo. Rows saved before photos omit this field. */
+  imageUrl?: string;
   photoUrl?: string;
 }
 
