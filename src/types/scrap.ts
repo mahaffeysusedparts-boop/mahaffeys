@@ -171,8 +171,8 @@ export interface PullYardVehicle {
   vinLast6?: string;
   stockNumber?: string;
   paymentMethod?: string;
-  /** Paper-log condition. Hold and Crush stay off the public pull-a-part listing. */
-  logCondition?: 'yard' | 'crush' | 'hold';
+  /** Paper-log condition. Front, Hold, and Crush stay off the public pull-a-part listing. */
+  logCondition?: 'yard' | 'front' | 'crush' | 'hold';
   engineSizeLiters?: number;
   engineCylinders?: number;
   engineModel?: string;

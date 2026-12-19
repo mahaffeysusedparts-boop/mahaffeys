@@ -29,7 +29,7 @@ export const logSheetRowSchema = z.object({
   make: z.string().max(80),
   model: z.string().max(80),
   vinLast6: z.string().max(12),
-  condition: z.enum(['yard', 'crush', 'hold', '']),
+  condition: z.enum(['yard', 'front', 'crush', 'hold', '']),
   seller: z.string().max(200),
   paymentMethod: z.string().max(80),
   confidence: z.number().min(0).max(1).default(1),
@@ -62,12 +62,13 @@ export function buildVehicleFromLogRow(row: ParsedLogSheetRow, user: PublicUser,
     }
   }
   if (reviewed.condition === 'hold') notes.push('Paper log marked Hold. Hidden from the public pull-a-part inventory.');
+  if (reviewed.condition === 'front') notes.push('Paper log marked Front. Hidden from the public pull-a-part inventory.');
   return {
     id: `veh-log-${randomUUID()}`,
     section: sectionForVehicleMake(reviewed.make),
     year: reviewed.year,
     make: reviewed.make,
-    model: reviewed.model,
+    model: reviewed.model || 'Unknown',
     color: 'Unknown',
     vin: vehicleVinFromLogRow(reviewed),
     vinLast6: reviewed.vinLast6 || undefined,
@@ -92,7 +93,7 @@ export async function importLogSheetRows(client: PoolClient, rows: ParsedLogShee
   const reviewed = applyDuplicateFlags(rows.map((row) => ({ ...row, include: row.include !== false })), existing);
   const selected = reviewed.filter((row, index) => rows[index]?.include !== false);
   if (!selected.length) throw createError({ statusCode: 400, statusMessage: 'Select at least one reviewed row to import.' });
-  const blocked = selected.filter((row) => row.duplicateExisting || row.duplicateOnSheet || !row.stockNumber || !row.year || !row.make || !row.model || !row.condition);
+  const blocked = selected.filter((row) => row.duplicateExisting || row.duplicateOnSheet || !row.stockNumber || !row.year || !row.make || !row.condition);
   if (blocked.length) throw createError({ statusCode: 409, statusMessage: `Cannot import ${blocked.map((row) => row.stockNumber || 'a row').join(', ')}. Fix missing fields or duplicate stock numbers first.` });
   const seen = new Set(existing.map(normalizeStockNumber));
   const imported: PullYardVehicle[] = [];

@@ -9,6 +9,7 @@ import {
   extractJsonObject,
   parseLogSheetLines,
   parseVisionLogSheetPayload,
+  scoreParsedLogSheetRows,
 } from '../../src/utils/vehicleLogSheet';
 import type { LogSheetParseResult, LogSheetVisionStatus, ParsedLogSheetRow } from '../../src/types/vehicleLogSheet';
 
@@ -21,18 +22,30 @@ export const VISION_CONFIG_MESSAGE = 'Handwritten or scanned log sheets need a v
 type PageImage = { page: number; bytes: Buffer; mimeType: 'image/png' | 'image/jpeg' | 'image/webp' };
 
 export function visionApiKey() {
-  return (process.env.NITRO_VISION_API_KEY || process.env.OPENAI_API_KEY || process.env.XAI_API_KEY || '').trim();
+  return (process.env.NITRO_VISION_API_KEY || process.env.XAI_API_KEY || process.env.OPENAI_API_KEY || '').trim();
+}
+
+export function usingXaiVision() {
+  return Boolean(process.env.XAI_API_KEY?.trim()) && !process.env.NITRO_VISION_API_KEY?.trim();
 }
 
 export function visionApiUrl() {
   if (process.env.NITRO_VISION_API_URL?.trim()) return process.env.NITRO_VISION_API_URL.trim().replace(/\/$/, '');
-  if (!process.env.NITRO_VISION_API_KEY && !process.env.OPENAI_API_KEY && process.env.XAI_API_KEY) return 'https://api.x.ai/v1';
+  if (usingXaiVision() || visionApiUrlLooksLikeXai()) return 'https://api.x.ai/v1';
   return 'https://api.openai.com/v1';
+}
+
+function visionApiUrlLooksLikeXai() {
+  return Boolean(process.env.XAI_API_KEY?.trim()) && !process.env.OPENAI_API_KEY?.trim() && !process.env.NITRO_VISION_API_KEY?.trim();
 }
 
 export function visionApiModel() {
   if (process.env.NITRO_VISION_MODEL?.trim()) return process.env.NITRO_VISION_MODEL.trim();
-  return visionApiUrl().includes('x.ai') ? 'grok-2-vision-latest' : 'gpt-4o-mini';
+  return visionApiUrl().includes('x.ai') ? 'grok-4.7' : 'gpt-4o-mini';
+}
+
+export function visionChatCompletionsUrl() {
+  return `${visionApiUrl()}/chat/completions`;
 }
 
 export function logSheetVisionStatus(): LogSheetVisionStatus {
@@ -44,10 +57,10 @@ export function logSheetVisionStatus(): LogSheetVisionStatus {
     visionApiConfigured,
     visionWorkerConfigured,
     ocrFallbackReady: true,
-    envVars: ['NITRO_VISION_API_KEY', 'NITRO_VISION_API_URL', 'NITRO_VISION_MODEL', 'NITRO_VISION_WORKER_URL'],
+    envVars: ['NITRO_VISION_API_KEY', 'XAI_API_KEY', 'OPENAI_API_KEY', 'NITRO_VISION_API_URL', 'NITRO_VISION_MODEL', 'NITRO_VISION_WORKER_URL'],
     message: visionApiConfigured
-      ? `Vision API ready (${visionApiModel()}). Scanned PDFs and photos will be read with that model.`
-      : `No NITRO_VISION_API_KEY is set. Text PDFs still work. Scanned sheets will try the local vision worker (${process.env.NITRO_VISION_WORKER_URL || 'http://vision-worker:8000'}) and then on-server OCR.`,
+      ? `Vision API ready (${visionApiModel()} at ${visionChatCompletionsUrl()}). Scanned PDFs and photos will be read with that model.`
+      : `No NITRO_VISION_API_KEY, XAI_API_KEY, or OPENAI_API_KEY is set. Text PDFs still work. Scanned sheets will try the local vision worker (${process.env.NITRO_VISION_WORKER_URL || 'http://vision-worker:8000'}) and then on-server OCR.`,
   };
 }
 
@@ -123,22 +136,27 @@ async function renderPdfPages(bytes: Buffer): Promise<PageImage[]> {
   }
 }
 
-const VISION_PROMPT = `You are reading a salvage-yard paper vehicle inventory log sheet. Extract EVERY vehicle row from this page.
+export const VISION_PROMPT = `You are reading Mahaffey's handwritten or printed paper vehicle inventory log sheet.
+The printed columns are exactly: STICKER#, DATE (MM-DD-YY), YR, MAKE/MODEL, VIN (6), CONDITION, PUR FROM, PYMT CASH/CHK.
+The scan may be rotated 90 degrees counterclockwise, with headers running vertically along the left edge. Read the sheet in the orientation where those headers are upright.
 Return JSON only, no markdown:
-{"rows":[{"stockNumber":"","dateIn":"","year":0,"make":"","model":"","vinLast6":"","condition":"yard|crush|hold","seller":"","paymentMethod":"","confidence":0.0,"fieldConfidence":{"stockNumber":0.0,"dateIn":0.0,"year":0.0,"make":0.0,"model":0.0,"vinLast6":0.0,"condition":0.0,"seller":0.0,"paymentMethod":0.0}}]}
+{"rows":[{"stockNumber":"","dateIn":"","year":0,"make":"","model":"","vinLast6":"","condition":"yard|front|crush|hold|","seller":"","paymentMethod":"","confidence":0.0,"fieldConfidence":{"stockNumber":0.0,"dateIn":0.0,"year":0.0,"make":0.0,"model":0.0,"vinLast6":0.0,"condition":0.0,"seller":0.0,"paymentMethod":0.0}}]}
 Rules:
-- condition must be yard, crush, or hold.
-- dateIn should be YYYY-MM-DD when readable.
-- vinLast6 is the last 6 VIN characters.
-- seller is who the car came from.
-- paymentMethod is how they were paid (Cash, Check, Zelle, etc).
+- stockNumber is STICKER#.
+- dateIn should be YYYY-MM-DD when readable. DATE is usually MM-DD-YY.
+- YR is often 2 digits: 89=1989, 77=1977, 00=2000, 17=2017.
+- MAKE/MODEL may omit the make (F-150 = Ford F-150, Transit Connect = Ford Transit Connect), reverse order (S10 Chevy = Chevrolet S10), be make-only (Buick), or contain typos (Catillac = Cadillac).
+- vinLast6 is VIN (6). N/A or blank is allowed; return an empty string.
+- condition must be yard, front, crush, or hold. If CONDITION is blank, return "".
+- seller is PUR FROM.
+- paymentMethod is free text from PYMT CASH/CHK. Keep values like CK, CK 1734, BB, Free, Shannon, or blank exactly.
 - Use confidence 0-1. If handwriting is unclear, still guess but lower the confidence.
-- Skip blank lines and column headers.`;
+- Skip blank lines and the printed header row. Extract EVERY vehicle row.`;
 
 async function readWithVisionApi(image: PageImage): Promise<ParsedLogSheetRow[]> {
   const key = visionApiKey();
   if (!key) throw missingVisionError();
-  const response = await fetch(`${visionApiUrl()}/chat/completions`, {
+  const response = await fetch(visionChatCompletionsUrl(), {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -186,7 +204,38 @@ async function readWithTesseract(image: PageImage): Promise<ParsedLogSheetRow[]>
   }
 }
 
-async function readPageImage(image: PageImage): Promise<{ rows: ParsedLogSheetRow[]; source: LogSheetParseResult['source'] }> {
+export async function imageSize(bytes: Buffer) {
+  const { loadImage } = await import('@napi-rs/canvas');
+  const image = await loadImage(bytes);
+  return { width: image.width, height: image.height };
+}
+
+export function shouldRotateSidewaysScan(width: number, height: number) {
+  return height > width * 1.05;
+}
+
+export async function rotateImageClockwise(bytes: Buffer): Promise<Buffer> {
+  const { createCanvas, loadImage } = await import('@napi-rs/canvas');
+  const image = await loadImage(bytes);
+  const canvas = createCanvas(image.height, image.width);
+  const context = canvas.getContext('2d');
+  context.translate(canvas.width, 0);
+  context.rotate(Math.PI / 2);
+  context.drawImage(image, 0, 0);
+  return canvas.toBuffer('image/png');
+}
+
+async function orientLogSheetImage(image: PageImage): Promise<PageImage> {
+  try {
+    const size = await imageSize(image.bytes);
+    if (!shouldRotateSidewaysScan(size.width, size.height)) return image;
+    return { ...image, bytes: await rotateImageClockwise(image.bytes), mimeType: 'image/png' };
+  } catch {
+    return image;
+  }
+}
+
+async function readOrientedImage(image: PageImage): Promise<{ rows: ParsedLogSheetRow[]; source: LogSheetParseResult['source'] }> {
   if (visionApiKey()) {
     try { return { rows: await readWithVisionApi(image), source: 'vision-api' }; }
     catch (error) {
@@ -201,6 +250,24 @@ async function readPageImage(image: PageImage): Promise<{ rows: ParsedLogSheetRo
     const rows = await readWithTesseract(image);
     if (rows.length) return { rows, source: 'ocr' };
   } catch { /* handled below */ }
+  return { rows: [], source: visionApiKey() ? 'vision-api' : 'ocr' };
+}
+
+async function readPageImage(image: PageImage): Promise<{ rows: ParsedLogSheetRow[]; source: LogSheetParseResult['source'] }> {
+  const oriented = await orientLogSheetImage(image);
+  const primary = await readOrientedImage(oriented);
+  if (scoreParsedLogSheetRows(primary.rows) > 0) return primary;
+  if (oriented.bytes !== image.bytes) {
+    const original = await readOrientedImage(image);
+    if (scoreParsedLogSheetRows(original.rows) > scoreParsedLogSheetRows(primary.rows)) return original;
+  } else {
+    try {
+      const rotated = { ...image, bytes: await rotateImageClockwise(image.bytes), mimeType: 'image/png' as const };
+      const alternate = await readOrientedImage(rotated);
+      if (scoreParsedLogSheetRows(alternate.rows) > scoreParsedLogSheetRows(primary.rows)) return alternate;
+    } catch { /* keep the first orientation */ }
+  }
+  if (primary.rows.length) return primary;
   if (!visionApiKey()) throw missingVisionError();
   throw createError({ statusCode: 422, statusMessage: 'The sheet could not be read. Try a clearer photo, or enter the rows manually after upload.' });
 }

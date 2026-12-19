@@ -1,19 +1,44 @@
 import type { PullYardVehicle, PullYardVehicleStatus } from '../types/scrap';
 import type { LogSheetCondition, LogSheetFieldConfidence, ParsedLogSheetRow } from '../types/vehicleLogSheet';
 
-export const LOG_SHEET_CONDITIONS: LogSheetCondition[] = ['yard', 'crush', 'hold'];
+export const LOG_SHEET_CONDITIONS: LogSheetCondition[] = ['yard', 'front', 'crush', 'hold'];
 export const LOW_CONFIDENCE = 0.7;
-export const REQUIRED_LOG_SHEET_FIELDS = ['stockNumber', 'year', 'make', 'model', 'condition'] as const;
+export const REQUIRED_LOG_SHEET_FIELDS = ['stockNumber', 'year', 'make', 'condition'] as const;
 
-const PAYMENT_ALIASES: Array<[RegExp, string]> = [
-  [/\bcash\b/i, 'Cash'],
-  [/\bcheck\b|\bcheque\b|\bchk\b/i, 'Check'],
-  [/\bzelle\b/i, 'Zelle'],
-  [/\bvenmo\b/i, 'Venmo'],
-  [/\bcash\s*app\b/i, 'Cash App'],
-  [/\bpaypal\b/i, 'PayPal'],
-  [/\bcard\b|\bcredit\b|\bdebit\b/i, 'Card'],
-  [/\bach\b|\bwire\b|\btransfer\b/i, 'Transfer'],
+const MAKE_ALIASES: Record<string, string> = {
+  chevy: 'Chevrolet', chevrolet: 'Chevrolet', gm: 'Chevrolet',
+  catillac: 'Cadillac', cadillac: 'Cadillac', caddy: 'Cadillac',
+  ford: 'Ford', lincoln: 'Lincoln', mercury: 'Mercury',
+  buick: 'Buick', gmc: 'GMC', pontiac: 'Pontiac', olds: 'Oldsmobile', oldsmobile: 'Oldsmobile',
+  dodge: 'Dodge', chrysler: 'Chrysler', jeep: 'Jeep', ram: 'Ram', plymouth: 'Plymouth',
+  toyota: 'Toyota', honda: 'Honda', nissan: 'Nissan', mazda: 'Mazda', subaru: 'Subaru',
+  hyundai: 'Hyundai', kia: 'Kia', mitsubishi: 'Mitsubishi', lexus: 'Lexus', acura: 'Acura',
+  bmw: 'BMW', mercedes: 'Mercedes', audi: 'Audi', volkswagen: 'Volkswagen', vw: 'Volkswagen',
+  volvo: 'Volvo', porsche: 'Porsche',
+};
+
+const IMPLIED_MAKE_MODELS: Array<{ pattern: RegExp; make: string; model: string }> = [
+  { pattern: /^f-?150$/i, make: 'Ford', model: 'F-150' },
+  { pattern: /^f-?250$/i, make: 'Ford', model: 'F-250' },
+  { pattern: /^f-?350$/i, make: 'Ford', model: 'F-350' },
+  { pattern: /^transit\s*connect$/i, make: 'Ford', model: 'Transit Connect' },
+  { pattern: /^transit$/i, make: 'Ford', model: 'Transit' },
+  { pattern: /^ranger$/i, make: 'Ford', model: 'Ranger' },
+  { pattern: /^explorer$/i, make: 'Ford', model: 'Explorer' },
+  { pattern: /^escape$/i, make: 'Ford', model: 'Escape' },
+  { pattern: /^mustang$/i, make: 'Ford', model: 'Mustang' },
+  { pattern: /^silverado$/i, make: 'Chevrolet', model: 'Silverado' },
+  { pattern: /^s-?10$/i, make: 'Chevrolet', model: 'S10' },
+  { pattern: /^colorado$/i, make: 'Chevrolet', model: 'Colorado' },
+  { pattern: /^malibu$/i, make: 'Chevrolet', model: 'Malibu' },
+  { pattern: /^impala$/i, make: 'Chevrolet', model: 'Impala' },
+  { pattern: /^camry$/i, make: 'Toyota', model: 'Camry' },
+  { pattern: /^corolla$/i, make: 'Toyota', model: 'Corolla' },
+  { pattern: /^tacoma$/i, make: 'Toyota', model: 'Tacoma' },
+  { pattern: /^civic$/i, make: 'Honda', model: 'Civic' },
+  { pattern: /^accord$/i, make: 'Honda', model: 'Accord' },
+  { pattern: /^altima$/i, make: 'Nissan', model: 'Altima' },
+  { pattern: /^brougham$/i, make: 'Cadillac', model: 'Brougham' },
 ];
 
 export function newLogSheetRowId() {
@@ -24,15 +49,32 @@ export function normalizeStockNumber(value: string) {
   return value.trim().toUpperCase().replace(/\s+/g, '');
 }
 
+export function isBlankVin(value: string) {
+  const text = value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return !text || text === 'NA' || text === 'NONE' || text === 'NOVIN';
+}
+
 export function normalizeVinLast6(value: string) {
+  if (isBlankVin(value)) return '';
   return value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(-6);
+}
+
+export function expandLogSheetYear(value: number | string | null | undefined): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const year = typeof value === 'number' ? value : Number(String(value).trim());
+  if (!Number.isFinite(year)) return null;
+  const whole = Math.trunc(year);
+  if (whole >= 1950 && whole <= 2100) return whole;
+  if (whole >= 0 && whole <= 99) return whole >= 50 ? 1900 + whole : 2000 + whole;
+  return null;
 }
 
 export function parseLogSheetCondition(value: string): LogSheetCondition | '' {
   const text = value.trim().toLowerCase();
   if (!text) return '';
   if (/\b(crush|crushed|bail|scrap)\b/.test(text) || text === 'c') return 'crush';
-  if (/\b(hold|held|pending|wait)\b/.test(text) || text === 'h') return 'hold';
+  if (/\b(hold|held|wait)\b/.test(text) || text === 'h') return 'hold';
+  if (/\b(front|frt)\b/.test(text)) return 'front';
   if (/\b(yard|available|pull|ready)\b/.test(text) || text === 'y') return 'yard';
   return '';
 }
@@ -62,20 +104,48 @@ function validDate(year: number, month: number, day: number) {
   return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+function canonicalMake(value: string) {
+  const key = value.trim().toLowerCase().replace(/[^a-z]/g, '');
+  return MAKE_ALIASES[key] || value.trim();
+}
+
+export function normalizeMakeModel(makeModel: string, makeHint = '', modelHint = ''): { make: string; model: string } {
+  const combined = (makeModel || `${makeHint} ${modelHint}`).trim().replace(/\s+/g, ' ');
+  if (!combined) return { make: canonicalMake(makeHint), model: modelHint.trim() };
+  const implied = IMPLIED_MAKE_MODELS.find((entry) => entry.pattern.test(combined));
+  if (implied) return { make: implied.make, model: implied.model };
+
+  const tokens = combined.split(' ');
+  const lastMake = canonicalMake(tokens[tokens.length - 1] || '');
+  if (tokens.length >= 2 && MAKE_ALIASES[tokens[tokens.length - 1].toLowerCase().replace(/[^a-z]/g, '')]) {
+    return { make: lastMake, model: tokens.slice(0, -1).join(' ') };
+  }
+  const firstMakeKey = tokens[0]?.toLowerCase().replace(/[^a-z]/g, '') || '';
+  if (MAKE_ALIASES[firstMakeKey]) {
+    return { make: MAKE_ALIASES[firstMakeKey], model: tokens.slice(1).join(' ') };
+  }
+  if (tokens.length === 1) {
+    const onlyImplied = IMPLIED_MAKE_MODELS.find((entry) => entry.pattern.test(tokens[0]));
+    if (onlyImplied) return { make: onlyImplied.make, model: onlyImplied.model };
+    return { make: canonicalMake(tokens[0]), model: '' };
+  }
+  return { make: canonicalMake(tokens[0]), model: tokens.slice(1).join(' ') };
+}
+
 export function parseYearMakeModel(value: string): { year: number | null; make: string; model: string } {
   const text = value.trim().replace(/\s+/g, ' ');
-  const match = text.match(/\b((?:19|20)\d{2}|\d{2})\b\s+([A-Za-z][A-Za-z0-9\-]+)\s+(.+)/);
-  if (!match) return { year: null, make: '', model: text };
-  let year = Number(match[1]);
-  if (year < 100) year += year >= 50 ? 1900 : 2000;
-  return { year: year >= 1950 && year <= 2100 ? year : null, make: match[2], model: match[3].trim() };
+  const match = text.match(/\b((?:19|20)\d{2}|\d{2})\b\s+(.+)/);
+  if (!match) {
+    const normalized = normalizeMakeModel(text);
+    return { year: null, make: normalized.make, model: normalized.model };
+  }
+  const year = expandLogSheetYear(match[1]);
+  const normalized = normalizeMakeModel(match[2]);
+  return { year, make: normalized.make, model: normalized.model };
 }
 
 export function normalizePaymentMethod(value: string) {
-  const text = value.trim();
-  if (!text) return '';
-  for (const [pattern, label] of PAYMENT_ALIASES) if (pattern.test(text)) return label;
-  return text.slice(0, 80);
+  return value.trim().slice(0, 80);
 }
 
 export function sectionForVehicleMake(make: string): PullYardVehicle['section'] {
@@ -95,7 +165,8 @@ export function mapLogConditionToStatus(condition: LogSheetCondition): PullYardV
 }
 
 export function isPublicYardVehicle(vehicle: Pick<PullYardVehicle, 'status' | 'logCondition'>) {
-  return vehicle.status !== 'CRUSHED' && vehicle.logCondition !== 'hold' && vehicle.logCondition !== 'crush';
+  if (vehicle.status !== 'AVAILABLE') return false;
+  return vehicle.logCondition !== 'front' && vehicle.logCondition !== 'hold' && vehicle.logCondition !== 'crush';
 }
 
 export function emptyLogSheetRow(page = 1): ParsedLogSheetRow {
@@ -121,13 +192,14 @@ export function emptyLogSheetRow(page = 1): ParsedLogSheetRow {
 }
 
 export function reviewLogSheetRow(row: ParsedLogSheetRow): ParsedLogSheetRow {
+  const normalized = normalizeMakeModel(`${row.make} ${row.model}`.trim(), row.make, row.model);
   const next: ParsedLogSheetRow = {
     ...row,
     stockNumber: row.stockNumber.trim(),
     dateIn: parseLogSheetDate(row.dateIn) || row.dateIn.trim(),
-    year: row.year && Number.isFinite(row.year) ? Math.trunc(row.year) : null,
-    make: row.make.trim(),
-    model: row.model.trim(),
+    year: expandLogSheetYear(row.year),
+    make: normalized.make || row.make.trim(),
+    model: normalized.model,
     vinLast6: normalizeVinLast6(row.vinLast6),
     condition: parseLogSheetCondition(row.condition) || (LOG_SHEET_CONDITIONS.includes(row.condition as LogSheetCondition) ? row.condition as LogSheetCondition : ''),
     seller: row.seller.trim(),
@@ -135,16 +207,13 @@ export function reviewLogSheetRow(row: ParsedLogSheetRow): ParsedLogSheetRow {
     flags: [],
   };
   if (!next.stockNumber) next.flags.push('Missing stock number');
-  if (!next.year || next.year < 1950 || next.year > 2100) next.flags.push('Missing or invalid year');
+  if (!next.year) next.flags.push('Missing or invalid year');
   if (!next.make) next.flags.push('Missing make');
-  if (!next.model) next.flags.push('Missing model');
-  if (!next.condition) next.flags.push('Missing condition (Yard / Crush / Hold)');
+  if (!next.condition) next.flags.push('Missing condition (Yard / Front / Crush / Hold)');
   if (next.dateIn && !parseLogSheetDate(next.dateIn)) next.flags.push('Unreadable intake date');
   if (!next.dateIn) next.flags.push('Missing intake date');
   if (next.vinLast6 && next.vinLast6.length !== 6) next.flags.push('VIN last 6 should be 6 characters');
-  if (!next.vinLast6) next.flags.push('Missing last 6 of VIN');
   if (!next.seller) next.flags.push('Missing seller / source');
-  if (!next.paymentMethod) next.flags.push('Missing payment method');
   const confidences = Object.values(next.fieldConfidence).filter((value): value is number => typeof value === 'number');
   if (next.confidence > 0 && next.confidence < LOW_CONFIDENCE) next.flags.push('Low overall confidence');
   for (const [field, value] of Object.entries(next.fieldConfidence) as Array<[keyof LogSheetFieldConfidence, number | undefined]>) {
@@ -182,88 +251,128 @@ export function applyDuplicateFlags(rows: ParsedLogSheetRow[], existingStockNumb
 }
 
 export function rowIsImportable(row: ParsedLogSheetRow) {
-  return Boolean(row.include && row.stockNumber && row.year && row.make && row.model && row.condition && !row.duplicateExisting && !row.duplicateOnSheet);
+  return Boolean(row.include && row.stockNumber && row.year && row.make && row.condition && !row.duplicateExisting && !row.duplicateOnSheet);
 }
 
 function looksLikeHeader(line: string) {
   const text = line.toLowerCase();
-  return (text.includes('stock') && (text.includes('vin') || text.includes('make') || text.includes('year')))
-    || /stock\s*(number|#|no)/i.test(line);
+  return (text.includes('sticker') && (text.includes('vin') || text.includes('make') || text.includes('condition')))
+    || (text.includes('stock') && (text.includes('vin') || text.includes('make') || text.includes('year')))
+    || /stock\s*(number|#|no)|sticker\s*#|make\s*\/\s*model|pymt|pur from/i.test(line);
 }
 
 function splitColumns(line: string) {
-  if (line.includes('\t')) return line.split('\t').map((part) => part.trim()).filter(Boolean);
-  if (line.includes('|')) return line.split('|').map((part) => part.trim()).filter(Boolean);
-  if (/\s{2,}/.test(line)) return line.split(/\s{2,}/).map((part) => part.trim()).filter(Boolean);
+  if (line.includes('\t')) return line.split('\t').map((part) => part.trim());
+  if (line.includes('|')) return line.split('|').map((part) => part.trim());
+  if (/\s{2,}/.test(line)) return line.split(/\s{2,}/).map((part) => part.trim());
   return line.trim().split(/\s+/);
+}
+
+function parseRealSheetColumns(columns: string[], page: number): ParsedLogSheetRow | null {
+  if (columns.length < 4) return null;
+  const stockNumber = columns[0] || '';
+  const dateIn = columns[1] || '';
+  const yearToken = (columns[2] || '').trim();
+  const looksLikeRealSheet = /^\d{2}$/.test(yearToken) || (columns.length >= 8 && Boolean(parseLogSheetCondition(columns[5] || '')));
+  if (!looksLikeRealSheet || !/^\d{2}(?:\d{2})?$/.test(yearToken)) return null;
+  const year = expandLogSheetYear(yearToken);
+  if (!stockNumber || !year) return null;
+  let vinLast6 = '';
+  let condition: LogSheetCondition | '' = '';
+  let seller = '';
+  let paymentMethod = '';
+  let makeModel = columns[3] || '';
+  if (columns.length >= 8) {
+    makeModel = columns[3] || '';
+    vinLast6 = columns[4] || '';
+    condition = parseLogSheetCondition(columns[5] || '');
+    seller = columns[6] || '';
+    paymentMethod = columns.slice(7).join(' ');
+  } else {
+    const rest = columns.slice(4);
+    const conditionIndex = rest.findIndex((part) => Boolean(parseLogSheetCondition(part)));
+    if (conditionIndex >= 0) {
+      vinLast6 = rest.slice(0, conditionIndex).join(' ');
+      condition = parseLogSheetCondition(rest[conditionIndex] || '');
+      seller = rest[conditionIndex + 1] || '';
+      paymentMethod = rest.slice(conditionIndex + 2).join(' ');
+    } else {
+      vinLast6 = rest[0] || '';
+      seller = rest[1] || '';
+      paymentMethod = rest.slice(2).join(' ');
+    }
+  }
+  const normalized = normalizeMakeModel(makeModel);
+  return reviewLogSheetRow({
+    id: newLogSheetRowId(),
+    page,
+    stockNumber,
+    dateIn,
+    year,
+    make: normalized.make,
+    model: normalized.model,
+    vinLast6,
+    condition,
+    seller,
+    paymentMethod,
+    confidence: 0.86,
+    fieldConfidence: {},
+    flags: [],
+    include: true,
+    duplicateExisting: false,
+    duplicateOnSheet: false,
+  });
 }
 
 function parseLooseLine(line: string, page: number): ParsedLogSheetRow | null {
   const text = line.trim();
-  if (!text || looksLikeHeader(text) || text.length < 6) return null;
-  const conditionMatch = text.match(/\b(yard|crush(?:ed)?|hold|held)\b/i);
+  if (!text || looksLikeHeader(text) || text.length < 4) return null;
+  const columns = splitColumns(text).filter((part, index, all) => part || all.length >= 8);
+  const realSheet = parseRealSheetColumns(columns.filter(Boolean).length >= 4 ? columns : splitColumns(text), page);
+  if (realSheet && (realSheet.stockNumber && (realSheet.year || realSheet.make))) return realSheet;
+
+  const conditionMatch = text.match(/\b(yard|front|crush(?:ed)?|hold|held)\b/i);
   const dateMatch = text.match(/\b(\d{4}-\d{2}-\d{2}|\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4})\b/);
-  const yearMatch = text.match(/\b((?:19|20)\d{2})\b/);
-  const vinMatch = text.match(/\b([A-HJ-NPR-Z0-9]{6})\b/i);
-  const paymentMatch = text.match(/\b(cash|check|cheque|zelle|venmo|cash\s*app|paypal|card|ach|wire|transfer)\b/i);
+  const yearMatch = text.match(/\b((?:19|20)\d{2}|\d{2})\b/);
   const stockMatch = text.match(/\b([A-Z]{0,4}-?\d{2,8}|\d{2,8})\b/i);
   if (!stockMatch && !yearMatch && !conditionMatch) return null;
 
-  const columns = splitColumns(text);
-  let stockNumber = '';
-  let dateIn = dateMatch?.[1] ?? '';
-  let year: number | null = yearMatch ? Number(yearMatch[1]) : null;
-  let make = '';
-  let model = '';
-  let vinLast6 = vinMatch?.[1] ?? '';
-  let condition = parseLogSheetCondition(conditionMatch?.[1] ?? '');
-  let seller = '';
-  let paymentMethod = paymentMatch?.[1] ?? '';
-
   const tokens = text.split(/\s+/).filter(Boolean);
   const conditionIndex = tokens.findIndex((token) => Boolean(parseLogSheetCondition(token)));
+  let stockNumber = stockMatch?.[1] ?? '';
+  let dateIn = dateMatch?.[1] ?? '';
+  let year = expandLogSheetYear(yearMatch?.[1] ?? '') ;
+  let make = '';
+  let model = '';
+  let vinLast6 = '';
+  let condition = parseLogSheetCondition(conditionMatch?.[1] ?? '');
+  let seller = '';
+  let paymentMethod = '';
+
   if (conditionIndex >= 4) {
     stockNumber = tokens[0];
     dateIn = parseLogSheetDate(tokens[1]) || dateIn;
-    year = parseYearMakeModel(`${tokens[2]} ${tokens[3] || 'Make'} Model`).year || Number(tokens[2]) || year;
-    vinLast6 = normalizeVinLast6(tokens[conditionIndex - 1] || vinLast6);
+    year = expandLogSheetYear(tokens[2]) || year;
+    vinLast6 = tokens[conditionIndex - 1] || '';
     condition = parseLogSheetCondition(tokens[conditionIndex]) || condition;
-    const ymm = tokens.slice(3, conditionIndex - 1);
-    make = ymm[0] || '';
-    model = ymm.slice(1).join(' ');
+    const ymm = normalizeMakeModel(tokens.slice(3, conditionIndex - 1).join(' '));
+    make = ymm.make;
+    model = ymm.model;
     const tail = tokens.slice(conditionIndex + 1);
     if (tail.length === 1) seller = tail[0];
     else if (tail.length > 1) {
-      paymentMethod = tail[tail.length - 1];
-      seller = tail.slice(0, -1).join(' ');
-    }
-  } else if (columns.length >= 6) {
-    stockNumber = columns[0];
-    dateIn = parseLogSheetDate(columns[1]) || dateIn;
-    const ymm = parseYearMakeModel(columns[2] || '');
-    if (ymm.year) {
-      year = ymm.year; make = ymm.make; model = ymm.model;
-      vinLast6 = normalizeVinLast6(columns[3] || vinLast6);
-      condition = parseLogSheetCondition(columns[4] || '') || condition;
-      seller = columns[5] || '';
-      paymentMethod = columns[6] || paymentMethod;
-    } else {
-      year = Number(columns[2]) || year;
-      make = columns[3] || '';
-      model = columns[4] || '';
-      vinLast6 = normalizeVinLast6(columns[5] || vinLast6);
-      condition = parseLogSheetCondition(columns[6] || '') || condition;
-      seller = columns[7] || '';
-      paymentMethod = columns[8] || paymentMethod;
+      paymentMethod = tail.slice(-1)[0] === tail[tail.length - 1] && /^(ck|cash|chk)\b/i.test(tail[tail.length - 2] || '')
+        ? `${tail[tail.length - 2]} ${tail[tail.length - 1]}`
+        : tail[tail.length - 1];
+      seller = paymentMethod.includes(' ') ? tail.slice(0, -2).join(' ') : tail.slice(0, -1).join(' ');
     }
   }
 
-  if (!stockNumber) stockNumber = stockMatch?.[1] ?? '';
-  if ((!make || !model) && yearMatch) {
-    const afterYear = text.slice(text.indexOf(yearMatch[1]) + yearMatch[1].length).trim();
-    const ymm = parseYearMakeModel(`${yearMatch[1]} ${afterYear}`);
-    make = make || ymm.make;
-    model = model || ymm.model.split(/\b(?:yard|crush|hold|cash|check|zelle)\b/i)[0].trim();
+  if (!make) {
+    const ymm = parseYearMakeModel(text);
+    make = ymm.make;
+    model = ymm.model;
+    year = year || ymm.year;
   }
 
   return reviewLogSheetRow({
@@ -302,22 +411,24 @@ export function parseVisionLogSheetPayload(payload: unknown, page: number): Pars
     : [];
   return rows.map((raw) => {
     const row = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
-    const yearValue = row.year ?? row.Year;
-    const ymm = typeof row.yearMakeModel === 'string' ? parseYearMakeModel(row.yearMakeModel) : { year: null, make: '', model: '' };
+    const yearValue = row.year ?? row.yr ?? row.Year;
+    const makeModel = String(row.makeModel ?? row['make/model'] ?? '');
+    const ymm = makeModel ? parseYearMakeModel(makeModel) : typeof row.yearMakeModel === 'string' ? parseYearMakeModel(row.yearMakeModel) : { year: null, make: '', model: '' };
+    const normalized = normalizeMakeModel(makeModel || `${row.make ?? ymm.make ?? ''} ${row.model ?? ymm.model ?? ''}`);
     const fieldConfidence = (row.fieldConfidence && typeof row.fieldConfidence === 'object' ? row.fieldConfidence : {}) as LogSheetFieldConfidence;
     const confidence = typeof row.confidence === 'number' ? row.confidence : 0.8;
     return reviewLogSheetRow({
       id: newLogSheetRowId(),
       page: typeof row.page === 'number' ? row.page : page,
-      stockNumber: String(row.stockNumber ?? row.stock ?? ''),
+      stockNumber: String(row.stockNumber ?? row.sticker ?? row.stock ?? ''),
       dateIn: String(row.dateIn ?? row.date ?? row.intakeDate ?? ''),
-      year: typeof yearValue === 'number' ? yearValue : Number(yearValue) || ymm.year,
-      make: String(row.make ?? ymm.make ?? ''),
-      model: String(row.model ?? ymm.model ?? ''),
+      year: expandLogSheetYear(typeof yearValue === 'number' || typeof yearValue === 'string' ? yearValue : ymm.year),
+      make: normalized.make || String(row.make ?? ymm.make ?? ''),
+      model: normalized.model || String(row.model ?? ymm.model ?? ''),
       vinLast6: String(row.vinLast6 ?? row.vin ?? row.last6 ?? ''),
       condition: parseLogSheetCondition(String(row.condition ?? row.status ?? '')),
-      seller: String(row.seller ?? row.source ?? row.cameFrom ?? ''),
-      paymentMethod: String(row.paymentMethod ?? row.paid ?? row.payment ?? ''),
+      seller: String(row.seller ?? row.purFrom ?? row.source ?? row.cameFrom ?? ''),
+      paymentMethod: String(row.paymentMethod ?? row.pymt ?? row.paid ?? row.payment ?? ''),
       confidence,
       fieldConfidence,
       flags: [],
@@ -354,4 +465,8 @@ export function logSheetDateToIso(dateIn: string) {
 
 export function vehicleVinFromLogRow(row: Pick<ParsedLogSheetRow, 'vinLast6' | 'stockNumber'>) {
   return row.vinLast6 ? `LAST6-${row.vinLast6}` : `NO-VIN-${normalizeStockNumber(row.stockNumber) || 'UNKNOWN'}`;
+}
+
+export function scoreParsedLogSheetRows(rows: ParsedLogSheetRow[]) {
+  return rows.reduce((score, row) => score + (row.stockNumber ? 2 : 0) + (row.year ? 1 : 0) + (row.make ? 1 : 0) + (row.condition ? 1 : 0), 0);
 }

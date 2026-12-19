@@ -44,13 +44,16 @@ describe('log sheet bulk import', () => {
     expect(stored[0].stockNumber).toBe('1042');
   });
 
-  it('keeps Crush and Hold cars off the public yard listing', async () => {
+  it('keeps Front, Crush, and Hold cars off the public yard listing', async () => {
     const crush = buildVehicleFromLogRow(row({ stockNumber: '1044', condition: 'crush', dateIn: '2020-01-01' }), admin, { crushHoldEnabled: true, crushHoldDays: 30 });
     const hold = buildVehicleFromLogRow(row({ stockNumber: '1045', condition: 'hold' }), admin, { crushHoldEnabled: true, crushHoldDays: 30 });
+    const front = buildVehicleFromLogRow(row({ stockNumber: '1046', condition: 'front', vinLast6: 'N/A', paymentMethod: 'CK 1734' }), admin, { crushHoldEnabled: true, crushHoldDays: 30 });
     expect(crush.status).toBe('CRUSHED');
     expect(hold.status).toBe('PENDING');
+    expect(front).toMatchObject({ status: 'PENDING', logCondition: 'front', paymentMethod: 'CK 1734', vin: 'NO-VIN-1046' });
     expect(isPublicYardVehicle(crush)).toBe(false);
     expect(isPublicYardVehicle(hold)).toBe(false);
+    expect(isPublicYardVehicle(front)).toBe(false);
   });
 
   it('does not let a non-admin silently crush a car still inside the title-hold window', () => {

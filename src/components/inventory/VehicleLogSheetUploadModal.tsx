@@ -104,7 +104,7 @@ export const VehicleLogSheetUploadModal: React.FC<VehicleLogSheetUploadModalProp
 
         <div className="space-y-4 py-2 text-xs min-w-0 max-h-[calc(92vh-9rem)] overflow-y-auto overflow-x-hidden">
           <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-2">
-            <p className="text-slate-300">Upload a scanned PDF or a photo of the handwritten or printed inventory sheet. The app reads stock number, intake date, year/make/model, last 6 of VIN, Yard/Crush/Hold, seller, and payment method.</p>
+            <p className="text-slate-300">Upload a scanned PDF or a photo of the handwritten or printed inventory sheet. The app reads STICKER#, DATE, YR, MAKE/MODEL, VIN (6), CONDITION (Yard/Front/Crush/Hold), PUR FROM, and PYMT CASH/CHK. Sideways scans are rotated automatically.</p>
             {status && <p className={`rounded-lg border p-2 ${status.visionApiConfigured ? 'border-emerald-800 bg-emerald-950/40 text-emerald-100' : 'border-amber-800 bg-amber-950/40 text-amber-100'}`}>{status.message}</p>}
             {error && <p role="alert" className="rounded-lg border border-rose-800 bg-rose-950/50 p-2 text-rose-100">{error}</p>}
             <label className="cursor-pointer inline-flex items-center gap-1.5 bg-sky-600 hover:bg-sky-500 text-white font-extrabold text-xs px-4 py-2.5 rounded-lg">
@@ -161,6 +161,7 @@ export const VehicleLogSheetUploadModal: React.FC<VehicleLogSheetUploadModalProp
                           <select value={row.condition} onChange={(event) => updateRow(row.id, { condition: event.target.value as LogSheetCondition | '' })} className="h-8 bg-slate-900 border border-slate-800 rounded-md text-xs text-white px-2">
                             <option value="">Select</option>
                             <option value="yard">Yard</option>
+                            <option value="front">Front</option>
                             <option value="crush">Crush</option>
                             <option value="hold">Hold</option>
                           </select>

@@ -9,7 +9,6 @@ import {
 } from "@/types/scrap";
 import { useAuth } from "@/context/AuthContext";
 import { holdStatus, isCrushLocked, HoldOptions } from "@/utils/holdUtils";
-import { sameOriginMediaUrl } from "@/utils/mediaUrl";
 import { displayPersonName } from "@/utils/displayName";
 import { analyzeVinImage } from "@/services/aiVisionService";
 import { decodeVin, VinDecodeResult } from "@/services/vinService";
@@ -83,6 +82,7 @@ import { VehicleScannerDialog } from '@/components/inventory/VehicleScannerDialo
 import { BulkVehicleActionsDialog } from '@/components/inventory/BulkVehicleActionsDialog';
 import { VehicleWindowTag } from '@/components/inventory/VehicleWindowTag';
 import { VehicleDismantlingDialog } from '@/components/inventory/VehicleDismantlingDialog';
+import { VehiclePhotoSlot } from '@/components/inventory/VehiclePhotoSlot';
 
 export default function PullAPartPage() {
   const queryClient = useQueryClient();
@@ -776,11 +776,7 @@ export default function PullAPartPage() {
                           {/* Photo Thumbnail */}
                           <TableCell className="w-16 p-2">
                             <div className="w-12 h-10 rounded-lg bg-slate-950 overflow-hidden border border-slate-800 shrink-0 flex items-center justify-center">
-                              {v.photoUrl ? (
-                                <img src={sameOriginMediaUrl(v.photoUrl)} alt="Vehicle thumbnail" className="w-full h-full object-cover" />
-                              ) : (
-                                <Car className="w-5 h-5 text-slate-600" />
-                              )}
+                              <VehiclePhotoSlot photoUrl={v.photoUrl} alt="Vehicle thumbnail" className="h-full w-full" imgClassName="h-full w-full object-cover" />
                             </div>
                           </TableCell>
 
@@ -793,6 +789,9 @@ export default function PullAPartPage() {
                           <TableCell className="font-sans">
                             <Link to={`/yard-vehicles/${encodeURIComponent(v.id)}`} className="block rounded-md font-bold text-sky-200 underline-offset-4 hover:underline">{v.year} {v.make} {v.model}</Link>
                             <span className="text-[10px] text-slate-400 font-mono">{v.stockNumber ? `Stock ${v.stockNumber} · ` : ''}{v.vin}{v.vinLast6 && !v.vin.endsWith(v.vinLast6) ? ` · last 6 ${v.vinLast6}` : ''}</span>
+                            {v.logCondition === 'front' && <Badge className="mt-1 bg-sky-500/15 text-sky-200 border border-sky-500/40 text-[9px] font-mono">FRONT</Badge>}
+                            {v.logCondition === 'hold' && <Badge className="mt-1 bg-amber-500/15 text-amber-200 border border-amber-500/40 text-[9px] font-mono">HOLD</Badge>}
+                            {v.logCondition === 'crush' && <Badge className="mt-1 bg-rose-500/15 text-rose-200 border border-rose-500/40 text-[9px] font-mono">CRUSH</Badge>}
                             {(() => {
                               const hold = holdStatus(
                                 { holdUntil: v.holdUntil, startDateFallback: v.dateSetInYard },

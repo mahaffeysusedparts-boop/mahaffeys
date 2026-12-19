@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { logSheetVisionStatus, parseVehicleLogSheet, VISION_CONFIG_MESSAGE } from './vehicleLogSheetExtract';
+import { createCanvas } from '@napi-rs/canvas';
+import {
+  logSheetVisionStatus,
+  parseVehicleLogSheet,
+  rotateImageClockwise,
+  shouldRotateSidewaysScan,
+  visionApiKey,
+  visionApiModel,
+  visionApiUrl,
+  visionChatCompletionsUrl,
+  VISION_CONFIG_MESSAGE,
+  VISION_PROMPT,
+} from './vehicleLogSheetExtract';
 
 function makeTextPdf(lines: string[]) {
   const content = lines.map((line, index) => `BT /F1 12 Tf 40 ${740 - index * 18} Td (${line.replace(/[()\\]/g, '')}) Tj ET`).join('\n');
@@ -48,7 +60,51 @@ describe('log sheet extraction', () => {
   it('explains which vision setting is needed when a photo cannot be read', async () => {
     const status = logSheetVisionStatus();
     expect(status.envVars).toContain('NITRO_VISION_API_KEY');
+    expect(status.envVars).toContain('XAI_API_KEY');
     expect(VISION_CONFIG_MESSAGE).toContain('NITRO_VISION_API_KEY');
     expect(VISION_CONFIG_MESSAGE).toContain('NITRO_VISION_WORKER_URL');
+    expect(VISION_PROMPT).toContain('STICKER#');
+    expect(VISION_PROMPT).toContain('Yard/Front/Crush/Hold'.replace('Yard/Front/Crush/Hold', 'yard, front, crush, or hold'));
+  });
+
+  it('defaults xAI and OpenAI vision providers from their API keys', () => {
+    const previous = {
+      nitro: process.env.NITRO_VISION_API_KEY,
+      xai: process.env.XAI_API_KEY,
+      openai: process.env.OPENAI_API_KEY,
+      url: process.env.NITRO_VISION_API_URL,
+      model: process.env.NITRO_VISION_MODEL,
+    };
+    delete process.env.NITRO_VISION_API_KEY;
+    delete process.env.NITRO_VISION_API_URL;
+    delete process.env.NITRO_VISION_MODEL;
+    process.env.XAI_API_KEY = 'xai-test-key';
+    delete process.env.OPENAI_API_KEY;
+    expect(visionApiKey()).toBe('xai-test-key');
+    expect(visionApiUrl()).toBe('https://api.x.ai/v1');
+    expect(visionChatCompletionsUrl()).toBe('https://api.x.ai/v1/chat/completions');
+    expect(visionApiModel()).toBe('grok-4.7');
+    delete process.env.XAI_API_KEY;
+    process.env.OPENAI_API_KEY = 'openai-test-key';
+    expect(visionApiKey()).toBe('openai-test-key');
+    expect(visionApiUrl()).toBe('https://api.openai.com/v1');
+    expect(visionApiModel()).toBe('gpt-4o-mini');
+    if (previous.nitro) process.env.NITRO_VISION_API_KEY = previous.nitro; else delete process.env.NITRO_VISION_API_KEY;
+    if (previous.xai) process.env.XAI_API_KEY = previous.xai; else delete process.env.XAI_API_KEY;
+    if (previous.openai) process.env.OPENAI_API_KEY = previous.openai; else delete process.env.OPENAI_API_KEY;
+    if (previous.url) process.env.NITRO_VISION_API_URL = previous.url; else delete process.env.NITRO_VISION_API_URL;
+    if (previous.model) process.env.NITRO_VISION_MODEL = previous.model; else delete process.env.NITRO_VISION_MODEL;
+  });
+
+  it('detects and rotates sideways portrait scans of landscape sheets', async () => {
+    expect(shouldRotateSidewaysScan(800, 1200)).toBe(true);
+    expect(shouldRotateSidewaysScan(1200, 800)).toBe(false);
+    const canvas = createCanvas(40, 80);
+    const rotated = await rotateImageClockwise(canvas.toBuffer('image/png'));
+    const { loadImage } = await import('@napi-rs/canvas');
+    const image = await loadImage(rotated);
+    expect(image.width).toBe(80);
+    expect(image.height).toBe(40);
   });
 });
+

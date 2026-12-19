@@ -13,17 +13,15 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { VehicleAvailabilityBadge } from '@/components/inventory/VehicleAvailabilityBadge';
-import { sameOriginMediaUrl } from '@/utils/mediaUrl';
 import { fetchInventory } from '@/services/inventoryService';
 import { storageService } from '@/services/storageService';
 import { PullYardVehicle } from '@/types/scrap';
-import { generateSamplePhoto } from '@/utils/complianceUtils';
 import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
 import { hasPageAccess } from '@/utils/pageAccess';
 import { VehiclePartsPanel } from '@/components/inventory/VehiclePartsPanel';
+import { VehiclePhotoSlot } from '@/components/inventory/VehiclePhotoSlot';
 
-const FALLBACK_VEHICLE_PHOTO = generateSamplePhoto('vehicle');
 
 export default function PublicVehicleDetailPage() {
   const { vin = '' } = useParams();
@@ -136,12 +134,7 @@ export default function PublicVehicleDetailPage() {
             <div className="grid gap-6 lg:grid-cols-[1.45fr_0.8fr]">
               <div className="space-y-6">
                 <div className="overflow-hidden rounded-3xl border border-slate-800 bg-slate-900 shadow-2xl">
-                  <img
-                    src={sameOriginMediaUrl(vehicle.photoUrl) || FALLBACK_VEHICLE_PHOTO}
-                    alt={`${vehicle.year} ${vehicle.make} ${vehicle.model}`}
-                    className="max-h-[620px] min-h-[280px] w-full object-cover"
-                    onError={(event) => { event.currentTarget.src = FALLBACK_VEHICLE_PHOTO; }}
-                  />
+                  <VehiclePhotoSlot photoUrl={vehicle.photoUrl} alt={`${vehicle.year} ${vehicle.make} ${vehicle.model}`} className="max-h-[620px] min-h-[280px] w-full" imgClassName="max-h-[620px] min-h-[280px] w-full object-cover" />
                 </div>
 
                 <VehiclePartsPanel vehicle={vehicle} />

@@ -1,4 +1,4 @@
-export type LogSheetCondition = 'yard' | 'crush' | 'hold';
+export type LogSheetCondition = 'yard' | 'front' | 'crush' | 'hold';
 
 export interface LogSheetFieldConfidence {
   stockNumber?: number;
