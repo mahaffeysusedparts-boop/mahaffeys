@@ -12,7 +12,11 @@ import { customerService, type CustomerInput } from '@/services/customerService'
 import { scrapBuyingService } from '@/services/scrapBuyingService';
 import { useIntakeRequirements } from '@/services/intakeRequirementsService';
 import { ComplianceCaptureModal } from '@/components/compliance/ComplianceCaptureModal';
-import { calculateComplianceScore } from '@/utils/complianceUtils';
+import { LicenseBarcodeField } from '@/components/compliance/LicenseBarcodeField';
+import { calculateComplianceScore, type DLScanResult } from '@/utils/complianceUtils';
+import { licenseAutofillSummary, mergeLicenseFields } from '@/utils/licenseAutofill';
+import { findReturningSellerByLicense } from '@/utils/sellerLicenseMatch';
+import type { LicenseScanResult } from '@/services/licenseScanService';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -161,6 +165,22 @@ export const IntakeCollectionForm: React.FC<IntakeCollectionFormProps> = ({ onBa
     const next = storageService.generateScrapReceiptNumber();
     setTicketNumber(next);
     toast.info(`Generated receipt #${next}`);
+  };
+
+  const applyLicenseFields = (fields: DLScanResult, overwrite = false, source: LicenseScanResult['source'] = 'ocr') => {
+    const merged = mergeLicenseFields({
+      fullName: customerName, address: customerAddress, idNumber: customerIdNumber, idState: customerIdState, idType: customerIdType,
+    }, fields, overwrite);
+    if (merged.next.fullName !== undefined) setCustomerName(merged.next.fullName);
+    if (merged.next.address !== undefined) setCustomerAddress(merged.next.address);
+    if (merged.next.idNumber !== undefined) setCustomerIdNumber(merged.next.idNumber);
+    if (merged.next.idState !== undefined) setCustomerIdState(merged.next.idState);
+    if (merged.next.idType) setCustomerIdType(merged.next.idType as Customer['idType']);
+    draft.markEdited();
+    toast.success(licenseAutofillSummary({ source, filled: merged.filled, preserved: merged.preserved, status: fields.fullName || fields.idNumber ? 'READ' : 'PARTIAL' }));
+    if (!selectedCustomerId && (overwrite || !customerIdNumber.trim()) && fields.idNumber) {
+      void findReturningSellerByLicense(fields.idNumber).then(match => { if (match) setReviewCustomer(match); });
+    }
   };
 
   const handleCustomerSelect = (customer: Customer, plate: string, materials: string[]) => {
@@ -444,6 +464,7 @@ export const IntakeCollectionForm: React.FC<IntakeCollectionFormProps> = ({ onBa
               </div>
 
               <p className="text-sm text-slate-200">Choose a returning seller above, or enter a new seller’s name. Required details can be finished at the scale before payment.</p>
+              <LicenseBarcodeField onRead={result => applyLicenseFields(result, false, result.source)}/>
               {(() => {
                 const fields = [
                   { key: 'phone', required: requirements.data?.requirePhone !== false, content: <div>
@@ -618,11 +639,7 @@ export const IntakeCollectionForm: React.FC<IntakeCollectionFormProps> = ({ onBa
         initialCaptures={captures}
         onSaveCaptures={(next) => setCaptures(next)}
         licenseFields={{ fullName: customerName, idNumber: customerIdNumber, idState: customerIdState, idType: customerIdType || 'Driver License', address: customerAddress }}
-        onLicenseRead={fields => {
-          setCustomerName(fields.fullName); setCustomerIdNumber(fields.idNumber);
-          setCustomerIdState(fields.idState); setCustomerIdType(fields.idType); setCustomerAddress(fields.address);
-          draft.markEdited();
-        }}
+        onLicenseRead={(fields, options) => applyLicenseFields(fields, options?.overwrite === true)}
         intakeType="SCRAP_METAL"
       />
     </div>

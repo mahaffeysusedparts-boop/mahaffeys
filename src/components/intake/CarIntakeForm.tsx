@@ -9,6 +9,11 @@ import { apiRequest } from '@/services/apiClient';
 import { customerService, type CustomerInput } from '@/services/customerService';
 import { uploadDataUrl } from '@/services/mediaService';
 import { LicensePhotoReader } from '@/components/compliance/LicensePhotoReader';
+import { LicenseBarcodeField } from '@/components/compliance/LicenseBarcodeField';
+import { isPdfLicenseFile, scanLicenseFile, scanLicenseImage, type LicenseScanResult } from '@/services/licenseScanService';
+import { licenseAutofillSummary, mergeLicenseFields } from '@/utils/licenseAutofill';
+import { findReturningSellerByLicense } from '@/utils/sellerLicenseMatch';
+import type { DLScanResult } from '@/utils/complianceUtils';
 import { PrintStickerModal } from '@/components/vehicle/PrintStickerModal';
 import { VehicleStickerData } from '@/components/vehicle/VehicleSticker';
 import { VinScannerModal } from '@/components/intake/VinScannerModal';
@@ -258,6 +263,21 @@ const compressVehiclePhoto = (file: File): Promise<string> => new Promise((resol
     };
   }, [sellerSearch, sellerSearchOpen]);
 
+  const applyLicenseFields = (fields: DLScanResult, overwrite = false, source: LicenseScanResult['source'] = 'ocr') => {
+    const merged = mergeLicenseFields({
+      fullName: sellerName, address: sellerAddress, idNumber: sellerIdNumber, idState: sellerIdState, idType: 'Driver License',
+    }, fields, overwrite);
+    if (merged.next.fullName !== undefined) setSellerName(merged.next.fullName);
+    if (merged.next.address !== undefined) setSellerAddress(merged.next.address);
+    if (merged.next.idNumber !== undefined) setSellerIdNumber(merged.next.idNumber);
+    if (merged.next.idState !== undefined) setSellerIdState(merged.next.idState);
+    draft.markEdited();
+    toast.success(licenseAutofillSummary({ source, filled: merged.filled, preserved: merged.preserved, status: fields.fullName || fields.idNumber ? 'READ' : 'PARTIAL' }));
+    if (!selectedCustomer && fields.idNumber) {
+      void findReturningSellerByLicense(fields.idNumber).then(match => { if (match) setReviewCustomer(match); });
+    }
+  };
+
   // Seller details are reused only after the operator confirms the review.
   const handleSellerSelect = (customer: Customer, plate: string) => {
     setSelectedCustomer(customer);
@@ -284,6 +304,15 @@ const compressVehiclePhoto = (file: File): Promise<string> => new Promise((resol
     const file = e.target.files?.[0];
     if (!file) return;
     try {
+      if (isPdfLicenseFile(file)) {
+        const scanned = await scanLicenseFile(file);
+        if (!scanned.previewDataUrl) throw new Error('The license PDF could not be converted to an image.');
+        const url = await uploadDataUrl(scanned.previewDataUrl, `seller-id-${Date.now()}.jpg`);
+        setSellerIdPhotoUrl(url);
+        setIdPhotoForReading(scanned.previewDataUrl);
+        toast.success('ID PDF captured');
+        return;
+      }
       const dataUrl = await compressVehiclePhoto(file);
       const url = await uploadDataUrl(dataUrl, `seller-id-${Date.now()}.jpg`);
       setSellerIdPhotoUrl(url);
@@ -1043,6 +1072,7 @@ const compressVehiclePhoto = (file: File): Promise<string> => new Promise((resol
                 </Popover>
               </div>
 
+              <LicenseBarcodeField onRead={result => applyLicenseFields(result, false, result.source)}/>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <Label className="text-xs text-slate-300">
@@ -1115,8 +1145,7 @@ const compressVehiclePhoto = (file: File): Promise<string> => new Promise((resol
                 <input
                   ref={idPhotoInputRef}
                   type="file"
-                  accept="image/*"
-                  capture="environment"
+                  accept="image/*,application/pdf"
                   data-testid="car-seller-id-upload"
                   className="hidden"
                   onChange={(e) => void handleIdPhotoUpload(e)}
@@ -1152,8 +1181,11 @@ const compressVehiclePhoto = (file: File): Promise<string> => new Promise((resol
               <div><Label htmlFor="car-seller-state" className="text-xs text-slate-200">ID issuing state</Label><Input id="car-seller-state" value={sellerIdState} onChange={event => setSellerIdState(event.target.value.toUpperCase())} maxLength={40} placeholder="State shown on the ID" className="mt-1 h-11 rounded-xl border-slate-700 bg-slate-950 text-white"/></div>
               {idPhotoForReading && <LicensePhotoReader imageUrl={idPhotoForReading}
                 initialFields={{ fullName: sellerName, idNumber: sellerIdNumber, idState: sellerIdState, address: sellerAddress }}
-                onApply={fields => { setSellerName(fields.fullName); setSellerIdNumber(fields.idNumber); setSellerIdState(fields.idState); setSellerAddress(fields.address); draft.markEdited(); }}
+                currentFields={{ fullName: sellerName, idNumber: sellerIdNumber, idState: sellerIdState, address: sellerAddress }}
+                onAutoFill={fields => applyLicenseFields(fields, false)}
+                onApply={fields => applyLicenseFields(fields, true)}
                 onStatus={(status, warning) => { setIdReadStatus(status); setIdReadWarning(warning); }}/>}
+              {sellerIdPhotoUrl && !idPhotoForReading && <Button type="button" variant="outline" onClick={() => { setIdPhotoForReading(sellerIdPhotoUrl); void scanLicenseImage(sellerIdPhotoUrl).then(result => applyLicenseFields(result, false, result.source)); }} className="rounded-xl border-sky-700 bg-sky-950 text-sky-100">Auto-fill from ID</Button>}
               {idReadWarning && <p role="alert" className="rounded-xl border border-amber-700 bg-amber-950 p-3 text-xs text-amber-100">{idReadWarning}</p>}
             </CardContent>
           </Card>
