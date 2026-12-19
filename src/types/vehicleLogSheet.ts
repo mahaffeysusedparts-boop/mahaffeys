@@ -50,3 +50,15 @@ export interface LogSheetVisionStatus {
   message: string;
   envVars: string[];
 }
+
+export type LogSheetJobStatus = 'queued' | 'processing' | 'completed' | 'failed';
+
+export interface LogSheetParseJob {
+  jobId: string;
+  status: LogSheetJobStatus;
+  processedPages: number;
+  totalPages: number;
+  stage: string;
+  result?: LogSheetParseResult;
+  error?: string;
+}

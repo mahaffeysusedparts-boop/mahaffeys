@@ -74,16 +74,20 @@ describe('log sheet extraction', () => {
       openai: process.env.OPENAI_API_KEY,
       url: process.env.NITRO_VISION_API_URL,
       model: process.env.NITRO_VISION_MODEL,
+      xaiModel: process.env.XAI_VISION_MODEL,
     };
     delete process.env.NITRO_VISION_API_KEY;
     delete process.env.NITRO_VISION_API_URL;
     delete process.env.NITRO_VISION_MODEL;
+    delete process.env.XAI_VISION_MODEL;
     process.env.XAI_API_KEY = 'xai-test-key';
     delete process.env.OPENAI_API_KEY;
     expect(visionApiKey()).toBe('xai-test-key');
     expect(visionApiUrl()).toBe('https://api.x.ai/v1');
     expect(visionChatCompletionsUrl()).toBe('https://api.x.ai/v1/chat/completions');
     expect(visionApiModel()).toBe('grok-4.7');
+    process.env.XAI_VISION_MODEL = 'grok-4.7-latest';
+    expect(visionApiModel()).toBe('grok-4.7-latest');
     delete process.env.XAI_API_KEY;
     process.env.OPENAI_API_KEY = 'openai-test-key';
     expect(visionApiKey()).toBe('openai-test-key');
@@ -94,6 +98,28 @@ describe('log sheet extraction', () => {
     if (previous.openai) process.env.OPENAI_API_KEY = previous.openai; else delete process.env.OPENAI_API_KEY;
     if (previous.url) process.env.NITRO_VISION_API_URL = previous.url; else delete process.env.NITRO_VISION_API_URL;
     if (previous.model) process.env.NITRO_VISION_MODEL = previous.model; else delete process.env.NITRO_VISION_MODEL;
+    if (previous.xaiModel) process.env.XAI_VISION_MODEL = previous.xaiModel; else delete process.env.XAI_VISION_MODEL;
+  });
+
+  it('strips CRLF and surrounding whitespace from vision API keys before Authorization headers', () => {
+    const previous = {
+      nitro: process.env.NITRO_VISION_API_KEY,
+      xai: process.env.XAI_API_KEY,
+      openai: process.env.OPENAI_API_KEY,
+    };
+    delete process.env.NITRO_VISION_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    process.env.XAI_API_KEY = '  xai-test-key\r\n';
+    expect(visionApiKey()).toBe('xai-test-key');
+    expect(() => new Headers({ Authorization: `Bearer ${visionApiKey()}` })).not.toThrow();
+    process.env.XAI_API_KEY = 'xai\r\ntest-key';
+    expect(visionApiKey()).toBe('xaitest-key');
+    process.env.NITRO_VISION_API_KEY = 'nitro-key\n';
+    process.env.OPENAI_API_KEY = 'openai-key\r\n';
+    expect(visionApiKey()).toBe('nitro-key');
+    if (previous.nitro) process.env.NITRO_VISION_API_KEY = previous.nitro; else delete process.env.NITRO_VISION_API_KEY;
+    if (previous.xai) process.env.XAI_API_KEY = previous.xai; else delete process.env.XAI_API_KEY;
+    if (previous.openai) process.env.OPENAI_API_KEY = previous.openai; else delete process.env.OPENAI_API_KEY;
   });
 
   it('detects and rotates sideways portrait scans of landscape sheets', async () => {

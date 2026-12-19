@@ -7,13 +7,14 @@ import { createError } from 'nitro/h3';
 import { aamvaToLicenseReadResult, parseAamvaPdf417 } from '../../src/utils/aamvaPdf417';
 import { parseDriverLicenseText, type LicenseReadResult } from '../../src/utils/licenseOcr';
 import { decodePdf417FromImageBytes } from './pdf417Decode';
+import { recognizeWithTesseract } from './tesseractOcr';
 import {
+  callVisionChatCompletions,
   imageSize,
   rotateImageClockwise,
   shouldRotateSidewaysScan,
   visionApiKey,
   visionApiModel,
-  visionChatCompletionsUrl,
 } from './vehicleLogSheetExtract';
 
 export const MAX_LICENSE_BYTES = 10 * 1024 * 1024;
@@ -113,14 +114,8 @@ async function ocrWithWorker(bytes: Buffer, mimeType: string): Promise<LicenseRe
 
 async function ocrWithTesseract(bytes: Buffer): Promise<LicenseReadResult | null> {
   try {
-    const { createWorker } = await import('tesseract.js');
-    const worker = await createWorker('eng');
-    try {
-      const result = await worker.recognize(bytes);
-      return parseDriverLicenseText(String(result.data.text || ''), Math.round(result.data.confidence || 0));
-    } finally {
-      await worker.terminate();
-    }
+    const result = await recognizeWithTesseract(bytes);
+    return parseDriverLicenseText(result.text, Math.round(result.confidence || 0));
   } catch {
     return null;
   }
@@ -130,23 +125,18 @@ async function readWithVisionApi(bytes: Buffer, mimeType: string): Promise<Licen
   const key = visionApiKey();
   if (!key) return null;
   try {
-    const response = await fetch(visionChatCompletionsUrl(), {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: visionApiModel(),
-        temperature: 0,
-        response_format: { type: 'json_object' },
-        messages: [{
-          role: 'user',
-          content: [
-            { type: 'text', text: LICENSE_VISION_PROMPT },
-            { type: 'image_url', image_url: { url: `data:${mimeType};base64,${bytes.toString('base64')}` } },
-          ],
-        }],
-      }),
-      signal: AbortSignal.timeout(45_000),
-    });
+    const response = await callVisionChatCompletions({
+      model: visionApiModel(),
+      temperature: 0,
+      response_format: { type: 'json_object' },
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'text', text: LICENSE_VISION_PROMPT },
+          { type: 'image_url', image_url: { url: `data:${mimeType};base64,${bytes.toString('base64')}` } },
+        ],
+      }],
+    }, 45_000);
     if (!response.ok) return null;
     const payload = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
     const content = payload.choices?.[0]?.message?.content || '';
