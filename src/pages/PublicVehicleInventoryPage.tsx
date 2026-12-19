@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -12,7 +12,7 @@ import { Car, Search, Calendar, MapPin, Wrench, Clock, RefreshCw, ChevronLeft, C
 import { fetchInventory, type InventoryResponse } from "@/services/inventoryService";
 import { PullYardVehicle, PullYardVehicleStatus } from "@/types/scrap";
 import { Header } from "@/components/layout/Header";
-import { sameOriginMediaUrl } from "@/utils/mediaUrl";
+import { publicInventoryPhotoSrc } from "@/utils/publicInventoryPhoto";
 import { Footer } from "@/components/layout/Footer";
 
 const PartsInterchangeModal = lazy(() =>
@@ -35,8 +35,10 @@ const VehicleCard = memo(({ vehicle, onInterchangeClick }: { vehicle: PullYardVe
       <CardHeader className="p-0">
         <div className="relative">
           <img
-            src={sameOriginMediaUrl(vehicle.photoUrl) || "/placeholder.svg"}
+            src={publicInventoryPhotoSrc(vehicle, "thumb") || "/placeholder.svg"}
             alt={`${vehicle.year} ${vehicle.make} ${vehicle.model}`}
+            width={640}
+            height={360}
             loading="lazy"
             decoding="async"
             className="h-48 w-full object-cover"
@@ -90,7 +92,7 @@ export default function PublicVehicleInventoryPage() {
   const statusFilter = (searchParams.get("status") || "ALL") as "ALL" | PullYardVehicleStatus;
   const sortBy = searchParams.get("sort") || "dateSetInYard_desc";
   const page = Math.max(1, Number(searchParams.get("page")) || 1);
-  const deferredSearchTerm = useDeferredValue(searchTerm);
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
 
   const updateQuery = useCallback((updates: Record<string, string | null>) => {
     setSearchParams((current) => {
@@ -107,6 +109,11 @@ export default function PublicVehicleInventoryPage() {
   const loadVehicles = useCallback(() => setRefreshToken((token) => token + 1), []);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearchTerm(searchTerm), 250);
+    return () => window.clearTimeout(timer);
+  }, [searchTerm]);
+
+  useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams({
       page: String(page),
@@ -114,7 +121,7 @@ export default function PublicVehicleInventoryPage() {
       sort: sortBy,
       excludeCrushed: "true",
     });
-    if (deferredSearchTerm.trim()) params.set("search", deferredSearchTerm.trim());
+    if (debouncedSearchTerm.trim()) params.set("search", debouncedSearchTerm.trim());
     if (statusFilter !== "ALL") params.set("status", statusFilter);
     setIsLoading(true);
     setLoadError("");
@@ -131,7 +138,7 @@ export default function PublicVehicleInventoryPage() {
         if (!controller.signal.aborted) setIsLoading(false);
       });
     return () => controller.abort();
-  }, [deferredSearchTerm, page, refreshToken, sortBy, statusFilter, updateQuery]);
+  }, [debouncedSearchTerm, page, refreshToken, sortBy, statusFilter, updateQuery]);
 
   const tagVin = searchParams.get('vin');
   if (tagVin) return <Navigate to={`/inventory/vehicle/${encodeURIComponent(tagVin)}`} replace />;

@@ -56,4 +56,11 @@ describe("queryInventory", () => {
     expect(result.page).toBe(2);
     expect(result.items.map((item) => item.id)).toEqual(["a"]);
   });
+
+  it("matches a vehicle by exact VIN without returning the rest of the catalog", () => {
+    const unique = inventory.map((item, index) => ({ ...item, vin: `VIN${index}ABC` }));
+    const result = queryInventory(unique, { ...baseQuery, vin: "vin1abc", limit: 1 });
+    expect(result.items.map((item) => item.id)).toEqual(["b"]);
+    expect(result.total).toBe(1);
+  });
 });
