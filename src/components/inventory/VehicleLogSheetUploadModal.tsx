@@ -6,10 +6,11 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Progress } from '@/components/ui/progress';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { vehicleLogSheetService } from '@/services/vehicleLogSheetService';
 import { applyDuplicateFlags, emptyLogSheetRow, rowIsImportable } from '@/utils/vehicleLogSheet';
-import type { LogSheetCondition, LogSheetParseResult, LogSheetVisionStatus, ParsedLogSheetRow } from '@/types/vehicleLogSheet';
+import type { LogSheetCondition, LogSheetParseJob, LogSheetParseResult, LogSheetVisionStatus, ParsedLogSheetRow } from '@/types/vehicleLogSheet';
 
 interface VehicleLogSheetUploadModalProps {
   isOpen: boolean;
@@ -26,9 +27,15 @@ export const VehicleLogSheetUploadModal: React.FC<VehicleLogSheetUploadModalProp
   const [error, setError] = useState('');
   const [draft, setDraft] = useState<LogSheetParseResult | null>(null);
   const [rows, setRows] = useState<ParsedLogSheetRow[]>([]);
+  const [progress, setProgress] = useState<LogSheetParseJob | null>(null);
+  const parseAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      parseAbortRef.current?.abort();
+      parseAbortRef.current = null;
+      return;
+    }
     setError('');
     void vehicleLogSheetService.status().then(setStatus).catch((reason: unknown) => {
       setError(reason instanceof Error ? reason.message : 'Unable to check log-sheet reader status');
@@ -45,19 +52,29 @@ export const VehicleLogSheetUploadModal: React.FC<VehicleLogSheetUploadModalProp
 
   const handleFile = async (file?: File) => {
     if (!file) return;
+    parseAbortRef.current?.abort();
+    const abort = new AbortController();
+    parseAbortRef.current = abort;
     setBusy(true);
     setError('');
+    setProgress({ jobId: '', status: 'queued', processedPages: 0, totalPages: 0, stage: 'uploading' });
     try {
-      const result = await vehicleLogSheetService.parse(file);
+      const result = await vehicleLogSheetService.parse(file, {
+        signal: abort.signal,
+        onProgress: setProgress,
+      });
       setDraft(result);
       setRows(result.rows);
       toast.success(`Read ${result.rows.length} row${result.rows.length === 1 ? '' : 's'} from ${file.name}`);
     } catch (reason) {
+      if (abort.signal.aborted) return;
       const message = reason instanceof Error ? reason.message : 'Unable to read this log sheet';
       setError(message);
       toast.error(message);
     } finally {
+      if (parseAbortRef.current === abort) parseAbortRef.current = null;
       setBusy(false);
+      setProgress(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
@@ -111,6 +128,17 @@ export const VehicleLogSheetUploadModal: React.FC<VehicleLogSheetUploadModalProp
               <Upload className="w-4 h-4" /> {busy ? 'Reading sheet…' : 'Choose PDF or photo'}
               <input ref={fileInputRef} type="file" accept={ACCEPT} disabled={busy} className="hidden" onChange={(event) => void handleFile(event.target.files?.[0])} />
             </label>
+            {busy && progress && (
+              <div className="space-y-1.5" aria-live="polite">
+                <p className="text-slate-200">
+                  {progress.totalPages > 0
+                    ? `Reading page ${Math.min(progress.processedPages + (progress.status === 'completed' ? 0 : 1), progress.totalPages)} of ${progress.totalPages}`
+                    : 'Uploading log sheet…'}
+                  {progress.stage ? ` · ${progress.stage.replace(/-/g, ' ')}` : ''}
+                </p>
+                <Progress value={progress.totalPages > 0 ? Math.round((progress.processedPages / progress.totalPages) * 100) : 8} className="h-2 bg-slate-800" />
+              </div>
+            )}
             <p className="text-[11px] text-slate-400">Accepts multi-page PDF, JPG, PNG, WebP, and HEIC. Maximum 15 MB and 20 pages.</p>
           </div>
 

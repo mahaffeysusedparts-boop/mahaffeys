@@ -12,40 +12,93 @@ import {
   scoreParsedLogSheetRows,
 } from '../../src/utils/vehicleLogSheet';
 import type { LogSheetParseResult, LogSheetVisionStatus, ParsedLogSheetRow } from '../../src/types/vehicleLogSheet';
+import { recognizeWithTesseract } from './tesseractOcr';
 
 export const MAX_LOG_SHEET_BYTES = 15 * 1024 * 1024;
 export const MAX_LOG_SHEET_PAGES = 20;
 const MIN_TEXT_CHARS = 40;
+export const DEFAULT_XAI_VISION_MODEL = 'grok-4.7';
 
 export const VISION_CONFIG_MESSAGE = 'Handwritten or scanned log sheets need a vision reader. Set NITRO_VISION_API_KEY (optional NITRO_VISION_API_URL and NITRO_VISION_MODEL) for a vision API, or keep the yard vision worker available at NITRO_VISION_WORKER_URL. Text-based PDFs can still be read without a key.';
 
 type PageImage = { page: number; bytes: Buffer; mimeType: 'image/png' | 'image/jpeg' | 'image/webp' };
 
+export type LogSheetParseProgress = {
+  processedPages: number;
+  totalPages: number;
+  stage: string;
+};
+
+export function sanitizeApiKey(value: string | undefined) {
+  return String(value || '').replace(/[\r\n]+/g, '').trim();
+}
+
+function envValue(name: string) {
+  return sanitizeApiKey(process.env[name]);
+}
+
 export function visionApiKey() {
-  return (process.env.NITRO_VISION_API_KEY || process.env.XAI_API_KEY || process.env.OPENAI_API_KEY || '').trim();
+  return envValue('NITRO_VISION_API_KEY') || envValue('XAI_API_KEY') || envValue('OPENAI_API_KEY');
 }
 
 export function usingXaiVision() {
-  return Boolean(process.env.XAI_API_KEY?.trim()) && !process.env.NITRO_VISION_API_KEY?.trim();
+  return Boolean(envValue('XAI_API_KEY')) && !envValue('NITRO_VISION_API_KEY');
 }
 
 export function visionApiUrl() {
-  if (process.env.NITRO_VISION_API_URL?.trim()) return process.env.NITRO_VISION_API_URL.trim().replace(/\/$/, '');
+  if (envValue('NITRO_VISION_API_URL')) return envValue('NITRO_VISION_API_URL').replace(/\/$/, '');
   if (usingXaiVision() || visionApiUrlLooksLikeXai()) return 'https://api.x.ai/v1';
   return 'https://api.openai.com/v1';
 }
 
 function visionApiUrlLooksLikeXai() {
-  return Boolean(process.env.XAI_API_KEY?.trim()) && !process.env.OPENAI_API_KEY?.trim() && !process.env.NITRO_VISION_API_KEY?.trim();
+  return Boolean(envValue('XAI_API_KEY')) && !envValue('OPENAI_API_KEY') && !envValue('NITRO_VISION_API_KEY');
 }
 
 export function visionApiModel() {
-  if (process.env.NITRO_VISION_MODEL?.trim()) return process.env.NITRO_VISION_MODEL.trim();
-  return visionApiUrl().includes('x.ai') ? 'grok-4.7' : 'gpt-4o-mini';
+  if (envValue('NITRO_VISION_MODEL')) return envValue('NITRO_VISION_MODEL');
+  if (visionApiUrl().includes('x.ai')) return envValue('XAI_VISION_MODEL') || DEFAULT_XAI_VISION_MODEL;
+  return 'gpt-4o-mini';
 }
 
 export function visionChatCompletionsUrl() {
   return `${visionApiUrl()}/chat/completions`;
+}
+
+function visionErrorTelemetry(error: unknown) {
+  if (!error || typeof error !== 'object') return { message: String(error || 'Vision API request failed') };
+  const value = error as { message?: unknown; code?: unknown; name?: unknown; cause?: { code?: unknown; message?: unknown } };
+  const message = typeof value.message === 'string' && value.message.trim()
+    ? value.message
+    : typeof value.cause?.message === 'string' ? value.cause.message
+      : typeof value.name === 'string' ? value.name
+        : 'Vision API request failed';
+  const code = typeof value.code === 'string' || typeof value.code === 'number'
+    ? String(value.code)
+    : typeof value.cause?.code === 'string' || typeof value.cause?.code === 'number'
+      ? String(value.cause.code)
+      : undefined;
+  return code ? { message, code } : { message };
+}
+
+export async function callVisionChatCompletions(body: unknown, timeoutMs: number) {
+  const key = visionApiKey();
+  if (!key) throw missingVisionError();
+  const model = visionApiModel();
+  const started = Date.now();
+  try {
+    const response = await fetch(visionChatCompletionsUrl(), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    console.info('Vision API call', { model, status: response.status, elapsedMs: Date.now() - started });
+    return response;
+  } catch (error) {
+    console.info('Vision API call failed', { model, elapsedMs: Date.now() - started, ...visionErrorTelemetry(error) });
+    throw error;
+  }
 }
 
 export function logSheetVisionStatus(): LogSheetVisionStatus {
@@ -57,7 +110,7 @@ export function logSheetVisionStatus(): LogSheetVisionStatus {
     visionApiConfigured,
     visionWorkerConfigured,
     ocrFallbackReady: true,
-    envVars: ['NITRO_VISION_API_KEY', 'XAI_API_KEY', 'OPENAI_API_KEY', 'NITRO_VISION_API_URL', 'NITRO_VISION_MODEL', 'NITRO_VISION_WORKER_URL'],
+    envVars: ['NITRO_VISION_API_KEY', 'XAI_API_KEY', 'OPENAI_API_KEY', 'NITRO_VISION_API_URL', 'NITRO_VISION_MODEL', 'XAI_VISION_MODEL', 'NITRO_VISION_WORKER_URL'],
     message: visionApiConfigured
       ? `Vision API ready (${visionApiModel()} at ${visionChatCompletionsUrl()}). Scanned PDFs and photos will be read with that model.`
       : `No NITRO_VISION_API_KEY, XAI_API_KEY, or OPENAI_API_KEY is set. Text PDFs still work. Scanned sheets will try the local vision worker (${process.env.NITRO_VISION_WORKER_URL || 'http://vision-worker:8000'}) and then on-server OCR.`,
@@ -154,25 +207,18 @@ Rules:
 - Skip blank lines and the printed header row. Extract EVERY vehicle row.`;
 
 async function readWithVisionApi(image: PageImage): Promise<ParsedLogSheetRow[]> {
-  const key = visionApiKey();
-  if (!key) throw missingVisionError();
-  const response = await fetch(visionChatCompletionsUrl(), {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: visionApiModel(),
-      temperature: 0,
-      response_format: { type: 'json_object' },
-      messages: [{
-        role: 'user',
-        content: [
-          { type: 'text', text: VISION_PROMPT },
-          { type: 'image_url', image_url: { url: `data:${image.mimeType};base64,${image.bytes.toString('base64')}` } },
-        ],
-      }],
-    }),
-    signal: AbortSignal.timeout(60_000),
-  });
+  const response = await callVisionChatCompletions({
+    model: visionApiModel(),
+    temperature: 0,
+    response_format: { type: 'json_object' },
+    messages: [{
+      role: 'user',
+      content: [
+        { type: 'text', text: VISION_PROMPT },
+        { type: 'image_url', image_url: { url: `data:${image.mimeType};base64,${image.bytes.toString('base64')}` } },
+      ],
+    }],
+  }, 60_000);
   if (!response.ok) throw createError({ statusCode: 502, statusMessage: `Vision API request failed (${response.status}). Check NITRO_VISION_API_KEY, NITRO_VISION_API_URL, and NITRO_VISION_MODEL.` });
   const payload = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
   const content = payload.choices?.[0]?.message?.content || '';
@@ -194,14 +240,8 @@ async function readWithVisionWorker(image: PageImage): Promise<ParsedLogSheetRow
 }
 
 async function readWithTesseract(image: PageImage): Promise<ParsedLogSheetRow[]> {
-  const { createWorker } = await import('tesseract.js');
-  const worker = await createWorker('eng');
-  try {
-    const result = await worker.recognize(image.bytes);
-    return parseLogSheetLines(String(result.data.text || '').split(/\r?\n/).map((text) => ({ page: image.page, text })));
-  } finally {
-    await worker.terminate();
-  }
+  const result = await recognizeWithTesseract(image.bytes);
+  return parseLogSheetLines(result.text.split(/\r?\n/).map((text) => ({ page: image.page, text })));
 }
 
 export async function imageSize(bytes: Buffer) {
@@ -272,30 +312,41 @@ async function readPageImage(image: PageImage): Promise<{ rows: ParsedLogSheetRo
   throw createError({ statusCode: 422, statusMessage: 'The sheet could not be read. Try a clearer photo, or enter the rows manually after upload.' });
 }
 
-export async function parseVehicleLogSheet(input: { fileName: string; bytes: Buffer; contentType?: string; existingStockNumbers: string[] }): Promise<LogSheetParseResult> {
+function reportProgress(onProgress: ((progress: LogSheetParseProgress) => void) | undefined, progress: LogSheetParseProgress) {
+  onProgress?.(progress);
+}
+
+export async function parseVehicleLogSheet(input: { fileName: string; bytes: Buffer; contentType?: string; existingStockNumbers: string[]; onProgress?: (progress: LogSheetParseProgress) => void }): Promise<LogSheetParseResult> {
   if (!input.bytes.length || input.bytes.length > MAX_LOG_SHEET_BYTES) throw createError({ statusCode: 400, statusMessage: 'Upload a log sheet of at most 15 MB.' });
   const kind = detectKind(input.bytes, input.fileName, input.contentType);
   const warnings: string[] = [];
   let pageCount = 1;
   let source: LogSheetParseResult['source'] = 'text-pdf';
   let rows: ParsedLogSheetRow[] = [];
+  reportProgress(input.onProgress, { processedPages: 0, totalPages: 1, stage: 'validating' });
 
   if (kind === 'pdf') {
+    reportProgress(input.onProgress, { processedPages: 0, totalPages: 1, stage: 'extracting-text' });
     const text = await extractPdfText(input.bytes);
     pageCount = text.pageCount;
+    reportProgress(input.onProgress, { processedPages: 0, totalPages: pageCount, stage: 'extracting-text' });
     if (text.charCount >= MIN_TEXT_CHARS) {
       rows = parseLogSheetLines(text.lines);
       source = 'text-pdf';
       if (!rows.length) warnings.push('The PDF had text, but no vehicle rows were recognized. Review the original and add rows if needed.');
+      else reportProgress(input.onProgress, { processedPages: pageCount, totalPages: pageCount, stage: 'extracting-text' });
     }
     if (!rows.length) {
+      reportProgress(input.onProgress, { processedPages: 0, totalPages: pageCount, stage: 'rendering-pages' });
       const pages = await renderPdfPages(input.bytes);
       pageCount = pages.length;
       const collected: ParsedLogSheetRow[] = [];
-      for (const page of pages) {
+      for (const [index, page] of pages.entries()) {
+        reportProgress(input.onProgress, { processedPages: index, totalPages: pageCount, stage: 'reading-pages' });
         const result = await readPageImage(page);
         source = result.source;
         collected.push(...result.rows);
+        reportProgress(input.onProgress, { processedPages: index + 1, totalPages: pageCount, stage: 'reading-pages' });
       }
       rows = collected;
       warnings.push('This PDF looked scanned or handwritten, so each page was read as an image.');
@@ -304,14 +355,18 @@ export async function parseVehicleLogSheet(input: { fileName: string; bytes: Buf
     let imageBytes = input.bytes;
     let mimeType: PageImage['mimeType'] = kind === 'png' ? 'image/png' : kind === 'webp' ? 'image/webp' : 'image/jpeg';
     if (kind === 'heic') {
+      reportProgress(input.onProgress, { processedPages: 0, totalPages: 1, stage: 'converting-heic' });
       imageBytes = await convertHeicToJpeg(input.bytes);
       mimeType = 'image/jpeg';
     }
+    reportProgress(input.onProgress, { processedPages: 0, totalPages: 1, stage: 'reading-pages' });
     const result = await readPageImage({ page: 1, bytes: imageBytes, mimeType });
     rows = result.rows;
     source = result.source;
+    reportProgress(input.onProgress, { processedPages: 1, totalPages: 1, stage: 'reading-pages' });
   }
 
+  reportProgress(input.onProgress, { processedPages: pageCount, totalPages: pageCount, stage: 'reviewing' });
   const reviewed = applyDuplicateFlags(rows, input.existingStockNumbers);
   if (!reviewed.length) warnings.push('No vehicle rows were found. Add rows manually or upload a clearer sheet.');
   if (reviewed.some((row) => row.flags.length)) warnings.push('Some rows need review because handwriting was unclear, required fields are missing, or a stock number is duplicated.');
