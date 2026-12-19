@@ -7,6 +7,7 @@
     "@electric-sql/pglite": "0.5.13",
     "@hookform/resolvers": "^3.9.0",
     "@modelcontextprotocol/sdk": "^1.32.1",
+    "@napi-rs/canvas": "^1.2.1",
     "@radix-ui/react-accordion": "^1.2.0",
     "@radix-ui/react-alert-dialog": "^1.1.1",
     "@radix-ui/react-aspect-ratio": "^1.1.0",
@@ -99,7 +100,7 @@
   "name": "mahaffeys",
   "private": true,
   "scripts": {
-    "build": "vitest run && vite build",
+    "build": "vitest run && vite build && node scripts/copy-runtime-modules.mjs",
     "build:dev": "vite build --mode development",
     "dev": "vite",
     "lint": "eslint .",

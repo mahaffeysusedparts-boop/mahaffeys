@@ -1,4 +1,5 @@
 import type { PullYardVehicle, Ticket } from "../../src/types/scrap";
+import { isPublicYardVehicle } from "../../src/utils/vehicleLogSheet";
 
 export interface InventoryQuery {
   page: number;
@@ -120,7 +121,7 @@ export function queryInventory(vehicles: PullYardVehicle[], query: InventoryQuer
   const vin = query.vin?.trim().toUpperCase() || "";
   const part = query.part?.trim().toLowerCase() || "";
   const catalog = vehicles.filter((vehicle) => {
-    const haystack = `${vehicle.year} ${vehicle.make} ${vehicle.model} ${vehicle.trim || ""} ${vehicle.vin} ${vehicle.section}`.toLowerCase();
+    const haystack = `${vehicle.year} ${vehicle.make} ${vehicle.model} ${vehicle.trim || ""} ${vehicle.vin} ${vehicle.vinLast6 || ""} ${vehicle.stockNumber || ""} ${vehicle.section}`.toLowerCase();
     return (!search || haystack.includes(search))
       && (!vin || vehicle.vin.toUpperCase() === vin)
       && (!query.section || vehicle.section === query.section)

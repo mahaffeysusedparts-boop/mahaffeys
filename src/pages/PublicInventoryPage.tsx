@@ -3,7 +3,6 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { fetchInventory, type InventoryResponse } from "@/services/inventoryService";
 import { storageService } from "@/services/storageService";
 import { PullYardVehicle } from "@/types/scrap";
-import { generateSamplePhoto } from "@/utils/complianceUtils";
 import { VehicleAvailabilityBadge } from "@/components/inventory/VehicleAvailabilityBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -52,6 +51,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { vehicleParts } from '@/utils/vehicleRecords';
+import { VehiclePhotoSlot } from '@/components/inventory/VehiclePhotoSlot';
 import { publicInventoryPhotoSrc } from '@/utils/publicInventoryPhoto';
 import { PartStatusBadge } from '@/components/inventory/VehiclePartsPanel';
 
@@ -60,7 +60,6 @@ const PartsInterchangeModal = lazy(() =>
     default: module.PartsInterchangeModal,
   })),
 );
-const FALLBACK_VEHICLE_PHOTO = generateSamplePhoto("vehicle");
 const INVENTORY_PAGE_SIZE = 24;
 const EMPTY_INVENTORY: InventoryResponse = {
   items: [], total: 0, page: 1, limit: INVENTORY_PAGE_SIZE, totalPages: 1,
@@ -479,16 +478,7 @@ export default function PublicInventoryPage() {
                   onClick={() => openVehicle(vehicle)}
                   className="group flex items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-3 text-left transition hover:border-amber-500/60 hover:bg-slate-800"
                 >
-                  <img
-                    src={publicInventoryPhotoSrc(vehicle, "thumb") || FALLBACK_VEHICLE_PHOTO}
-                    alt=""
-                    width={64}
-                    height={64}
-                    loading="lazy"
-                    decoding="async"
-                    className="size-16 shrink-0 rounded-xl object-cover"
-                    onError={(event) => { (event.currentTarget as HTMLImageElement).src = FALLBACK_VEHICLE_PHOTO; }}
-                  />
+                  <VehiclePhotoSlot photoUrl={publicInventoryPhotoSrc(vehicle, "thumb")} alt="" width={64} height={64} className="size-16 shrink-0 rounded-xl overflow-hidden" imgClassName="size-16 rounded-xl object-cover" />
                   <div className="min-w-0">
                     <span className="block truncate text-sm font-black text-white group-hover:text-amber-300">
                       {vehicle.year} {vehicle.make} {vehicle.model}
@@ -592,7 +582,6 @@ export default function PublicInventoryPage() {
               )}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" aria-busy={isLoading}>
                 {catalogVehicles.map((veh) => {
-                  const displayPhoto = publicInventoryPhotoSrc(veh, "thumb") || FALLBACK_VEHICLE_PHOTO;
                   const parts = vehicleParts(veh);
                   const anyPartChecked = parts.some((part) => part.status !== "NOT_CHECKED");
                   const isFavorite = favoriteIds.includes(veh.id);
@@ -606,18 +595,7 @@ export default function PublicInventoryPage() {
                   >
                     {/* Vehicle Photo Banner */}
                     <div className="relative aspect-video bg-slate-950 overflow-hidden border-b border-slate-800">
-                      <img
-                        src={displayPhoto}
-                        alt={`${veh.year} ${veh.make} ${veh.model}`}
-                        width={640}
-                        height={360}
-                        loading="lazy"
-                        decoding="async"
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        onError={(e) => {
-                          (e.target as HTMLImageElement).src = FALLBACK_VEHICLE_PHOTO;
-                        }}
-                      />
+                      <VehiclePhotoSlot photoUrl={publicInventoryPhotoSrc(veh, "thumb")} alt={`${veh.year} ${veh.make} ${veh.model}`} width={640} height={360} className="h-full w-full" imgClassName="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                       
                       {/* Photo Overlays: Section & Live Status Badges */}
                       <div className="absolute top-2 left-2 flex flex-wrap items-center gap-1.5 z-10">

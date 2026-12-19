@@ -4,6 +4,7 @@ import type { PullYardVehicleStatus } from "../../../src/types/scrap";
 import { queryInventory } from "../../utils/inventory";
 import { loadMergedInventory } from "../../utils/inventoryState";
 import { rewritePublicInventoryPhoto } from "../../utils/publicInventoryPhotos";
+import { isPublicYardVehicle } from "../../../src/utils/vehicleLogSheet";
 
 const SORT_OPTIONS = new Set([
   "dateSetInYard_asc", "dateSetInYard_desc",
@@ -40,7 +41,7 @@ export default defineHandler(async (event) => {
   if (statusValue && !STATUSES.has(statusValue)) throw createError({ statusCode: 400, statusMessage: "Invalid vehicle status" });
 
   const { vehicles, updatedAt } = await loadMergedInventory();
-  const response = queryInventory(vehicles, {
+  const response = queryInventory(vehicles.filter(isPublicYardVehicle), {
     page,
     limit,
     search: first(raw.search)?.slice(0, 100),
@@ -55,7 +56,7 @@ export default defineHandler(async (event) => {
     priceMax: optionalNumber(first(raw.priceMax)),
     sort,
   });
-  const publicItems = response.items.map(({ purchasePrice: _purchasePrice, notes: _notes, originSource: _originSource, sourceTicketId: _sourceTicketId, history: _history, vehicleRevision: _revision, partChecks, photoUrl, ...vehicle }) => ({
+  const publicItems = response.items.map(({ purchasePrice: _purchasePrice, notes: _notes, originSource: _originSource, sourceTicketId: _sourceTicketId, history: _history, vehicleRevision: _revision, paymentMethod: _paymentMethod, stockNumber: _stockNumber, logCondition: _logCondition, partChecks, photoUrl, ...vehicle }) => ({
     ...vehicle,
     photoUrl: rewritePublicInventoryPhoto({ id: vehicle.id, photoUrl }),
     partChecks: partChecks?.map(({ name, status, checkedAt }) => ({ name, status, checkedAt, checkedBy: 'Yard staff' })),

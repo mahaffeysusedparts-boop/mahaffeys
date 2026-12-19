@@ -167,6 +167,12 @@ export interface PullYardVehicle {
   trim?: string;
   color: string;
   vin: string;
+  /** Last 6 VIN characters from the paper inventory log, when the full VIN was not recorded. */
+  vinLast6?: string;
+  stockNumber?: string;
+  paymentMethod?: string;
+  /** Paper-log condition. Front, Hold, and Crush stay off the public pull-a-part listing. */
+  logCondition?: 'yard' | 'front' | 'crush' | 'hold';
   engineSizeLiters?: number;
   engineCylinders?: number;
   engineModel?: string;

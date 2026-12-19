@@ -12,6 +12,7 @@ import { Car, Search, Calendar, MapPin, Wrench, Clock, RefreshCw, ChevronLeft, C
 import { fetchInventory, type InventoryResponse } from "@/services/inventoryService";
 import { PullYardVehicle, PullYardVehicleStatus } from "@/types/scrap";
 import { Header } from "@/components/layout/Header";
+import { VehiclePhotoSlot } from "@/components/inventory/VehiclePhotoSlot";
 import { publicInventoryPhotoSrc } from "@/utils/publicInventoryPhoto";
 import { Footer } from "@/components/layout/Footer";
 
@@ -34,15 +35,7 @@ const VehicleCard = memo(({ vehicle, onInterchangeClick }: { vehicle: PullYardVe
     <Card className="flex flex-col overflow-hidden rounded-2xl border-slate-200 transition-all hover:-translate-y-0.5 hover:shadow-lg dark:border-slate-700">
       <CardHeader className="p-0">
         <div className="relative">
-          <img
-            src={publicInventoryPhotoSrc(vehicle, "thumb") || "/placeholder.svg"}
-            alt={`${vehicle.year} ${vehicle.make} ${vehicle.model}`}
-            width={640}
-            height={360}
-            loading="lazy"
-            decoding="async"
-            className="h-48 w-full object-cover"
-          />
+          <VehiclePhotoSlot photoUrl={publicInventoryPhotoSrc(vehicle, "thumb")} alt={`${vehicle.year} ${vehicle.make} ${vehicle.model}`} width={640} height={360} className="h-48 w-full" imgClassName="h-48 w-full object-cover" />
           <div className="absolute right-2 top-2 flex flex-col items-end gap-1.5">
             <Badge className={vehicle.status === "PENDING" ? "rounded-full bg-amber-500 text-slate-950 hover:bg-amber-500" : "rounded-full bg-emerald-600 text-white hover:bg-emerald-600"}>
               {vehicle.status === "PENDING" ? "Pending intake" : "Available"}
