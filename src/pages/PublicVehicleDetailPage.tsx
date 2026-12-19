@@ -13,6 +13,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { VehicleAvailabilityBadge } from '@/components/inventory/VehicleAvailabilityBadge';
+import { publicInventoryPhotoSrc } from '@/utils/publicInventoryPhoto';
 import { fetchInventory } from '@/services/inventoryService';
 import { storageService } from '@/services/storageService';
 import { PullYardVehicle } from '@/types/scrap';
@@ -35,17 +36,26 @@ export default function PublicVehicleDetailPage() {
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams({
-      search: vin,
+      vin,
       page: '1',
-      limit: '100',
+      limit: '1',
       sort: 'dateSetInYard_desc',
     });
 
     setIsLoading(true);
     setError('');
     fetchInventory(params, controller.signal)
-      .then((response) => {
-        const match = response.items.find((item) => item.vin.toUpperCase() === vin.toUpperCase());
+      .then(async (response) => {
+        let match = response.items.find((item) => item.vin.toUpperCase() === vin.toUpperCase());
+        if (!match) {
+          const fallback = await fetchInventory(new URLSearchParams({
+            search: vin,
+            page: '1',
+            limit: '100',
+            sort: 'dateSetInYard_desc',
+          }), controller.signal);
+          match = fallback.items.find((item) => item.vin.toUpperCase() === vin.toUpperCase());
+        }
         if (!match) throw new Error('This vehicle is not currently listed in the public inventory.');
         setVehicle(match);
       })
@@ -134,7 +144,7 @@ export default function PublicVehicleDetailPage() {
             <div className="grid gap-6 lg:grid-cols-[1.45fr_0.8fr]">
               <div className="space-y-6">
                 <div className="overflow-hidden rounded-3xl border border-slate-800 bg-slate-900 shadow-2xl">
-                  <VehiclePhotoSlot photoUrl={vehicle.photoUrl} alt={`${vehicle.year} ${vehicle.make} ${vehicle.model}`} className="max-h-[620px] min-h-[280px] w-full" imgClassName="max-h-[620px] min-h-[280px] w-full object-cover" />
+                  <VehiclePhotoSlot photoUrl={publicInventoryPhotoSrc(vehicle, "detail")} alt={`${vehicle.year} ${vehicle.make} ${vehicle.model}`} width={1280} height={960} className="max-h-[620px] min-h-[280px] w-full" imgClassName="max-h-[620px] min-h-[280px] w-full object-cover" />
                 </div>
 
                 <VehiclePartsPanel vehicle={vehicle} />

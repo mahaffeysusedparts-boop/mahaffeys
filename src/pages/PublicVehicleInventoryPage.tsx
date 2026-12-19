@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -13,6 +13,7 @@ import { fetchInventory, type InventoryResponse } from "@/services/inventoryServ
 import { PullYardVehicle, PullYardVehicleStatus } from "@/types/scrap";
 import { Header } from "@/components/layout/Header";
 import { VehiclePhotoSlot } from "@/components/inventory/VehiclePhotoSlot";
+import { publicInventoryPhotoSrc } from "@/utils/publicInventoryPhoto";
 import { Footer } from "@/components/layout/Footer";
 
 const PartsInterchangeModal = lazy(() =>
@@ -34,7 +35,7 @@ const VehicleCard = memo(({ vehicle, onInterchangeClick }: { vehicle: PullYardVe
     <Card className="flex flex-col overflow-hidden rounded-2xl border-slate-200 transition-all hover:-translate-y-0.5 hover:shadow-lg dark:border-slate-700">
       <CardHeader className="p-0">
         <div className="relative">
-          <VehiclePhotoSlot photoUrl={vehicle.photoUrl} alt={`${vehicle.year} ${vehicle.make} ${vehicle.model}`} className="h-48 w-full" imgClassName="h-48 w-full object-cover" />
+          <VehiclePhotoSlot photoUrl={publicInventoryPhotoSrc(vehicle, "thumb")} alt={`${vehicle.year} ${vehicle.make} ${vehicle.model}`} width={640} height={360} className="h-48 w-full" imgClassName="h-48 w-full object-cover" />
           <div className="absolute right-2 top-2 flex flex-col items-end gap-1.5">
             <Badge className={vehicle.status === "PENDING" ? "rounded-full bg-amber-500 text-slate-950 hover:bg-amber-500" : "rounded-full bg-emerald-600 text-white hover:bg-emerald-600"}>
               {vehicle.status === "PENDING" ? "Pending intake" : "Available"}
@@ -84,7 +85,7 @@ export default function PublicVehicleInventoryPage() {
   const statusFilter = (searchParams.get("status") || "ALL") as "ALL" | PullYardVehicleStatus;
   const sortBy = searchParams.get("sort") || "dateSetInYard_desc";
   const page = Math.max(1, Number(searchParams.get("page")) || 1);
-  const deferredSearchTerm = useDeferredValue(searchTerm);
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
 
   const updateQuery = useCallback((updates: Record<string, string | null>) => {
     setSearchParams((current) => {
@@ -101,6 +102,11 @@ export default function PublicVehicleInventoryPage() {
   const loadVehicles = useCallback(() => setRefreshToken((token) => token + 1), []);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearchTerm(searchTerm), 250);
+    return () => window.clearTimeout(timer);
+  }, [searchTerm]);
+
+  useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams({
       page: String(page),
@@ -108,7 +114,7 @@ export default function PublicVehicleInventoryPage() {
       sort: sortBy,
       excludeCrushed: "true",
     });
-    if (deferredSearchTerm.trim()) params.set("search", deferredSearchTerm.trim());
+    if (debouncedSearchTerm.trim()) params.set("search", debouncedSearchTerm.trim());
     if (statusFilter !== "ALL") params.set("status", statusFilter);
     setIsLoading(true);
     setLoadError("");
@@ -125,7 +131,7 @@ export default function PublicVehicleInventoryPage() {
         if (!controller.signal.aborted) setIsLoading(false);
       });
     return () => controller.abort();
-  }, [deferredSearchTerm, page, refreshToken, sortBy, statusFilter, updateQuery]);
+  }, [debouncedSearchTerm, page, refreshToken, sortBy, statusFilter, updateQuery]);
 
   const tagVin = searchParams.get('vin');
   if (tagVin) return <Navigate to={`/inventory/vehicle/${encodeURIComponent(tagVin)}`} replace />;

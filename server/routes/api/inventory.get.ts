@@ -1,15 +1,10 @@
 import { defineHandler } from "nitro";
 import { createError, getQuery, setResponseHeader } from "nitro/h3";
-import type { PullYardVehicle, PullYardVehicleStatus, Ticket } from "../../../src/types/scrap";
-import { query } from "../../utils/db";
-import { mergeInventory, queryInventory } from "../../utils/inventory";
+import type { PullYardVehicleStatus } from "../../../src/types/scrap";
+import { queryInventory } from "../../utils/inventory";
+import { loadMergedInventory } from "../../utils/inventoryState";
+import { rewritePublicInventoryPhoto } from "../../utils/publicInventoryPhotos";
 import { isPublicYardVehicle } from "../../../src/utils/vehicleLogSheet";
-
-interface StateRow {
-  key: string;
-  value: unknown;
-  updated_at: Date | string;
-}
 
 const SORT_OPTIONS = new Set([
   "dateSetInYard_asc", "dateSetInYard_desc",
@@ -45,26 +40,12 @@ export default defineHandler(async (event) => {
   if (!SORT_OPTIONS.has(sort)) throw createError({ statusCode: 400, statusMessage: "Invalid inventory sort option" });
   if (statusValue && !STATUSES.has(statusValue)) throw createError({ statusCode: 400, statusMessage: "Invalid vehicle status" });
 
-  const result = await query<StateRow>(`
-    SELECT key, value, updated_at
-    FROM app_state
-    WHERE key = ANY($1::text[])
-  `, [["mahaffeys_pull_yard_vehicles", "mahaffeys_tickets", "mahaffeys_removed_inventory_vehicles"]]);
-  const state = new Map(result.rows.map((row) => [row.key, row.value]));
-  const vehicles = Array.isArray(state.get("mahaffeys_pull_yard_vehicles"))
-    ? state.get("mahaffeys_pull_yard_vehicles") as PullYardVehicle[]
-    : [];
-  const tickets = Array.isArray(state.get("mahaffeys_tickets"))
-    ? state.get("mahaffeys_tickets") as Ticket[]
-    : [];
-  const removedIds = Array.isArray(state.get("mahaffeys_removed_inventory_vehicles"))
-    ? state.get("mahaffeys_removed_inventory_vehicles") as string[]
-    : [];
-
-  const response = queryInventory(mergeInventory(vehicles, tickets, removedIds).filter(isPublicYardVehicle), {
+  const { vehicles, updatedAt } = await loadMergedInventory();
+  const response = queryInventory(vehicles.filter(isPublicYardVehicle), {
     page,
     limit,
     search: first(raw.search)?.slice(0, 100),
+    vin: first(raw.vin)?.slice(0, 120),
     section: first(raw.section)?.slice(0, 100),
     part: first(raw.part)?.slice(0, 100),
     status: statusValue,
@@ -75,12 +56,9 @@ export default defineHandler(async (event) => {
     priceMax: optionalNumber(first(raw.priceMax)),
     sort,
   });
-  const updatedAt = result.rows
-    .map((row) => row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at))
-    .sort()
-    .at(-1) || null;
-  const publicItems = response.items.map(({ purchasePrice: _purchasePrice, notes: _notes, originSource: _originSource, sourceTicketId: _sourceTicketId, history: _history, vehicleRevision: _revision, paymentMethod: _paymentMethod, stockNumber: _stockNumber, logCondition: _logCondition, partChecks, ...vehicle }) => ({
+  const publicItems = response.items.map(({ purchasePrice: _purchasePrice, notes: _notes, originSource: _originSource, sourceTicketId: _sourceTicketId, history: _history, vehicleRevision: _revision, paymentMethod: _paymentMethod, stockNumber: _stockNumber, logCondition: _logCondition, partChecks, photoUrl, ...vehicle }) => ({
     ...vehicle,
+    photoUrl: rewritePublicInventoryPhoto({ id: vehicle.id, photoUrl }),
     partChecks: partChecks?.map(({ name, status, checkedAt }) => ({ name, status, checkedAt, checkedBy: 'Yard staff' })),
   }));
 

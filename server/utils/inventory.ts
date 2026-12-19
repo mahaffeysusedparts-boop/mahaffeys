@@ -5,6 +5,7 @@ export interface InventoryQuery {
   page: number;
   limit: number;
   search?: string;
+  vin?: string;
   section?: string;
   part?: string;
   status?: PullYardVehicle["status"];
@@ -117,10 +118,12 @@ function countStatuses(vehicles: PullYardVehicle[]): InventoryCounts {
 
 export function queryInventory(vehicles: PullYardVehicle[], query: InventoryQuery): InventoryResult {
   const search = query.search?.trim().toLowerCase() || "";
+  const vin = query.vin?.trim().toUpperCase() || "";
   const part = query.part?.trim().toLowerCase() || "";
   const catalog = vehicles.filter((vehicle) => {
     const haystack = `${vehicle.year} ${vehicle.make} ${vehicle.model} ${vehicle.trim || ""} ${vehicle.vin} ${vehicle.vinLast6 || ""} ${vehicle.stockNumber || ""} ${vehicle.section}`.toLowerCase();
     return (!search || haystack.includes(search))
+      && (!vin || vehicle.vin.toUpperCase() === vin)
       && (!query.section || vehicle.section === query.section)
       && (!part || vehicle.partsRemaining.some((item) => item.toLowerCase().includes(part)))
       && (query.yearMin === undefined || vehicle.year >= query.yearMin)

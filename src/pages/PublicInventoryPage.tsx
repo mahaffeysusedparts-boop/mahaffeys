@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useDeferredValue, useEffect, useState } from "react";
+import React, { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { fetchInventory, type InventoryResponse } from "@/services/inventoryService";
 import { storageService } from "@/services/storageService";
@@ -52,6 +52,7 @@ import {
 import { toast } from "sonner";
 import { vehicleParts } from '@/utils/vehicleRecords';
 import { VehiclePhotoSlot } from '@/components/inventory/VehiclePhotoSlot';
+import { publicInventoryPhotoSrc } from '@/utils/publicInventoryPhoto';
 import { PartStatusBadge } from '@/components/inventory/VehiclePartsPanel';
 
 const PartsInterchangeModal = lazy(() =>
@@ -71,11 +72,19 @@ const WATCHES_KEY = "mahaffeys-public-inventory-watches";
 type VehicleWatch = { status: PullYardVehicle["status"]; label: string };
 type VehicleWatches = Record<string, VehicleWatch>;
 
+const lightweightFavorite = (vehicle: PullYardVehicle): PullYardVehicle => ({
+  ...vehicle,
+  photoUrl: publicInventoryPhotoSrc(vehicle, "thumb") || undefined,
+  history: undefined,
+  notes: undefined,
+  purchasePrice: undefined,
+});
+
 const readFavorites = (): PullYardVehicle[] => {
   try {
     const saved = JSON.parse(localStorage.getItem(FAVORITES_KEY) || "[]") as unknown;
     return Array.isArray(saved) && saved.every((item) => typeof item === "object" && item !== null && "id" in item)
-      ? saved as PullYardVehicle[]
+      ? (saved as PullYardVehicle[]).map(lightweightFavorite)
       : [];
   } catch {
     return [];
@@ -121,7 +130,7 @@ export default function PublicInventoryPage() {
   const partFilter = searchParams.get("part") || "ALL";
   const page = Math.max(1, Number(searchParams.get("page")) || 1);
   const showProcessing = searchParams.get("view") === "all";
-  const deferredSearch = useDeferredValue(search);
+  const [debouncedSearch, setDebouncedSearch] = useState(search);
 
   // Notify Me Request State
   const [notifyOpen, setNotifyOpen] = useState(false);
@@ -143,9 +152,14 @@ export default function PublicInventoryPage() {
   const loadData = useCallback(() => setRefreshToken((token) => token + 1), []);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search), 250);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams({ page: String(page), limit: String(INVENTORY_PAGE_SIZE), sort: "dateSetInYard_desc" });
-    if (deferredSearch.trim()) params.set("search", deferredSearch.trim());
+    if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
     if (selectedSection !== "ALL") params.set("section", selectedSection);
     if (partFilter !== "ALL") params.set("part", partFilter);
     if (!showProcessing) params.set("status", "AVAILABLE");
@@ -164,7 +178,7 @@ export default function PublicInventoryPage() {
         if (!controller.signal.aborted) setIsLoading(false);
       });
     return () => controller.abort();
-  }, [deferredSearch, page, partFilter, refreshToken, selectedSection, showProcessing, updateQuery]);
+  }, [debouncedSearch, page, partFilter, refreshToken, selectedSection, showProcessing, updateQuery]);
 
   const vehicles = inventory.items;
   const catalogVehicles = favoritesOnly ? favoriteVehicles : vehicles;
@@ -190,7 +204,7 @@ export default function PublicInventoryPage() {
         const currentVehicle = vehicles.find((vehicle) => vehicle.id === savedVehicle.id);
         if (!currentVehicle || currentVehicle === savedVehicle) return savedVehicle;
         changed = true;
-        return currentVehicle;
+        return lightweightFavorite(currentVehicle);
       });
       if (changed) localStorage.setItem(FAVORITES_KEY, JSON.stringify(next));
       return changed ? next : current;
@@ -229,7 +243,7 @@ export default function PublicInventoryPage() {
   const toggleFavorite = (vehicle: PullYardVehicle) => {
     const next = favoriteIds.includes(vehicle.id)
       ? favoriteVehicles.filter((savedVehicle) => savedVehicle.id !== vehicle.id)
-      : [...favoriteVehicles, vehicle];
+      : [...favoriteVehicles, lightweightFavorite(vehicle)];
     setFavoriteVehicles(next);
     localStorage.setItem(FAVORITES_KEY, JSON.stringify(next));
     toast.success(next.some((savedVehicle) => savedVehicle.id === vehicle.id) ? "Vehicle saved to your watchlist" : "Vehicle removed from your watchlist");
@@ -464,7 +478,7 @@ export default function PublicInventoryPage() {
                   onClick={() => openVehicle(vehicle)}
                   className="group flex items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-3 text-left transition hover:border-amber-500/60 hover:bg-slate-800"
                 >
-                  <VehiclePhotoSlot photoUrl={vehicle.photoUrl} alt="" className="size-16 shrink-0 rounded-xl overflow-hidden" imgClassName="size-16 rounded-xl object-cover" />
+                  <VehiclePhotoSlot photoUrl={publicInventoryPhotoSrc(vehicle, "thumb")} alt="" width={64} height={64} className="size-16 shrink-0 rounded-xl overflow-hidden" imgClassName="size-16 rounded-xl object-cover" />
                   <div className="min-w-0">
                     <span className="block truncate text-sm font-black text-white group-hover:text-amber-300">
                       {vehicle.year} {vehicle.make} {vehicle.model}
@@ -581,7 +595,7 @@ export default function PublicInventoryPage() {
                   >
                     {/* Vehicle Photo Banner */}
                     <div className="relative aspect-video bg-slate-950 overflow-hidden border-b border-slate-800">
-                      <VehiclePhotoSlot photoUrl={veh.photoUrl} alt={`${veh.year} ${veh.make} ${veh.model}`} className="h-full w-full" imgClassName="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                      <VehiclePhotoSlot photoUrl={publicInventoryPhotoSrc(veh, "thumb")} alt={`${veh.year} ${veh.make} ${veh.model}`} width={640} height={360} className="h-full w-full" imgClassName="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                       
                       {/* Photo Overlays: Section & Live Status Badges */}
                       <div className="absolute top-2 left-2 flex flex-wrap items-center gap-1.5 z-10">

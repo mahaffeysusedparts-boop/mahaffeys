@@ -6,11 +6,15 @@ export function VehiclePhotoSlot({
   alt,
   className = '',
   imgClassName = 'h-full w-full object-cover',
+  width,
+  height,
 }: {
   photoUrl?: string | null;
   alt: string;
   className?: string;
   imgClassName?: string;
+  width?: number;
+  height?: number;
 }) {
   const src = vehiclePhotoSrc(photoUrl, sameOriginMediaUrl);
   if (!vehicleHasPhoto(src)) {
@@ -24,6 +28,8 @@ export function VehiclePhotoSlot({
     <img
       src={src}
       alt={alt}
+      width={width}
+      height={height}
       loading="lazy"
       decoding="async"
       className={imgClassName}
