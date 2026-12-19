@@ -1,6 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Customer } from '@/types/scrap';
 import { customerService, type CustomerInput } from '@/services/customerService';
+import { LicenseBarcodeField } from '@/components/compliance/LicenseBarcodeField';
+import { LicensePhotoReader } from '@/components/compliance/LicensePhotoReader';
+import { isPdfLicenseFile, scanLicenseFile } from '@/services/licenseScanService';
+import { mergeLicenseFields } from '@/utils/licenseAutofill';
+import type { DLScanResult } from '@/utils/complianceUtils';
+import { uploadDataUrl } from '@/services/mediaService';
 import { Navbar } from '@/components/layout/Navbar';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -22,7 +28,7 @@ const emptyForm: CustomerInput = {
   phone: '',
   idType: 'Driver License',
   idNumber: '',
-  idState: 'SC',
+  idState: '',
   address: '',
   vehicleLicensePlate: '',
   isCommercial: false,
@@ -46,6 +52,15 @@ export default function CustomersPage() {
   const [duplicateGroups, setDuplicateGroups] = useState<CustomerDuplicateGroup[]>([]);
   const [selectedMergeIds, setSelectedMergeIds] = useState<string[]>([]);
   const [merging, setMerging] = useState(false);
+  const idFileRef = useRef<HTMLInputElement>(null);
+  const [idPreview, setIdPreview] = useState('');
+
+  const applyLicenseFields = (fields: DLScanResult, overwrite = false) => {
+    setForm(current => {
+      const merged = mergeLicenseFields(current, fields, overwrite);
+      return { ...current, ...merged.next, idType: (merged.next.idType as Customer['idType']) || current.idType };
+    });
+  };
 
   const loadDuplicates = useCallback(async () => {
     try {
@@ -90,6 +105,7 @@ export default function CustomersPage() {
   const openAdd = () => {
     setEditingCustomer(null);
     setForm({ ...emptyForm });
+    setIdPreview('');
     setModalOpen(true);
   };
 
@@ -110,6 +126,7 @@ export default function CustomersPage() {
       companyName: customer.companyName || '',
       businessAddress: customer.businessAddress || '',
     });
+    setIdPreview(customer.idPhotoUrl || '');
     setModalOpen(true);
   };
 
@@ -337,6 +354,33 @@ export default function CustomersPage() {
               </div>
             )}
 
+            <LicenseBarcodeField onRead={result => applyLicenseFields(result, false)}/>
+            <div className="flex flex-wrap items-center gap-2">
+              <input ref={idFileRef} type="file" accept="image/*,application/pdf" className="hidden" onChange={event => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (!file) return;
+                void (async () => {
+                  try {
+                    const scanned = isPdfLicenseFile(file) ? await scanLicenseFile(file) : null;
+                    const preview = scanned?.previewDataUrl || await new Promise<string>((resolve, reject) => {
+                      const reader = new FileReader();
+                      reader.onerror = () => reject(new Error('Unable to read the ID file'));
+                      reader.onload = () => resolve(String(reader.result || ''));
+                      reader.readAsDataURL(file);
+                    });
+                    const url = preview.startsWith('data:') ? await uploadDataUrl(preview, `customer-id-${Date.now()}.jpg`) : preview;
+                    setIdPreview(preview);
+                    updateForm('idPhotoUrl', url);
+                    if (scanned) applyLicenseFields(scanned, false);
+                  } catch (error) {
+                    toast.error(error instanceof Error ? error.message : 'Unable to read that ID file');
+                  }
+                })();
+              }}/>
+              <Button type="button" variant="outline" onClick={() => idFileRef.current?.click()} className="rounded-xl border-slate-700 bg-slate-900 text-slate-100"><CreditCard className="mr-2 h-4 w-4"/>Scan or upload ID</Button>
+            </div>
+            {idPreview && <LicensePhotoReader imageUrl={idPreview} currentFields={form} onAutoFill={fields => applyLicenseFields(fields, false)} onApply={fields => applyLicenseFields(fields, true)} onStatus={() => undefined}/>}
             <div><Label className="text-slate-300">{form.isCommercial ? 'Authorized Contact Name *' : 'Full Name *'}</Label><Input value={form.fullName} onChange={(event) => updateForm('fullName', event.target.value)} placeholder="e.g. Marcus Vance" className="mt-1 border-slate-800 bg-slate-950 text-white" /></div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div><Label className="text-slate-300">ID Type</Label><select value={form.idType} onChange={(event) => updateForm('idType', event.target.value as Customer['idType'])} className="mt-1 h-10 w-full rounded-lg border border-slate-800 bg-slate-950 px-3 text-xs text-white"><option>Driver License</option><option>State ID</option><option>Passport</option><option>Military ID</option></select></div>

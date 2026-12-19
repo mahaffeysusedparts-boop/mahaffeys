@@ -23,4 +23,10 @@ describe('license photo text extraction', () => {
     expect(result.idNumber).toBe('');
     expect(result.status).toBe('PARTIAL');
   });
+  it('reads South Carolina and North Carolina front-of-license OCR text', () => {
+    const sc = parseDriverLicenseText("SOUTH CAROLINA\nDRIVER'S LICENSE\n4d DL NO 102938475\n1 SAMPLE\n2 JORDAN LEE\n8 45 KING ST\nCHARLESTON SC 29403\n3 DOB 04/05/1991\n4b EXP 04/05/2029", 92);
+    expect(sc).toMatchObject({ fullName: 'JORDAN LEE SAMPLE', idNumber: '102938475', idState: 'SC', address: '45 KING ST, CHARLESTON SC 29403', dob: '04/05/1991', expDate: '04/05/2029', status: 'READ' });
+    const nc = parseDriverLicenseText('NORTH CAROLINA\nDRIVER LICENSE\nDL 000111222333\nLN HARRIS\nFN ALEX\n19 PINE RD\nRALEIGH, NC 27601\nDOB 07/08/1984\nEXP 07/08/2032', 90);
+    expect(nc).toMatchObject({ fullName: 'ALEX HARRIS', idNumber: '000111222333', idState: 'NC', address: '19 PINE RD, RALEIGH NC 27601', status: 'READ' });
+  });
 });

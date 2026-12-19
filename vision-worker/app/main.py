@@ -21,7 +21,7 @@ def health():
 
 @app.post("/analyze")
 async def analyze(purpose: str = Form(...), image: UploadFile = File(...)):
-    if purpose not in {"vehicle", "plate", "scrap"}:
+    if purpose not in {"vehicle", "plate", "scrap", "license"}:
         raise HTTPException(status_code=400, detail="Unsupported scan purpose")
     if image.content_type not in {"image/jpeg", "image/png", "image/webp"}:
         raise HTTPException(status_code=415, detail="Unsupported image type")

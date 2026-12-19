@@ -14,11 +14,11 @@ import {
 } from "@/utils/complianceUtils";
 import { buildEvidencePackage, downloadEvidencePackage, EVIDENCE_MAX_TICKETS } from "@/utils/evidencePackage";
 import {
-  analyzeDriverLicenseImage,
   analyzeLicensePlateImage,
   AILicenseAnalysisResult,
   AILicensePlateResult,
 } from "@/services/aiVisionService";
+import { scanLicenseImage } from "@/services/licenseScanService";
 import { Navbar } from "@/components/layout/Navbar";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -201,7 +201,7 @@ export const CompliancePage: React.FC = () => {
 
     try {
       if (captures.idPhotoUrl) {
-        const dlResult = await analyzeDriverLicenseImage(captures.idPhotoUrl);
+        const dlResult = await scanLicenseImage(captures.idPhotoUrl);
         setAiDlResult(dlResult);
       }
 

@@ -35,11 +35,11 @@ for (const scenario of ['readable', 'partial', 'unreadable'] as const) {
     await page.getByPlaceholder('e.g. Marcus Vance', { exact: true }).fill('Original Seller');
     await page.getByRole('button', { name: 'Open Photo Compliance Studio', exact: true }).click();
     const studio = page.getByRole('dialog');
-    await studio.getByRole('button', { name: 'Upload Image File', exact: true }).click();
+    await studio.getByRole('button', { name: 'Upload Image or PDF', exact: true }).click();
     await studio.getByTestId('compliance-photo-upload').setInputFiles(syntheticIdImage);
     const reader = studio.getByTestId('license-photo-reader');
     if (scenario === 'readable') {
-      await expect(reader.getByText('ID data extracted. Check every field before using it.', { exact: true })).toBeVisible();
+      await expect(reader.getByText('Filled from OCR. Check every field before saving.', { exact: true })).toBeVisible();
       await expect(reader.getByLabel('ID full name', { exact: true })).toHaveValue('JOHN DOE');
       await expect(reader.getByLabel('ID number from photo', { exact: true })).toHaveValue('D12345678');
       await expect(reader.getByLabel('ID issuing state', { exact: true })).toHaveValue('GA');
@@ -51,12 +51,18 @@ for (const scenario of ['readable', 'partial', 'unreadable'] as const) {
       await reader.getByLabel('ID issuing state', { exact: true }).fill('SC');
       await reader.getByLabel('ID address', { exact: true }).fill('42 Oak Road, Columbia SC 29201');
     }
-    // OCR proposals never silently overwrite information the operator already typed.
+    // Empty seller fields fill immediately; typed values stay until Apply extracted info.
     await expect(page.getByPlaceholder('e.g. Marcus Vance', { exact: true })).toHaveValue('Original Seller');
-    await reader.getByRole('button', { name: 'Use these ID details', exact: true }).click();
+    if (scenario === 'readable') await expect(reader.getByTestId('license-autofill-status')).toContainText('Kept existing name');
+    await reader.getByRole('button', { name: 'Apply extracted info', exact: true }).click();
     await studio.getByRole('button', { name: 'Save Suite & Transfer to Intake', exact: true }).click();
     await expect(studio).not.toBeVisible();
     await expect(page.getByPlaceholder('e.g. Marcus Vance', { exact: true })).toHaveValue(scenario === 'readable' ? 'JOHN DOE' : 'Manual Seller');
+    if (scenario === 'readable') {
+      await page.getByText('Optional seller details & notes').click();
+      await expect(page.getByPlaceholder('e.g. DL-4481029-GA')).toHaveValue('D12345678');
+      await expect(page.getByPlaceholder('Actual seller address')).toHaveValue('123 MAIN ST, ATLANTA GA 30301');
+    }
     await page.getByRole('button', { name: 'Save Intake & Continue to Scale', exact: true }).click();
     await expect.poll(() => savedCommand?.sellerProfile?.input?.idNumber).toBe(scenario === 'readable' ? 'D12345678' : 'MANUAL12345');
     expect(savedCommand.sellerProfile.input.idState).toBe(scenario === 'readable' ? 'GA' : 'SC');
@@ -86,7 +92,8 @@ test('Vehicle intake reads an uploaded license and transfers approved ID fields'
   await page.getByTestId('car-seller-id-upload').setInputFiles(syntheticIdImage);
   const reader = page.getByTestId('license-photo-reader');
   await expect(reader.getByLabel('ID full name', { exact: true })).toHaveValue('JOHN DOE');
-  await reader.getByRole('button', { name: 'Use these ID details', exact: true }).click();
+  await expect(page.getByPlaceholder('e.g. Marcus Vance / Vance Repair Shop')).toHaveValue('JOHN DOE');
+  await reader.getByRole('button', { name: 'Apply extracted info', exact: true }).click();
   await expect(page.getByPlaceholder('e.g. Marcus Vance / Vance Repair Shop')).toHaveValue('JOHN DOE');
   await expect(page.getByPlaceholder('e.g. DL-9823145-GA')).toHaveValue('D12345678');
   await expect(page.getByPlaceholder('State shown on the ID', { exact: true })).toHaveValue('GA');

@@ -9,6 +9,9 @@ import { DraftRecoveryBanner } from './DraftRecoveryBanner';
 import { IntakeFieldError, type IntakeIssue } from './IntakeFieldGuidance';
 import { INTAKE_PHOTO_FIELDS } from '@/utils/intakeRequirements';
 import { ComplianceCaptureModal } from '@/components/compliance/ComplianceCaptureModal';
+import { LicenseBarcodeField } from '@/components/compliance/LicenseBarcodeField';
+import { mergeLicenseFields } from '@/utils/licenseAutofill';
+import type { DLScanResult } from '@/utils/complianceUtils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -47,6 +50,14 @@ export function ScaleSellerEditor({ ticket, requirements, onSave, onDirtyChange 
   }, [ticket, profile.data, dirty, draft.loading, draft.recovery]);
   useEffect(() => { onDirtyChange(dirty || !!draft.recovery || draft.loading); }, [dirty, draft.recovery, draft.loading, onDirtyChange]);
   const markDirty = () => { draft.markEdited(); setDirty(true); };
+  const applyLicenseFields = (fields: DLScanResult, overwrite = false) => {
+    const merged = mergeLicenseFields({ address, idNumber, idState, idType }, fields, overwrite);
+    if (merged.next.address !== undefined) setAddress(merged.next.address);
+    if (merged.next.idNumber !== undefined) setIdNumber(merged.next.idNumber);
+    if (merged.next.idState !== undefined) setIdState(merged.next.idState);
+    if (merged.next.idType) setIdType(merged.next.idType as Customer['idType']);
+    markDirty();
+  };
   const issues: IntakeIssue[] = [
     ...(!phone.trim() && requirements?.requirePhone ? [{ target: 'scale-seller-phone', message: 'Seller phone is required.' }] : []),
     ...(!address.trim() && requirements?.requireAddress ? [{ target: 'scale-seller-address', message: 'Seller address is required.' }] : []),
@@ -82,6 +93,7 @@ export function ScaleSellerEditor({ ticket, requirements, onSave, onDirtyChange 
     <summary className="cursor-pointer font-bold text-sky-100">Seller details &amp; photos{issues.length ? ` · ${issues.length} missing requirements` : ' · review or edit'}</summary>
     <p className="mt-3 text-xs text-slate-200">Changes are saved to this load and the customer profile together.</p>
     <fieldset disabled={saving || draft.loading || !!draft.recovery || profile.isLoading || profile.isError} className="mt-3 space-y-3">
+      <LicenseBarcodeField onRead={result => applyLicenseFields(result, false)}/>
       <div className="grid gap-3 sm:grid-cols-2">{fields.map(field => <div key={field.id}><Label htmlFor={field.id} className="text-xs text-slate-100">{field.label}</Label><Input id={field.id} maxLength={field.max} value={field.value} onChange={event => { field.set(event.target.value); markDirty(); }} aria-invalid={!!message(field.id)} className="mt-1 h-11 rounded-xl border-slate-700 bg-slate-950 text-white"/><IntakeFieldError message={message(field.id)}/></div>)}<div><Label className="text-xs text-slate-100">ID type</Label><Select value={idType} onValueChange={value => { setIdType(value as Customer['idType']); markDirty(); }}><SelectTrigger className="mt-1 h-11 rounded-xl border-slate-700 bg-slate-950"><SelectValue placeholder="Confirm ID type"/></SelectTrigger><SelectContent>{(['Driver License','State ID','Passport','Military ID'] as const).map(type => <SelectItem key={type} value={type}>{type}</SelectItem>)}</SelectContent></Select></div></div>
       <div id="scale-seller-photos" className="space-y-2"><Button onClick={() => setPhotosOpen(true)} variant="outline" className="rounded-xl border-sky-700 bg-sky-950 text-sky-100"><Camera className="mr-2 h-4 w-4"/>Capture missing photos</Button><IntakeFieldError message={message('scale-seller-photos')}/><div className="flex flex-wrap gap-2">{INTAKE_PHOTO_FIELDS.map(field => captures[field] && <img key={field} src={captures[field]} alt={field.replace('PhotoUrl','')} className="h-16 w-20 rounded-lg object-cover"/>)}</div></div>
       <Button disabled={!dirty || saving} onClick={() => void save()} className="rounded-xl bg-sky-700 text-white hover:bg-sky-600"><Save className="mr-2 h-4 w-4"/>{saving ? 'Saving seller details…' : 'Save seller corrections'}</Button>
@@ -92,6 +104,6 @@ export function ScaleSellerEditor({ ticket, requirements, onSave, onDirtyChange 
     {error && <p role="alert" className="text-sm text-amber-200">{error}</p>}
     <ComplianceCaptureModal isOpen={photosOpen} onClose={() => setPhotosOpen(false)} initialCaptures={captures} intakeType="SCRAP_METAL" onSaveCaptures={value => { setCaptures(value); markDirty(); }}
       licenseFields={{ fullName: ticket.customerName, idNumber, idState, idType: idType || 'Driver License', address }}
-      onLicenseRead={fields => { setAddress(fields.address); setIdNumber(fields.idNumber); setIdState(fields.idState); setIdType(fields.idType); markDirty(); }}/>
+      onLicenseRead={(fields, options) => applyLicenseFields(fields, options?.overwrite === true)}/>
   </section>;
 }

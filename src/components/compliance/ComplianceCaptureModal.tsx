@@ -34,6 +34,7 @@ import { alarmComService } from "@/services/alarmComService";
 import { optimizeImageDataUrl, uploadDataUrl } from "@/services/mediaService";
 import { LicensePhotoReader } from './LicensePhotoReader';
 import type { DLScanResult } from '@/utils/complianceUtils';
+import { isPdfLicenseFile, scanLicenseFile } from '@/services/licenseScanService';
 import { toast } from "sonner";
 
 interface ComplianceCaptureModalProps {
@@ -41,7 +42,7 @@ interface ComplianceCaptureModalProps {
   onClose: () => void;
   initialCaptures?: ComplianceCaptures;
   onSaveCaptures: (captures: ComplianceCaptures) => void | Promise<void>;
-  onLicenseRead?: (fields: DLScanResult) => void;
+  onLicenseRead?: (fields: DLScanResult, options?: { overwrite?: boolean }) => void;
   licenseFields?: Partial<DLScanResult>;
   intakeType?: 'CAR_SALVAGE' | 'SCRAP_METAL';
 }
@@ -246,6 +247,13 @@ export const ComplianceCaptureModal: React.FC<ComplianceCaptureModalProps> = ({
     if (!file || !target) return;
 
     try {
+      if (target === 'idPhotoUrl' && isPdfLicenseFile(file)) {
+        const scanned = await scanLicenseFile(file);
+        if (!scanned.previewDataUrl) throw new Error('The license PDF could not be converted to an image.');
+        setCaptures((prev) => ({ ...prev, idPhotoUrl: scanned.previewDataUrl }));
+        toast.success('License PDF uploaded. Seller fields will fill if the ID can be read.');
+        return;
+      }
       // Compress image before storing
       const optimizedImage = await optimizeImageDataUrl(file);
       setCaptures((prev) => ({
@@ -311,7 +319,7 @@ export const ComplianceCaptureModal: React.FC<ComplianceCaptureModalProps> = ({
           ref={fileInputRef}
           data-testid="compliance-photo-upload"
           onChange={handleFileUpload}
-          accept="image/*"
+          accept={currentUploadTarget === 'idPhotoUrl' ? 'image/*,application/pdf' : 'image/*'}
           className="hidden"
         />
 
@@ -540,7 +548,7 @@ export const ComplianceCaptureModal: React.FC<ComplianceCaptureModalProps> = ({
                         onClick={() => handleTriggerUpload('idPhotoUrl')}
                         className="w-full h-10 border-slate-700 bg-slate-800 text-slate-200 font-semibold text-xs gap-1.5"
                       >
-                        <Upload className="w-4 h-4" /> Upload Image File
+                        <Upload className="w-4 h-4" /> Upload Image or PDF
                       </Button>
                     </div>
                   </div>
@@ -549,7 +557,9 @@ export const ComplianceCaptureModal: React.FC<ComplianceCaptureModalProps> = ({
               {captures.idPhotoUrl && captures.idPhotoUrl !== initialCaptures?.idPhotoUrl && onLicenseRead && <LicensePhotoReader
                 imageUrl={captures.idPhotoUrl}
                 initialFields={licenseFields}
-                onApply={onLicenseRead}
+                currentFields={licenseFields}
+                onAutoFill={fields => onLicenseRead(fields, { overwrite: false })}
+                onApply={fields => onLicenseRead(fields, { overwrite: true })}
                 onStatus={(status, warning) => setCaptures(previous => ({ ...previous, idReadStatus: status, idReadWarning: warning }))}
               />}
               {captures.idReadWarning && <p role="alert" className="rounded-xl border border-amber-700 bg-amber-950 p-3 text-xs text-amber-100">{captures.idReadWarning}</p>}
