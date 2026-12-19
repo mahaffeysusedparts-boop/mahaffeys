@@ -3,6 +3,7 @@ import { createError, getQuery, setResponseHeader } from "nitro/h3";
 import type { PullYardVehicle, PullYardVehicleStatus, Ticket } from "../../../src/types/scrap";
 import { query } from "../../utils/db";
 import { mergeInventory, queryInventory } from "../../utils/inventory";
+import { isPublicYardVehicle } from "../../../src/utils/vehicleLogSheet";
 
 interface StateRow {
   key: string;
@@ -60,7 +61,7 @@ export default defineHandler(async (event) => {
     ? state.get("mahaffeys_removed_inventory_vehicles") as string[]
     : [];
 
-  const response = queryInventory(mergeInventory(vehicles, tickets, removedIds), {
+  const response = queryInventory(mergeInventory(vehicles, tickets, removedIds).filter(isPublicYardVehicle), {
     page,
     limit,
     search: first(raw.search)?.slice(0, 100),
@@ -78,7 +79,7 @@ export default defineHandler(async (event) => {
     .map((row) => row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at))
     .sort()
     .at(-1) || null;
-  const publicItems = response.items.map(({ purchasePrice: _purchasePrice, notes: _notes, originSource: _originSource, sourceTicketId: _sourceTicketId, history: _history, vehicleRevision: _revision, partChecks, ...vehicle }) => ({
+  const publicItems = response.items.map(({ purchasePrice: _purchasePrice, notes: _notes, originSource: _originSource, sourceTicketId: _sourceTicketId, history: _history, vehicleRevision: _revision, paymentMethod: _paymentMethod, stockNumber: _stockNumber, logCondition: _logCondition, partChecks, ...vehicle }) => ({
     ...vehicle,
     partChecks: partChecks?.map(({ name, status, checkedAt }) => ({ name, status, checkedAt, checkedBy: 'Yard staff' })),
   }));
