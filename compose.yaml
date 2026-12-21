@@ -98,6 +98,8 @@ services:
       NITRO_VISION_RETENTION_DAYS: ${NITRO_VISION_RETENTION_DAYS:-90}
       NITRO_VISION_API_KEY: ${NITRO_VISION_API_KEY:-}
       XAI_API_KEY: ${XAI_API_KEY:-}
+      # Shared secret for the Sell Your Junk Car Wix form webhook. Empty rejects every call.
+      WIX_LEADS_WEBHOOK_SECRET: ${WIX_LEADS_WEBHOOK_SECRET:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       NITRO_VISION_API_URL: ${NITRO_VISION_API_URL:-}
       NITRO_VISION_MODEL: ${NITRO_VISION_MODEL:-}

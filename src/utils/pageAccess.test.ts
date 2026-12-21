@@ -23,4 +23,12 @@ describe('pricing view access', () => {
     expect(effectivePageAccess('yard_employee')).toContain('pricing');
     expect(effectivePageAccess('yard_manager', { yard_manager: [] })).toContain('pricing');
   });
+
+  it('gives office roles the leads page and leaves yard employees off it until settings says otherwise', () => {
+    expect(effectivePageAccess('admin')).toContain('leads');
+    expect(effectivePageAccess('yard_manager')).toContain('leads');
+    expect(effectivePageAccess('scale_operator')).toContain('leads');
+    expect(effectivePageAccess('yard_employee')).not.toContain('leads');
+    expect(hasPageAccess('scale_operator', 'leads', { scale_operator: ['dashboard'] })).toBe(false);
+  });
 });
