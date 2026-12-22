@@ -51,6 +51,7 @@ import { formatUsd, moneyTone } from "@/utils/money";
 import { paidTicket } from "@/utils/paidTickets";
 import { isYardClosedDay, previousOpenDay, yardDate, yardWeekdayName } from "@/utils/yardDates";
 import { currentVehicleSummary, type VehicleSummary } from "@/utils/yardInventory";
+import { leadService, LEADS_CHANGED_EVENT } from "@/services/leadService";
 
 export default function DashboardPage() {
   const [tickets, setTickets] = useState<Ticket[]>([]);
@@ -62,6 +63,7 @@ export default function DashboardPage() {
   const [vehicleSummary, setVehicleSummary] = useState<VehicleSummary>(() => currentVehicleSummary());
   const [cashLogs, setCashLogs] = useState(storageService.getCashDrawerLogs());
   const [now, setNow] = useState(() => new Date());
+  const [newLeadCount, setNewLeadCount] = useState(0);
   const { user, isAdmin, pendingUsersCount } = useAuth();
   const canOpen = (path: string) => {
     if (!user) return false;
@@ -70,6 +72,7 @@ export default function DashboardPage() {
     if (['/settings', '/users', '/server-admin'].includes(path) && !isAdmin) return false;
     return hasPageAccess(user.role, PATH_TO_PAGE_KEY[path], settings.rolePageAccess);
   };
+  const leadsAllowed = canOpen("/leads");
 
   const syncScaleState = () => {
     setScales(scaleService.getScales());
@@ -106,6 +109,33 @@ export default function DashboardPage() {
       window.clearInterval(clock);
     };
   }, []);
+
+  useEffect(() => {
+    if (!leadsAllowed) {
+      setNewLeadCount(0);
+      return;
+    }
+    let cancelled = false;
+    const loadNewLeads = async () => {
+      try {
+        const result = await leadService.list({ pageSize: 1 });
+        if (!cancelled) setNewLeadCount(result.newCount);
+      } catch {
+        // Keep the last count. The Leads page shows a load error.
+      }
+    };
+    void loadNewLeads();
+    const timer = window.setInterval(() => void loadNewLeads(), 20000);
+    const refresh = () => void loadNewLeads();
+    window.addEventListener(LEADS_CHANGED_EVENT, refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener(LEADS_CHANGED_EVENT, refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [leadsAllowed]);
 
   const completedTickets = tickets.filter((t) => t.status === "COMPLETED");
 
@@ -195,6 +225,24 @@ export default function DashboardPage() {
                   <Activity className="w-4 h-4 text-amber-400" /> Open Operations
                 </Button>
               </Link>
+
+              {leadsAllowed && (
+                <Link to="/leads" className="w-full sm:w-auto">
+                  <Button
+                    variant="outline"
+                    aria-label={newLeadCount > 0 ? `Leads, ${newLeadCount} new` : "Leads"}
+                    className="w-full sm:w-auto border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-100 font-bold text-xs h-11 gap-2"
+                  >
+                    <PhoneCall className="w-4 h-4 text-amber-300" />
+                    Leads
+                    {newLeadCount > 0 ? (
+                      <span className="bg-amber-400 text-slate-950 font-extrabold text-[10px] min-w-5 h-5 px-1.5 rounded-full inline-flex items-center justify-center">
+                        {newLeadCount}
+                      </span>
+                    ) : null}
+                  </Button>
+                </Link>
+              )}
             </div>
           </div>
         </div>
@@ -608,6 +656,11 @@ export default function DashboardPage() {
                     <div className="flex items-center gap-2.5">
                       <Icon className={`w-4 h-4 ${item.color}`} />
                       <span className="text-slate-200 group-hover:text-white">{item.title}</span>
+                      {item.path === "/leads" && newLeadCount > 0 ? (
+                        <span className="bg-amber-400 text-slate-950 font-extrabold text-[10px] min-w-5 h-5 px-1.5 rounded-full inline-flex items-center justify-center">
+                          {newLeadCount}
+                        </span>
+                      ) : null}
                     </div>
                     <ArrowUpRight className="w-4 h-4 text-slate-500 group-hover:text-amber-400 transition-colors" />
                   </Link>

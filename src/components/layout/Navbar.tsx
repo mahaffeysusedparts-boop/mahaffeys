@@ -57,9 +57,7 @@ import {
   Search,
   BookOpen,
   Gavel,
-  PhoneCall,
 } from 'lucide-react';
-import { leadService, LEADS_CHANGED_EVENT } from '@/services/leadService';
 
 export const Navbar: React.FC = () => {
   const location = useLocation();
@@ -73,7 +71,6 @@ export const Navbar: React.FC = () => {
   const [searchOpen, setSearchOpen] = useState(false);
   const [myPinOpen, setMyPinOpen] = useState(false);
   const [staffPinOpen, setStaffPinOpen] = useState(false);
-  const [newLeadCount, setNewLeadCount] = useState(0);
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -102,35 +99,6 @@ export const Navbar: React.FC = () => {
     return hasPageAccess(user.role, PATH_TO_PAGE_KEY[path] ?? 'dashboard', settings.rolePageAccess);
   };
 
-  const leadsAllowed = Boolean(user && canOpen('/leads'));
-
-  useEffect(() => {
-    if (!leadsAllowed) {
-      setNewLeadCount(0);
-      return;
-    }
-    let cancelled = false;
-    const loadNewLeads = async () => {
-      try {
-        const result = await leadService.list({ pageSize: 1 });
-        if (!cancelled) setNewLeadCount(result.newCount);
-      } catch {
-        // Keep the last count. The Leads page shows a load error.
-      }
-    };
-    void loadNewLeads();
-    const timer = window.setInterval(() => void loadNewLeads(), 20000);
-    const refresh = () => void loadNewLeads();
-    window.addEventListener(LEADS_CHANGED_EVENT, refresh);
-    window.addEventListener('focus', refresh);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-      window.removeEventListener(LEADS_CHANGED_EVENT, refresh);
-      window.removeEventListener('focus', refresh);
-    };
-  }, [leadsAllowed]);
-
   const handleSignOut = async () => {
     await logout();
     navigate('/login');
@@ -158,7 +126,6 @@ export const Navbar: React.FC = () => {
     { label: 'Fleet & Tools', path: '/fleet', icon: Wrench },
     { label: 'Learn', path: '/learn', icon: BookOpen },
     { label: 'Customers', path: '/customers', icon: Users },
-    { label: 'Leads', path: '/leads', icon: PhoneCall, badge: newLeadCount },
     { label: 'Settings', path: '/settings', icon: Settings, badge: isAdmin ? pendingUsersCount : 0 },
   ].filter((item) => isAdmin || canOpen(item.path));
 
@@ -168,10 +135,12 @@ export const Navbar: React.FC = () => {
       ? location.pathname === '/pricing'
       : location.pathname === path || (path === '/' && location.pathname === '/dashboard');
 
-  const primaryPaths = ['/', '/leads', '/intake', '/pricing', '/cash-drawer', '/pull-a-part', '/bin-inspection', '/tickets'];
+  const primaryPaths = ['/', '/intake', '/pricing', '/cash-drawer', '/pull-a-part', '/bin-inspection', '/tickets'];
   const primaryItems = primaryPaths.map(path => navItems.find(item => item.path === path)).filter((item): item is typeof navItems[number] => !!item);
   const moreItems = navItems.filter(item => !primaryPaths.includes(item.path) && item.path !== '/settings');
-  const currentPage = navItems.find(item => itemActive(item.path))?.label ?? 'Mahaffeys';
+  const currentPage = location.pathname === '/leads'
+    ? 'Leads'
+    : navItems.find(item => itemActive(item.path))?.label ?? 'Mahaffeys';
   const mobileNavItems = navItems.filter((item) =>
     item.label.toLowerCase().includes(mobileNavQuery.trim().toLowerCase()),
   );
