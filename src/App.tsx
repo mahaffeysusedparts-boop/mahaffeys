@@ -30,6 +30,7 @@ const PublicPartsPricesPage = lazy(() => import('./pages/PublicPartsPricesPage')
 const TicketsPage = lazy(() => import("./pages/TicketsPage"));
 const WeightTicketsPage = lazy(() => import("./pages/WeightTicketsPage"));
 const CustomersPage = lazy(() => import("./pages/CustomersPage"));
+const LeadsPage = lazy(() => import("./pages/LeadsPage"));
 const CompliancePage = lazy(() =>
   import("./pages/CompliancePage").then((module) => ({ default: module.CompliancePage })),
 );
@@ -102,6 +103,7 @@ const App = () => (
               <Route path="/cash-drawer" element={guarded(<CashDrawerPage />, "cash-drawer")} />
               <Route path="/yard-map" element={guarded(<YardMapPage />, "yard-map")} />
               <Route path="/customers" element={guarded(<CustomersPage />, "customers")} />
+              <Route path="/leads" element={guarded(<LeadsPage />, "leads")} />
               <Route path="/users" element={guarded(<Navigate to="/settings?section=users" replace />, "users", true)} />
               <Route path="/system-status" element={guarded(<Navigate to="/analytics?section=health" replace />, "system-status")} />
               <Route path="/server-admin" element={guarded(<Navigate to="/settings?section=server" replace />, "server-admin", true)} />

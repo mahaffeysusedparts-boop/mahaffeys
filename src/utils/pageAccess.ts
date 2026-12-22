@@ -9,7 +9,7 @@ import { UserRole } from '@/types/scrap';
  */
 
 export const PAGE_KEYS = [
-  'dashboard', 'operations', 'operations-review', 'intake', 'bin-inspection', 'scale-log', 'tickets', 'cash-drawer', 'customers', 'cameras',
+  'dashboard', 'operations', 'operations-review', 'intake', 'bin-inspection', 'scale-log', 'tickets', 'cash-drawer', 'customers', 'leads', 'cameras',
   'yard-map', 'pull-a-part', 'containers', 'public-inventory', 'compliance', 'pricing', 'shipments', 'copart',
   'reports', 'team', 'learn', 'system-status', 'users', 'server-admin', 'settings', 'fleet',
 ] as const;
@@ -26,6 +26,7 @@ export const PAGE_LABELS: Record<PageKey, string> = {
   tickets: 'Tickets',
   'cash-drawer': 'Cash Drawer',
   customers: 'Customers',
+  leads: 'Leads',
   cameras: 'Cameras',
   'yard-map': 'Yard Map',
   'pull-a-part': 'Pull-a-part',
@@ -49,7 +50,7 @@ export const PAGE_LABELS: Record<PageKey, string> = {
 export const ROLE_PAGE_ACCESS: Record<UserRole, PageKey[]> = {
   admin: [...PAGE_KEYS],
   yard_manager: [...PAGE_KEYS],
-  scale_operator: ['dashboard', 'intake', 'bin-inspection', 'scale-log', 'tickets', 'cash-drawer', 'customers', 'cameras', 'pricing', 'learn'],
+  scale_operator: ['dashboard', 'intake', 'bin-inspection', 'scale-log', 'tickets', 'cash-drawer', 'customers', 'leads', 'cameras', 'pricing', 'learn'],
   yard_employee: ['dashboard', 'bin-inspection', 'yard-map', 'pull-a-part', 'containers', 'public-inventory', 'fleet', 'pricing', 'learn'],
 };
 
@@ -71,6 +72,7 @@ export const PATH_TO_PAGE_KEY: Record<string, PageKey> = {
   '/weight-tickets': 'tickets',
   '/cash-drawer': 'cash-drawer',
   '/customers': 'customers',
+  '/leads': 'leads',
   '/cameras': 'cameras',
   '/yard-map': 'yard-map',
   '/pull-a-part': 'pull-a-part',
