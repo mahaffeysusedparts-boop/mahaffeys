@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createError } from 'nitro/h3';
 import { aamvaToLicenseReadResult, parseAamvaPdf417 } from '../../src/utils/aamvaPdf417';
-import { parseDriverLicenseText, type LicenseReadResult } from '../../src/utils/licenseOcr';
+import { hasUsableLicenseFields, parseDriverLicenseText, type LicenseReadResult } from '../../src/utils/licenseOcr';
 import { decodePdf417FromImageBytes } from './pdf417Decode';
-import { recognizeWithTesseract } from './tesseractOcr';
+import { recognizeWithSharedTesseract } from './tesseractOcr';
 import {
   callVisionChatCompletions,
   imageSize,
@@ -15,19 +15,22 @@ import {
   shouldRotateSidewaysScan,
   visionApiKey,
   visionApiModel,
+  visionApiUrl,
 } from './vehicleLogSheetExtract';
 
 export const MAX_LICENSE_BYTES = 10 * 1024 * 1024;
+export const LICENSE_VISION_TIMEOUT_MS = 12_000;
+export const LICENSE_WORKER_TIMEOUT_MS = 12_000;
+export const LICENSE_IMAGE_MAX_DIMENSION = 1280;
 
 export interface LicenseExtractResult extends LicenseReadResult {
   source: 'barcode' | 'ocr' | 'vision-worker' | 'vision-api';
   previewDataUrl?: string;
 }
 
-const LICENSE_VISION_PROMPT = `Read this driver's license or state ID photo. The image may be rotated.
-Return JSON only:
-{"fullName":"","idNumber":"","idState":"","idType":"Driver License","street":"","city":"","state":"","zip":"","address":"","dob":"","expDate":""}
-Use the issuing jurisdiction as a 2-letter code. Keep names and addresses exactly as printed. If a field is unreadable, use an empty string.`;
+const LICENSE_VISION_PROMPT = `Read this driver's license or state ID. Return JSON only:
+{"fullName":"","idNumber":"","idState":"","idType":"Driver License","address":"","dob":"","expDate":""}
+Use a 2-letter idState. Empty string if unreadable.`;
 
 function loadUnpdf() {
   const require = createRequire(import.meta.url);
@@ -97,13 +100,58 @@ function score(result: LicenseExtractResult | LicenseReadResult | null) {
   return result?.fieldsExtractedCount ?? 0;
 }
 
+export function licenseReadIsUsable(result: LicenseExtractResult | LicenseReadResult | null | undefined) {
+  return Boolean(result && (result.status === 'READ' || hasUsableLicenseFields(result)));
+}
+
+function usingXaiLicenseVision() {
+  const url = visionApiUrl();
+  return url.includes('x.ai') || url.includes('grok.com');
+}
+
+export function licenseVisionReasoningEffort(model = visionApiModel()) {
+  if (!usingXaiLicenseVision()) return undefined;
+  if (/^grok-4\.(3|5|6|7)/.test(model) || model.startsWith('grok-4.7')) return 'low' as const;
+  return undefined;
+}
+
+export function licenseVisionRequestBody(bytes: Buffer, mimeType: string) {
+  const model = visionApiModel();
+  const reasoningEffort = licenseVisionReasoningEffort(model);
+  return {
+    model,
+    temperature: 0,
+    response_format: { type: 'json_object' as const },
+    ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
+    messages: [{
+      role: 'user' as const,
+      content: [
+        { type: 'text' as const, text: LICENSE_VISION_PROMPT },
+        { type: 'image_url' as const, image_url: { url: `data:${mimeType};base64,${bytes.toString('base64')}`, detail: 'high' as const } },
+      ],
+    }],
+  };
+}
+
+async function compactLicenseImage(bytes: Buffer): Promise<{ bytes: Buffer; mimeType: 'image/jpeg' }> {
+  const { createCanvas, loadImage } = await import('@napi-rs/canvas');
+  const image = await loadImage(bytes);
+  const scale = Math.min(1, LICENSE_IMAGE_MAX_DIMENSION / Math.max(image.width, image.height));
+  const canvas = createCanvas(Math.max(1, Math.round(image.width * scale)), Math.max(1, Math.round(image.height * scale)));
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return { bytes: canvas.toBuffer('image/jpeg', 84), mimeType: 'image/jpeg' };
+}
+
 async function ocrWithWorker(bytes: Buffer, mimeType: string): Promise<LicenseReadResult | null> {
   const workerUrl = (process.env.NITRO_VISION_WORKER_URL || 'http://vision-worker:8000').replace(/\/$/, '');
   try {
     const form = new FormData();
     form.set('purpose', 'license');
     form.set('image', new Blob([bytes], { type: mimeType }), `license.${mimeType.split('/')[1] || 'jpg'}`);
-    const response = await fetch(`${workerUrl}/analyze`, { method: 'POST', body: form, signal: AbortSignal.timeout(45_000) });
+    const response = await fetch(`${workerUrl}/analyze`, { method: 'POST', body: form, signal: AbortSignal.timeout(LICENSE_WORKER_TIMEOUT_MS) });
     if (!response.ok) return null;
     const payload = await response.json() as { raw_text?: string };
     return parseDriverLicenseText(String(payload.raw_text || ''), 80);
@@ -114,7 +162,7 @@ async function ocrWithWorker(bytes: Buffer, mimeType: string): Promise<LicenseRe
 
 async function ocrWithTesseract(bytes: Buffer): Promise<LicenseReadResult | null> {
   try {
-    const result = await recognizeWithTesseract(bytes);
+    const result = await recognizeWithSharedTesseract(bytes);
     return parseDriverLicenseText(result.text, Math.round(result.confidence || 0));
   } catch {
     return null;
@@ -125,18 +173,8 @@ async function readWithVisionApi(bytes: Buffer, mimeType: string): Promise<Licen
   const key = visionApiKey();
   if (!key) return null;
   try {
-    const response = await callVisionChatCompletions({
-      model: visionApiModel(),
-      temperature: 0,
-      response_format: { type: 'json_object' },
-      messages: [{
-        role: 'user',
-        content: [
-          { type: 'text', text: LICENSE_VISION_PROMPT },
-          { type: 'image_url', image_url: { url: `data:${mimeType};base64,${bytes.toString('base64')}` } },
-        ],
-      }],
-    }, 45_000);
+    const compact = await compactLicenseImage(bytes).catch(() => ({ bytes, mimeType }));
+    const response = await callVisionChatCompletions(licenseVisionRequestBody(compact.bytes, compact.mimeType), LICENSE_VISION_TIMEOUT_MS);
     if (!response.ok) return null;
     const payload = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
     const content = payload.choices?.[0]?.message?.content || '';
@@ -166,17 +204,17 @@ async function readWithVisionApi(bytes: Buffer, mimeType: string): Promise<Licen
 
 async function readOrientedImage(bytes: Buffer, mimeType: string): Promise<LicenseExtractResult> {
   const barcode = fromBarcode(await decodePdf417FromImageBytes(bytes) || '');
-  if (barcode?.status === 'READ') return barcode;
+  if (licenseReadIsUsable(barcode)) return barcode!;
 
   let best: LicenseExtractResult = barcode ?? emptyResult();
   if (visionApiKey()) {
     const vision = await readWithVisionApi(bytes, mimeType);
     if (score(vision) > score(best)) best = vision!;
-    if (best.status === 'READ') return best;
+    if (licenseReadIsUsable(best)) return best;
   }
   const worker = await ocrWithWorker(bytes, mimeType);
   if (worker && score(worker) > score(best)) best = { ...worker, source: 'vision-worker', extractedRawText: '' };
-  if (best.status === 'READ') return best;
+  if (licenseReadIsUsable(best)) return best;
   const ocr = await ocrWithTesseract(bytes);
   if (ocr && score(ocr) > score(best)) best = { ...ocr, source: 'ocr', extractedRawText: '' };
   return best;
@@ -190,19 +228,17 @@ async function readImageWithRotation(bytes: Buffer, mimeType: string): Promise<L
   } catch { /* keep original orientation */ }
 
   const primary = await readOrientedImage(oriented, oriented === bytes ? mimeType : 'image/png');
-  if (primary.status === 'READ') return primary;
+  if (licenseReadIsUsable(primary)) return primary;
 
-  const alternatives = [bytes];
-  try { alternatives.push(await rotateImageClockwise(bytes)); } catch { /* ignore rotate failures */ }
-  try { alternatives.push(await rotateImageClockwise(await rotateImageClockwise(bytes))); } catch { /* ignore */ }
-  let best = primary;
-  for (const candidate of alternatives) {
-    if (candidate === oriented) continue;
-    const result = await readOrientedImage(candidate, 'image/png');
-    if (score(result) > score(best) || (result.source === 'barcode' && result.status !== 'UNREADABLE')) best = result;
-    if (best.status === 'READ') return best;
-  }
-  return best;
+  // One extra orientation is enough for a sideways phone photo. Do not restack
+  // PaddleOCR, Tesseract, and vision across three more rotations.
+  if (primary.status !== 'UNREADABLE') return primary;
+  try {
+    const rotated = await rotateImageClockwise(oriented === bytes ? bytes : oriented);
+    const retry = await readOrientedImage(rotated, 'image/png');
+    if (score(retry) > score(primary) || licenseReadIsUsable(retry)) return retry;
+  } catch { /* keep the first orientation */ }
+  return primary;
 }
 
 export async function extractLicenseFromBarcodeText(raw: string): Promise<LicenseExtractResult> {

@@ -1,7 +1,9 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  recognizeWithSharedTesseract,
   recognizeWithTesseract,
+  resetSharedTesseractWorker,
   resolveTesseractCorePath,
   resolveTesseractWorkerPath,
   tesseractWorkerCandidates,
@@ -54,5 +56,22 @@ describe('tesseract OCR fallback', () => {
       },
     });
     expect(result).toEqual({ text: '1042 Ford F-150', confidence: 88 });
+  });
+
+  it('reuses one shared worker across license fallback reads', async () => {
+    resetSharedTesseractWorker();
+    let created = 0;
+    const createWorker = async () => {
+      created += 1;
+      return {
+        recognize: async () => ({ data: { text: 'LICENSE', confidence: 70 } }),
+        terminate: async () => {},
+      };
+    };
+    const deps = { workerPath: '/tmp/fake-tesseract-worker.js', createWorker };
+    await recognizeWithSharedTesseract(Buffer.from('one'), deps);
+    await recognizeWithSharedTesseract(Buffer.from('two'), deps);
+    expect(created).toBe(1);
+    resetSharedTesseractWorker();
   });
 });

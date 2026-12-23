@@ -14,6 +14,8 @@ interface UploadResponse {
 const OPTIMIZE_ABOVE_BYTES = 2 * 1024 * 1024;
 const MAX_IMAGE_DIMENSION = 1600;
 const JPEG_QUALITY = 0.82;
+const LICENSE_MAX_DIMENSION = 1280;
+const LICENSE_JPEG_QUALITY = 0.84;
 
 const readFileAsDataUrl = (file: Blob): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -52,6 +54,30 @@ export async function optimizeImageDataUrl(source: File | string): Promise<strin
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
   return canvas.toDataURL("image/jpeg", JPEG_QUALITY);
+}
+
+/**
+ * Compact a front-of-ID photo for `/api/vision/license`. 1280px JPEG keeps
+ * printed name and ID number readable while cutting upload and model latency.
+ */
+export async function compressLicenseImage(source: File | string): Promise<string> {
+  const originalDataUrl = typeof source === "string" ? source : await readFileAsDataUrl(source);
+  if (!originalDataUrl.startsWith("data:image/") && !originalDataUrl.startsWith("blob:") && !/^https?:|^\/api\//.test(originalDataUrl)) {
+    return originalDataUrl;
+  }
+  if (originalDataUrl.startsWith("data:image/svg+xml")) return originalDataUrl;
+
+  const image = await loadImage(originalDataUrl);
+  const scale = Math.min(1, LICENSE_MAX_DIMENSION / Math.max(image.naturalWidth, image.naturalHeight));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Image compression is unavailable in this browser");
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", LICENSE_JPEG_QUALITY);
 }
 
 async function postImage(file: File): Promise<string> {

@@ -12,3 +12,15 @@ export async function findReturningSellerByLicense(idNumber: string): Promise<Cu
     return null;
   }
 }
+
+export function returningSellerFill(customer: Customer) {
+  return {
+    fullName: customer.fullName,
+    phone: customer.phone || '',
+    address: customer.address || '',
+    idNumber: customer.idNumber,
+    idState: customer.idState,
+    idType: customer.idType,
+    idPhotoUrl: customer.idPhotoUrl || '',
+  };
+}
