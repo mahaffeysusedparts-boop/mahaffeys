@@ -23,6 +23,7 @@ test('Compliance camera captures request a main-server snapshot, not the camera'
     let response: unknown = { ok: true };
     if (path === '/api/auth/status') response = { user, hasAdmin: true };
     else if (path === '/api/state') response = { state };
+    else if (path === '/api/customers/lookup') response = { customers: [] };
     else if (path === '/api/customers') response = { customers: [], page: 1, pageSize: 20, total: 0, totalPages: 0 };
     else if (path === '/api/adc/cameras') response = { status: 'NEEDS_LOGIN', cameras: [] };
     else if (path === '/api/printers') response = [];

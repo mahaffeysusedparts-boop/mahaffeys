@@ -51,10 +51,11 @@ export default defineHandler(async (event) => {
       full_name=$2, phone=$3, id_type=$4, id_number=$5, id_state=$6, address=$7,
       vehicle_license_plate=$8, vehicle_state=$9, notes=$10, id_photo_url=$11,
       captured_plates=$12::jsonb, is_commercial=$13, company_name=$14,
-      business_address=$15, total_payouts=$16, total_weight_lbs=$17, updated_at=NOW()
+      business_address=$15, total_payouts=$16, total_weight_lbs=$17, phone_digits=$18, updated_at=NOW()
       WHERE id=$1`, [keep.id, merged.fullName, merged.phone, merged.idType, merged.idNumber, merged.idState, merged.address,
       merged.vehicleLicensePlate, merged.vehicleState, merged.notes, merged.idPhotoUrl, JSON.stringify(merged.capturedPlates),
-      merged.isCommercial, merged.companyName, merged.businessAddress, merged.totalPayouts, merged.totalWeightLbs]);
+      merged.isCommercial, merged.companyName, merged.businessAddress, merged.totalPayouts, merged.totalWeightLbs,
+      String(merged.phone || '').replace(/\D/g, '')]);
 
     const ids = selected.rows.map(row => row.id);
     const openForPayment = (ticket: Record<string, unknown>) => {
@@ -77,6 +78,11 @@ export default defineHandler(async (event) => {
         true
       ), updated_at = NOW()
       WHERE document->>'customerId' = ANY($3::text[])`, [keep.id, merged.idNumber, ids]);
+    await client.query(`
+      UPDATE customer_accounts SET customer_id = $1, updated_at = NOW()
+      WHERE customer_id = ANY($2::text[]) AND customer_id <> $1
+        AND NOT EXISTS (SELECT 1 FROM customer_accounts WHERE customer_id = $1)
+    `, [keep.id, ids]);
     await client.query('DELETE FROM customers WHERE id = ANY($1::text[]) AND id <> $2', [ids, keep.id]);
     return client.query<CustomerRow>('SELECT * FROM customers WHERE id=$1', [keep.id]);
   });

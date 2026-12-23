@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({ profile: { data: undefined as any, isLoading: 
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'SELLER-TEST' } }) }));
 vi.mock('@tanstack/react-query', () => ({ useQuery: () => mocks.profile }));
 vi.mock('@/components/compliance/ComplianceCaptureModal', () => ({ ComplianceCaptureModal: () => null }));
+vi.mock('@/components/customers/CounterCustomerLookup', () => ({ CounterCustomerLookup: () => null }));
 describe('seller restoration lifecycle', () => {
   it('restores address independently of phone and preserves it through a late profile response', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);

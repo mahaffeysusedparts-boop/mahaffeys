@@ -4,6 +4,7 @@ import { requireUser } from "../../../utils/auth";
 import { auditFor, recordAudit } from "../../../utils/audit";
 import { isCustomerIdType, toCustomer, type CustomerIdType, type CustomerRow } from "../../../utils/customers";
 import { query } from "../../../utils/db";
+import { phoneDigits } from "../../../utils/customerAuth";
 
 interface UpdateCustomerBody {
   fullName?: unknown;
@@ -61,6 +62,7 @@ export default defineHandler(async (event) => {
       is_commercial = $12,
       company_name = NULLIF($13, ''),
       business_address = NULLIF($14, ''),
+      phone_digits = $16,
       updated_at = NOW()
     WHERE id = $1
     RETURNING *
@@ -80,6 +82,7 @@ export default defineHandler(async (event) => {
     isCommercial ? companyName : "",
     isCommercial ? businessAddress : "",
     body.idPhotoUrl !== undefined,
+    phoneDigits(text(body.phone, 40)),
   ]);
 
   if (!result.rows[0]) throw createError({ statusCode: 404, statusMessage: "Customer not found" });

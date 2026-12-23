@@ -38,6 +38,11 @@ export interface CustomerInput {
 }
 
 export const customerService = {
+  lookup: (search = '', limit = 12) => {
+    const params = new URLSearchParams({ q: search, limit: String(limit) });
+    return apiRequest<{ customers: Customer[] }>(`/api/customers/lookup?${params.toString()}`);
+  },
+
   list: ({ search = '', page = 1, pageSize = 25 }: CustomerListParams = {}) => {
     const params = new URLSearchParams({
       search,

@@ -24,6 +24,8 @@ import { toast } from 'sonner';
 import { useLinkedSearch } from '@/hooks/useLinkedSearch';
 import { displayPersonName } from '@/utils/displayName';
 import type { CustomerDuplicateGroup } from '@/services/customerService';
+import { CounterCustomerLookup } from '@/components/customers/CounterCustomerLookup';
+import { CounterSignupQr } from '@/components/customers/CounterSignupQr';
 
 const PAGE_SIZE = 25;
 const emptyForm: CustomerInput = {
@@ -214,20 +216,36 @@ export default function CustomersPage() {
           </Button>
         </div>
 
-        <Card className="rounded-2xl border-slate-800 bg-slate-900 text-white shadow-lg">
-          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative w-full max-w-xl">
-              <Search className="absolute left-3 top-3 h-4 w-4 text-slate-500" />
-              <Input
-                placeholder="Search name, company, ID, phone, plate, or address..."
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                className="rounded-xl border-slate-800 bg-slate-950 pl-9 text-xs text-white"
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(280px,0.8fr)]">
+          <Card className="rounded-2xl border-slate-800 bg-slate-900 text-white shadow-lg">
+            <CardContent className="space-y-4 p-4">
+              <CounterCustomerLookup
+                autoFocus
+                onSelect={(customer) => {
+                  setSearch(customer.customerCode || customer.fullName);
+                  openEdit(customer);
+                }}
+                onCreate={(draft) => {
+                  setEditingCustomer(null);
+                  setForm({ ...emptyForm, fullName: draft.fullName, phone: draft.phone || '' });
+                  setIdPreview('');
+                  setModalOpen(true);
+                }}
               />
-            </div>
-            <span className="text-xs font-semibold text-slate-400">{total.toLocaleString()} customer{total === 1 ? '' : 's'}</span>
-          </CardContent>
-        </Card>
+              <div className="relative w-full">
+                <Search className="absolute left-3 top-3 h-4 w-4 text-slate-500" />
+                <Input
+                  placeholder="Filter the registry by name, phone, ID, plate, or customer code..."
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  className="rounded-xl border-slate-800 bg-slate-950 pl-9 text-xs text-white"
+                />
+              </div>
+              <span className="text-xs font-semibold text-slate-400">{total.toLocaleString()} customer{total === 1 ? '' : 's'}</span>
+            </CardContent>
+          </Card>
+          <CounterSignupQr />
+        </div>
 
         {duplicateGroups.length > 0 && (
           <Card className="rounded-2xl border-amber-700 bg-amber-950/40 text-white shadow-lg" data-testid="customer-duplicates-panel">

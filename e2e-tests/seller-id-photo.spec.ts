@@ -22,6 +22,7 @@ for (const savedPhoto of [true, false]) {
       if (path === '/api/auth/status') response = { user, hasAdmin: true };
       else if (path === '/api/state') response = { state: { mahaffeys_tickets: savedTicket ? [savedTicket] : [], mahaffeys_settings: { operatorName: user.fullName, scales: [] } } };
       else if (path.endsWith('/history')) response = { previousTicket: null, lastVehicle: null, commonMaterials: [], historyCount: 0 };
+    else if (path === '/api/customers/lookup') response = { customers: [customer] };
     else if (path === '/api/customers') response = { customers: [customer], page: 1, pageSize: 20, total: 1, totalPages: 1 };
       else if (path === '/api/customers/photo-seller' && route.request().method() === 'PATCH') {
         const input = route.request().postDataJSON();
@@ -54,9 +55,7 @@ for (const savedPhoto of [true, false]) {
     });
     await page.goto('/intake');
     await page.getByText('New scrap load', { exact: true }).click();
-    await page.getByRole('combobox', { name: 'Find Registered Customer', exact: true }).click();
-    await page.getByRole('option', { name: /ID Photo Seller/ }).click();
-    await page.getByRole('button', { name: 'Confirm & reuse seller details', exact: true }).click();
+    await page.getByRole('button', { name: /ID Photo Seller/ }).click();
     if (savedPhoto) await expect(page.getByRole('img', { name: 'ID / License', exact: true })).toHaveAttribute('src', '/api/uploads/seller-id');
     await page.getByRole('button', { name: 'Open Photo Compliance Studio', exact: true }).click();
     const studio = page.getByRole('dialog');
@@ -75,9 +74,7 @@ for (const savedPhoto of [true, false]) {
     expect(updatedPhoto).toBe('/api/uploads/seller-id');
     await page.getByRole('button', { name: 'Start another scrap load', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'New scrap load', exact: true })).toBeVisible();
-    await page.getByRole('combobox', { name: 'Find Registered Customer', exact: true }).click();
-    await page.getByRole('option', { name: /ID Photo Seller/ }).click();
-    await page.getByRole('button', { name: 'Confirm & reuse seller details', exact: true }).click();
+    await page.getByRole('button', { name: /ID Photo Seller/ }).click();
     await expect(page.getByRole('img', { name: 'ID / License', exact: true })).toHaveAttribute('src', '/api/uploads/seller-id');
   });
 }
@@ -95,6 +92,7 @@ test('Switching car sellers clears the previous seller ID and photo', async ({ p
     else if (path === '/api/users') response = { users: [user] };
     else if (path === '/api/state') response = { state: { mahaffeys_tickets: [] } };
     else if (path.endsWith('/history')) response = { previousTicket: null, lastVehicle: null, commonMaterials: [], historyCount: 0 };
+    else if (path === '/api/customers/lookup') response = { customers };
     else if (path === '/api/customers') response = { customers, page: 1, pageSize: 20, total: 2, totalPages: 1 };
     else if (path === '/api/printers') response = [];
     else if (path === '/api/uploads/first-id') {
@@ -105,14 +103,9 @@ test('Switching car sellers clears the previous seller ID and photo', async ({ p
   });
   await page.goto('/intake');
   await page.getByText('New vehicle', { exact: true }).click();
-  const sellers = page.getByRole('combobox', { name: 'Find Returning Seller', exact: true });
-  await sellers.click();
-  await page.getByRole('option', { name: /First Seller/ }).click();
-  await page.getByRole('button', { name: 'Confirm & reuse seller details', exact: true }).click();
+  await page.getByRole('button', { name: /First Seller/ }).click();
   await expect(page.getByRole('img', { name: 'Seller ID', exact: true })).toBeVisible();
-  await sellers.click();
-  await page.getByRole('option', { name: /Second Seller/ }).click();
-  await page.getByRole('button', { name: 'Confirm & reuse seller details', exact: true }).click();
+  await page.getByRole('button', { name: /Second Seller/ }).click();
   await expect(page.getByRole('img', { name: 'Seller ID', exact: true })).toHaveCount(0);
   await expect(page.getByPlaceholder('e.g. DL-9823145-GA', { exact: true })).toHaveValue('SECOND-ID');
   await expect(page.getByPlaceholder('(555) 555-0123', { exact: true })).toHaveValue('222');

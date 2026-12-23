@@ -18,6 +18,7 @@ test('Review possible duplicate sellers and merge selected profiles', async ({ p
     else if (path === '/api/state') response = { state: {} };
     else if (path === '/api/state/since') response = { entries: [], serverTime: new Date().toISOString(), count: 0 };
     else if (path === '/api/health') response = { ok: true, serverTime: new Date().toISOString() };
+    else if (path === '/api/customers/lookup') response = { customers: [first, second] };
     else if (path === '/api/customers/duplicates') response = [{ customers: [first, second], reasons: ['Same ID number', 'Same phone number', 'Similar name'], suggestedKeepId: 'seller-1' }];
     else if (path === '/api/customers' && route.request().method() === 'GET') response = { customers: [first, second], page: 1, pageSize: 25, total: 2, totalPages: 1 };
     else if (path === '/api/customers/merge' && route.request().method() === 'POST') {

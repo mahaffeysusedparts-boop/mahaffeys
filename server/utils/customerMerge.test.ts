@@ -51,7 +51,7 @@ describe('customer profile merge', () => {
     const result = await merge({});
     expect((result as { id: string }).id).toBe('complete');
     expect(transactionQueries.find(row => row.sql.includes('UPDATE customers SET'))?.values).toEqual([
-      'complete', 'Sam Seller', '5551234567', 'Driver License', 'DL-1', 'GA', '1 Main', 'ABC', 'GA', 'seller notes', '/api/uploads/id', '["ABC"]', false, null, null, 50, 150,
+      'complete', 'Sam Seller', '5551234567', 'Driver License', 'DL-1', 'GA', '1 Main', 'ABC', 'GA', 'seller notes', '/api/uploads/id', '["ABC"]', false, null, null, 50, 150, '5551234567',
     ]);
     expect(transactionQueries.find(row => row.sql.startsWith('UPDATE scrap_buying_tickets'))?.values).toEqual(['complete', 'DL-1', ['old', 'complete']]);
     const written = JSON.parse(String(transactionQueries.find(row => row.sql.includes('INSERT INTO app_state'))?.values[1])) as Array<Record<string, unknown>>;
