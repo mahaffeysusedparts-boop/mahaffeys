@@ -4,9 +4,12 @@ import { customerService, type CustomerInput } from '@/services/customerService'
 import { LicenseBarcodeField } from '@/components/compliance/LicenseBarcodeField';
 import { LicensePhotoReader } from '@/components/compliance/LicensePhotoReader';
 import { isPdfLicenseFile, scanLicenseFile } from '@/services/licenseScanService';
+import { publishLicensePhotoScan, startLicensePhotoScan } from '@/services/licenseScanSession';
 import { mergeLicenseFields } from '@/utils/licenseAutofill';
 import type { DLScanResult } from '@/utils/complianceUtils';
-import { uploadDataUrl } from '@/services/mediaService';
+import { compressLicenseImage, uploadDataUrl } from '@/services/mediaService';
+import { LicenseScanStatus } from '@/components/compliance/LicenseScanStatus';
+import { useLicensePhotoScan } from '@/hooks/useLicensePhotoScan';
 import { Navbar } from '@/components/layout/Navbar';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -61,6 +64,7 @@ export default function CustomersPage() {
       return { ...current, ...merged.next, idType: (merged.next.idType as Customer['idType']) || current.idType };
     });
   };
+  const idScanState = useLicensePhotoScan(idPreview.startsWith('data:') ? idPreview : undefined, fields => applyLicenseFields(fields, false));
 
   const loadDuplicates = useCallback(async () => {
     try {
@@ -362,17 +366,21 @@ export default function CustomersPage() {
                 if (!file) return;
                 void (async () => {
                   try {
-                    const scanned = isPdfLicenseFile(file) ? await scanLicenseFile(file) : null;
-                    const preview = scanned?.previewDataUrl || await new Promise<string>((resolve, reject) => {
-                      const reader = new FileReader();
-                      reader.onerror = () => reject(new Error('Unable to read the ID file'));
-                      reader.onload = () => resolve(String(reader.result || ''));
-                      reader.readAsDataURL(file);
-                    });
-                    const url = preview.startsWith('data:') ? await uploadDataUrl(preview, `customer-id-${Date.now()}.jpg`) : preview;
+                    if (isPdfLicenseFile(file)) {
+                      toast.success('ID PDF uploaded. Fields will fill in the background.');
+                      const scanned = await scanLicenseFile(file);
+                      if (!scanned.previewDataUrl) throw new Error('The license PDF could not be converted to an image.');
+                      publishLicensePhotoScan(scanned.previewDataUrl, scanned);
+                      setIdPreview(scanned.previewDataUrl);
+                      const url = await uploadDataUrl(scanned.previewDataUrl, `customer-id-${Date.now()}.jpg`);
+                      updateForm('idPhotoUrl', url);
+                      return;
+                    }
+                    const preview = await compressLicenseImage(file);
                     setIdPreview(preview);
+                    void startLicensePhotoScan(preview);
+                    const url = await uploadDataUrl(preview, `customer-id-${Date.now()}.jpg`);
                     updateForm('idPhotoUrl', url);
-                    if (scanned) applyLicenseFields(scanned, false);
                   } catch (error) {
                     toast.error(error instanceof Error ? error.message : 'Unable to read that ID file');
                   }
@@ -380,6 +388,7 @@ export default function CustomersPage() {
               }}/>
               <Button type="button" variant="outline" onClick={() => idFileRef.current?.click()} className="rounded-xl border-slate-700 bg-slate-900 text-slate-100"><CreditCard className="mr-2 h-4 w-4"/>Scan or upload ID</Button>
             </div>
+            <LicenseScanStatus state={idScanState}/>
             {idPreview && <LicensePhotoReader imageUrl={idPreview} currentFields={form} onAutoFill={fields => applyLicenseFields(fields, false)} onApply={fields => applyLicenseFields(fields, true)} onStatus={() => undefined}/>}
             <div><Label className="text-slate-300">{form.isCommercial ? 'Authorized Contact Name *' : 'Full Name *'}</Label><Input value={form.fullName} onChange={(event) => updateForm('fullName', event.target.value)} placeholder="e.g. Marcus Vance" className="mt-1 border-slate-800 bg-slate-950 text-white" /></div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

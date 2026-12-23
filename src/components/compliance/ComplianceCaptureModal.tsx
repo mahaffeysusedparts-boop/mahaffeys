@@ -31,10 +31,11 @@ import {
 import { ComplianceCaptures, IpCamera } from "@/types/scrap";
 import { storageService } from "@/services/storageService";
 import { alarmComService } from "@/services/alarmComService";
-import { optimizeImageDataUrl, uploadDataUrl } from "@/services/mediaService";
+import { compressLicenseImage, optimizeImageDataUrl, uploadDataUrl } from "@/services/mediaService";
 import { LicensePhotoReader } from './LicensePhotoReader';
 import type { DLScanResult } from '@/utils/complianceUtils';
 import { isPdfLicenseFile, scanLicenseFile } from '@/services/licenseScanService';
+import { publishLicensePhotoScan, startLicensePhotoScan, subscribeLicensePhotoScan } from '@/services/licenseScanSession';
 import { toast } from "sonner";
 
 interface ComplianceCaptureModalProps {
@@ -71,6 +72,8 @@ export const ComplianceCaptureModal: React.FC<ComplianceCaptureModalProps> = ({
   const snapshotRequest = useRef<AbortController | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const liveRequest = useRef(0);
+  const licenseReadRef = useRef(onLicenseRead);
+  licenseReadRef.current = onLicenseRead;
 
   // IP Cameras List
   const [ipCameras, setIpCameras] = useState<IpCamera[]>([]);
@@ -101,6 +104,23 @@ export const ComplianceCaptureModal: React.FC<ComplianceCaptureModalProps> = ({
     delete next.signatureUrl;
     setCaptures(next);
   }, [isOpen, initialCaptures]);
+
+  useEffect(() => {
+    if (!captures.idPhotoUrl || !licenseReadRef.current) return;
+    void startLicensePhotoScan(captures.idPhotoUrl);
+    return subscribeLicensePhotoScan(captures.idPhotoUrl, state => {
+      if (!state.result) return;
+      licenseReadRef.current?.(state.result, { overwrite: false });
+      setCaptures(previous => {
+        const status = state.result!.status === 'UNREADABLE' ? 'UNREADABLE' : state.result!.status;
+        const warning = state.result!.status === 'UNREADABLE'
+          ? 'ID photo could not be read — manual entry is still available and intake is not blocked.'
+          : 'ID fields filled in the background. Check them before saving.';
+        if (previous.idReadStatus === status && previous.idReadWarning === warning) return previous;
+        return { ...previous, idReadStatus: status, idReadWarning: warning };
+      });
+    });
+  }, [captures.idPhotoUrl]);
 
   useEffect(() => {
     if (isOpen) {
@@ -170,9 +190,11 @@ export const ComplianceCaptureModal: React.FC<ComplianceCaptureModalProps> = ({
       const context = canvas.getContext('2d');
       if (!context || !canvas.width || !canvas.height) throw new Error('Could not decode the snapshot');
       context.drawImage(image,0,0);
-      const dataUrl = await optimizeImageDataUrl(canvas.toDataURL('image/jpeg',0.85));
+      const raw = canvas.toDataURL('image/jpeg',0.85);
+      const dataUrl = targetKey === 'idPhotoUrl' ? await compressLicenseImage(raw) : await optimizeImageDataUrl(raw);
       if (controller.signal.aborted) return;
       setCaptures(previous => ({...previous,[targetKey]:dataUrl}));
+      if (targetKey === 'idPhotoUrl') void startLicensePhotoScan(dataUrl);
       toast.success(`Captured snapshot from ${cam.provider === 'ALARM_COM' ? 'Alarm.com camera' : 'IP Camera'} "${cam.name}"!`);
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -216,12 +238,14 @@ export const ComplianceCaptureModal: React.FC<ComplianceCaptureModalProps> = ({
       const ctx = canvas.getContext("2d");
       if (ctx) {
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+        const raw = canvas.toDataURL("image/jpeg", 0.85);
+        const dataUrl = currentUploadTarget === 'idPhotoUrl' ? await compressLicenseImage(raw) : raw;
 
         setCaptures((prev) => ({
           ...prev,
           [currentUploadTarget]: dataUrl,
         }));
+        if (currentUploadTarget === 'idPhotoUrl') void startLicensePhotoScan(dataUrl);
 
         stopCameraStream();
         toast.success("Photo captured successfully!");
@@ -248,19 +272,25 @@ export const ComplianceCaptureModal: React.FC<ComplianceCaptureModalProps> = ({
 
     try {
       if (target === 'idPhotoUrl' && isPdfLicenseFile(file)) {
-        const scanned = await scanLicenseFile(file);
-        if (!scanned.previewDataUrl) throw new Error('The license PDF could not be converted to an image.');
-        setCaptures((prev) => ({ ...prev, idPhotoUrl: scanned.previewDataUrl }));
-        toast.success('License PDF uploaded. Seller fields will fill if the ID can be read.');
+        toast.success('License PDF uploaded. Seller fields will fill in the background.');
+        void scanLicenseFile(file).then(scanned => {
+          if (!scanned.previewDataUrl) throw new Error('The license PDF could not be converted to an image.');
+          publishLicensePhotoScan(scanned.previewDataUrl, scanned);
+          setCaptures((prev) => ({ ...prev, idPhotoUrl: scanned.previewDataUrl }));
+        }).catch(error => {
+          toast.error('Could not process this image', {
+            description: error instanceof Error ? error.message : 'Choose a different image and try again.',
+          });
+        });
         return;
       }
-      // Compress image before storing
-      const optimizedImage = await optimizeImageDataUrl(file);
+      const optimizedImage = target === 'idPhotoUrl' ? await compressLicenseImage(file) : await optimizeImageDataUrl(file);
       setCaptures((prev) => ({
         ...prev,
         [target]: optimizedImage,
       }));
-      toast.success("Photo uploaded successfully!");
+      if (target === 'idPhotoUrl') void startLicensePhotoScan(optimizedImage);
+      toast.success(target === 'idPhotoUrl' ? 'ID photo captured. Seller fields will fill in the background.' : 'Photo uploaded successfully!');
     } catch (error) {
       toast.error("Could not process this image", {
         description: error instanceof Error ? error.message : "Choose a different image and try again.",
@@ -335,7 +365,7 @@ export const ComplianceCaptureModal: React.FC<ComplianceCaptureModalProps> = ({
                 <DialogTitle className="text-lg sm:text-xl font-bold tracking-tight text-white flex items-center gap-2">
                   Photo Compliance Studio
                   <Badge className="bg-slate-700 text-slate-300 border-slate-600 text-[10px] font-mono ml-1">
-                    MANUAL ENTRY
+                    BACKGROUND READ
                   </Badge>
                 </DialogTitle>
                 <DialogDescription className="text-slate-400 text-xs mt-0.5">
@@ -903,7 +933,7 @@ export const ComplianceCaptureModal: React.FC<ComplianceCaptureModalProps> = ({
         </Tabs>
 
         <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
-          <strong>Note:</strong> Seller name, ID number, license plate, and vehicle details must be entered manually in the intake form. Signatures are completed by hand on the printed voucher.
+          <strong>Note:</strong> Front-of-ID photos are saved for records. Seller fields fill in the background and can be edited immediately. Signatures are completed by hand on the printed voucher.
         </div>
 
         {/* Footer actions */}

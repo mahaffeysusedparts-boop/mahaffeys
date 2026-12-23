@@ -38,6 +38,7 @@ for (const scenario of ['readable', 'partial', 'unreadable'] as const) {
     await studio.getByRole('button', { name: 'Upload Image or PDF', exact: true }).click();
     await studio.getByTestId('compliance-photo-upload').setInputFiles(syntheticIdImage);
     const reader = studio.getByTestId('license-photo-reader');
+    await expect(reader.getByLabel('ID full name', { exact: true })).toBeEnabled();
     if (scenario === 'readable') {
       await expect(reader.getByText('Filled from OCR. Check every field before saving.', { exact: true })).toBeVisible();
       await expect(reader.getByLabel('ID full name', { exact: true })).toHaveValue('JOHN DOE');

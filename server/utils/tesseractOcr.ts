@@ -93,6 +93,78 @@ async function withTimeout<T>(promise: Promise<T>, ms: number, message: string):
   }
 }
 
+let sharedWorker: TesseractWorker | undefined;
+let sharedWorkerPromise: Promise<TesseractWorker> | undefined;
+let sharedQueue: Promise<unknown> = Promise.resolve();
+
+async function createSharedWorker(deps: TesseractRecognizeDeps = {}): Promise<TesseractWorker> {
+  const workerPath = deps.workerPath === undefined ? resolveTesseractWorkerPath() : deps.workerPath;
+  if (!workerPath) {
+    throw new Error('Tesseract OCR worker script was not found. Expected tesseract.js/src/worker-script/node/index.js.');
+  }
+  const createWorker = deps.createWorker ?? (await import('tesseract.js')).createWorker as unknown as CreateWorker;
+  const corePath = deps.corePath === undefined ? resolveTesseractCorePath() : deps.corePath;
+  return withTimeout(Promise.resolve().then(() => createWorker('eng', 1, {
+    workerPath,
+    ...(corePath ? { corePath } : {}),
+    cachePath: tmpdir(),
+    logger: () => {},
+  })), deps.createTimeoutMs ?? TESSERACT_CREATE_TIMEOUT_MS, 'Tesseract OCR worker creation timed out.');
+}
+
+async function getSharedWorker(deps: TesseractRecognizeDeps = {}): Promise<TesseractWorker> {
+  if (sharedWorker) return sharedWorker;
+  if (!sharedWorkerPromise) {
+    sharedWorkerPromise = createSharedWorker(deps).then(worker => {
+      sharedWorker = worker;
+      return worker;
+    }).catch(error => {
+      sharedWorkerPromise = undefined;
+      throw error;
+    });
+  }
+  return sharedWorkerPromise;
+}
+
+async function dropSharedWorker() {
+  const worker = sharedWorker;
+  sharedWorker = undefined;
+  sharedWorkerPromise = undefined;
+  if (!worker) return;
+  try {
+    await withTimeout(worker.terminate(), TESSERACT_TERMINATE_TIMEOUT_MS, 'Tesseract OCR worker terminate timed out.');
+  } catch { /* next request will create a fresh worker */ }
+}
+
+/** Reuse one Tesseract worker across license fallbacks instead of creating and terminating per request. */
+export function resetSharedTesseractWorker() {
+  sharedWorker = undefined;
+  sharedWorkerPromise = undefined;
+  sharedQueue = Promise.resolve();
+}
+
+export async function recognizeWithSharedTesseract(bytes: Buffer, deps: TesseractRecognizeDeps = {}): Promise<TesseractRecognizeResult> {
+  const run = sharedQueue.then(async () => {
+    try {
+      const worker = await getSharedWorker(deps);
+      const result = await withTimeout(
+        worker.recognize(bytes),
+        deps.recognizeTimeoutMs ?? TESSERACT_RECOGNIZE_TIMEOUT_MS,
+        'Tesseract OCR recognition timed out.',
+      );
+      return {
+        text: String(result.data.text || ''),
+        confidence: Number(result.data.confidence || 0),
+      };
+    } catch (error) {
+      await dropSharedWorker();
+      throw new Error(errorMessage(error, 'Tesseract OCR failed.'));
+    }
+  });
+  sharedQueue = run.catch(() => {});
+  return run;
+}
+
 export async function recognizeWithTesseract(bytes: Buffer, deps: TesseractRecognizeDeps = {}): Promise<TesseractRecognizeResult> {
   const workerPath = deps.workerPath === undefined ? resolveTesseractWorkerPath() : deps.workerPath;
   if (!workerPath) {

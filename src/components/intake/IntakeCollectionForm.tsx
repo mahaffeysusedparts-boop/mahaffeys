@@ -15,7 +15,10 @@ import { ComplianceCaptureModal } from '@/components/compliance/ComplianceCaptur
 import { LicenseBarcodeField } from '@/components/compliance/LicenseBarcodeField';
 import { calculateComplianceScore, type DLScanResult } from '@/utils/complianceUtils';
 import { licenseAutofillSummary, mergeLicenseFields } from '@/utils/licenseAutofill';
-import { findReturningSellerByLicense } from '@/utils/sellerLicenseMatch';
+import { findReturningSellerByLicense, returningSellerFill } from '@/utils/sellerLicenseMatch';
+import { ReturningSellerBanner } from './ReturningSellerBanner';
+import { LicenseScanStatus } from '@/components/compliance/LicenseScanStatus';
+import { useLicensePhotoScan } from '@/hooks/useLicensePhotoScan';
 import type { LicenseScanResult } from '@/services/licenseScanService';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -95,8 +98,11 @@ export const IntakeCollectionForm: React.FC<IntakeCollectionFormProps> = ({ onBa
   const [notes, setNotes] = useState('');
 
   const [captures, setCaptures] = useState<ComplianceCaptures>(emptyCaptures);
+  const sellerFieldsRef = useRef({ customerName, customerPhone, customerAddress, customerIdNumber, customerIdState, customerIdType, selectedCustomerId });
+  sellerFieldsRef.current = { customerName, customerPhone, customerAddress, customerIdNumber, customerIdState, customerIdType, selectedCustomerId };
   const [captureOpen, setCaptureOpen] = useState(false);
   const [reviewCustomer, setReviewCustomer] = useState<Customer | null>(null);
+  const [matchedSeller, setMatchedSeller] = useState<Customer | null>(null);
   const [saveAttempted, setSaveAttempted] = useState(false);
   const draft = useIntakeDraft('scrap-collection', {
     ticketNumber: { value: ticketNumber, restore: setTicketNumber },
@@ -168,8 +174,9 @@ export const IntakeCollectionForm: React.FC<IntakeCollectionFormProps> = ({ onBa
   };
 
   const applyLicenseFields = (fields: DLScanResult, overwrite = false, source: LicenseScanResult['source'] = 'ocr') => {
+    const current = sellerFieldsRef.current;
     const merged = mergeLicenseFields({
-      fullName: customerName, address: customerAddress, idNumber: customerIdNumber, idState: customerIdState, idType: customerIdType,
+      fullName: current.customerName, address: current.customerAddress, idNumber: current.customerIdNumber, idState: current.customerIdState, idType: current.customerIdType,
     }, fields, overwrite);
     if (merged.next.fullName !== undefined) setCustomerName(merged.next.fullName);
     if (merged.next.address !== undefined) setCustomerAddress(merged.next.address);
@@ -178,10 +185,28 @@ export const IntakeCollectionForm: React.FC<IntakeCollectionFormProps> = ({ onBa
     if (merged.next.idType) setCustomerIdType(merged.next.idType as Customer['idType']);
     draft.markEdited();
     toast.success(licenseAutofillSummary({ source, filled: merged.filled, preserved: merged.preserved, status: fields.fullName || fields.idNumber ? 'READ' : 'PARTIAL' }));
-    if (!selectedCustomerId && (overwrite || !customerIdNumber.trim()) && fields.idNumber) {
-      void findReturningSellerByLicense(fields.idNumber).then(match => { if (match) setReviewCustomer(match); });
+    if (!current.selectedCustomerId && fields.idNumber) {
+      void findReturningSellerByLicense(fields.idNumber).then(match => { if (match) applyReturningSeller(match); });
     }
   };
+
+  const applyReturningSeller = (customer: Customer) => {
+    const fill = returningSellerFill(customer);
+    setSelectedCustomerId(customer.id);
+    setSelectedCustomer(customer);
+    setSelectedCustomerLabel(customer.isCommercial && customer.companyName ? `${customer.companyName} — ${customer.fullName}` : customer.fullName);
+    setMatchedSeller(customer);
+    setCustomerName(current => current.trim() || fill.fullName);
+    setCustomerPhone(current => current.trim() || fill.phone);
+    setCustomerAddress(current => current.trim() || fill.address);
+    setCustomerIdNumber(current => current.trim() || fill.idNumber);
+    setCustomerIdState(current => current.trim() || fill.idState);
+    setCustomerIdType(current => current || fill.idType);
+    setCaptures(prev => ({ ...prev, idPhotoUrl: prev.idPhotoUrl || fill.idPhotoUrl || undefined }));
+    draft.markEdited();
+  };
+
+  const idScanState = useLicensePhotoScan(captures.idPhotoUrl?.startsWith('data:') ? captures.idPhotoUrl : undefined, result => applyLicenseFields(result, false, result.source));
 
   const handleCustomerSelect = (customer: Customer, plate: string, materials: string[]) => {
     setSelectedCustomerId(customer.id);
@@ -204,6 +229,7 @@ export const IntakeCollectionForm: React.FC<IntakeCollectionFormProps> = ({ onBa
       toast.success('ID photo pulled from their customer record');
     }
     setCustomerSearchOpen(false);
+    setMatchedSeller(customer);
   };
 
   const handleSave = async () => {
@@ -463,8 +489,9 @@ export const IntakeCollectionForm: React.FC<IntakeCollectionFormProps> = ({ onBa
                 </div>
               </div>
 
-              <p className="text-sm text-slate-200">Choose a returning seller above, or enter a new seller’s name. Required details can be finished at the scale before payment.</p>
+              <p className="text-sm text-slate-200">Returning seller? Search first — saved ID details fill immediately. Or photograph the front of a new ID and keep working while it reads.</p>
               <LicenseBarcodeField onRead={result => applyLicenseFields(result, false, result.source)}/>
+              <ReturningSellerBanner customer={matchedSeller}/>
               {(() => {
                 const fields = [
                   { key: 'phone', required: requirements.data?.requirePhone !== false, content: <div>
@@ -475,7 +502,7 @@ export const IntakeCollectionForm: React.FC<IntakeCollectionFormProps> = ({ onBa
                   { key: 'identity', required: requirements.data?.requireSellerId !== false, content: <div className="space-y-3 sm:col-span-2">
                     <div>
                       <Label htmlFor="collection-id" className="text-xs text-slate-300">Driver License / ID #</Label>
-                      <Input id="collection-id" aria-invalid={!!fieldError('collection-id')} value={customerIdNumber} onChange={e => setCustomerIdNumber(e.target.value)} placeholder="e.g. DL-4481029-GA" className="mt-1 h-11 rounded-xl border-slate-700 bg-slate-950 text-white" />
+                      <Input id="collection-id" aria-invalid={!!fieldError('collection-id')} value={customerIdNumber} onChange={e => setCustomerIdNumber(e.target.value)} onBlur={() => { if (!selectedCustomerId && customerIdNumber.trim()) void findReturningSellerByLicense(customerIdNumber).then(match => { if (match) applyReturningSeller(match); }); }} placeholder="e.g. DL-4481029-GA" className="mt-1 h-11 rounded-xl border-slate-700 bg-slate-950 text-white" />
                       <IntakeFieldError message={fieldError('collection-id')}/>
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2">
@@ -586,6 +613,7 @@ export const IntakeCollectionForm: React.FC<IntakeCollectionFormProps> = ({ onBa
               >
                 <Camera className="h-4 w-4" /> Open Photo Compliance Studio
               </Button>
+              <LicenseScanStatus state={idScanState}/>
               {captures.idReadWarning && <p role="alert" className="rounded-xl border border-amber-700 bg-amber-950 p-3 text-xs text-amber-100">{captures.idReadWarning}</p>}
             </CardContent>
           </Card>

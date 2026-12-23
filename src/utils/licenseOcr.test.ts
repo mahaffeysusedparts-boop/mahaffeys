@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseDriverLicenseText } from './licenseOcr';
+import { hasUsableLicenseFields, parseDriverLicenseText } from './licenseOcr';
 
 const card = 'GEORGIA\nDRIVER LICENSE\nDL D12345678\nLN DOE\nFN JOHN MICHAEL\n123 MAIN ST\nATLANTA GA 30301\nDOB 01/02/1980\nEXP 01/02/2030';
 describe('license photo text extraction', () => {
@@ -27,6 +27,8 @@ describe('license photo text extraction', () => {
     const sc = parseDriverLicenseText("SOUTH CAROLINA\nDRIVER'S LICENSE\n4d DL NO 102938475\n1 SAMPLE\n2 JORDAN LEE\n8 45 KING ST\nCHARLESTON SC 29403\n3 DOB 04/05/1991\n4b EXP 04/05/2029", 92);
     expect(sc).toMatchObject({ fullName: 'JORDAN LEE SAMPLE', idNumber: '102938475', idState: 'SC', address: '45 KING ST, CHARLESTON SC 29403', dob: '04/05/1991', expDate: '04/05/2029', status: 'READ' });
     const nc = parseDriverLicenseText('NORTH CAROLINA\nDRIVER LICENSE\nDL 000111222333\nLN HARRIS\nFN ALEX\n19 PINE RD\nRALEIGH, NC 27601\nDOB 07/08/1984\nEXP 07/08/2032', 90);
+    expect(hasUsableLicenseFields({ fullName: 'JOHN DOE', idNumber: 'D12345678' })).toBe(true);
+    expect(hasUsableLicenseFields({ fullName: 'JOHN DOE', idNumber: '' })).toBe(false);
     expect(nc).toMatchObject({ fullName: 'ALEX HARRIS', idNumber: '000111222333', idState: 'NC', address: '19 PINE RD, RALEIGH NC 27601', status: 'READ' });
   });
 });
