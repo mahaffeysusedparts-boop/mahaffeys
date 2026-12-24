@@ -12,6 +12,7 @@ export default function CustomerLoginPage() {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [needsPassword, setNeedsPassword] = useState(false);
 
   useEffect(() => {
     void customerPortalService.session().then((result) => {
@@ -19,11 +20,36 @@ export default function CustomerLoginPage() {
     }).catch(() => undefined);
   }, [navigate]);
 
+  const checkPhone = async () => {
+    if (phone.replace(/\D/g, '').length < 10) return;
+    try {
+      const result = await customerPortalService.accountStatus(phone);
+      setNeedsPassword(result.status === 'needs_password');
+    } catch {
+      setNeedsPassword(false);
+    }
+  };
+
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setBusy(true);
     try {
-      await customerPortalService.login(phone, password);
+      if (needsPassword) {
+        await customerPortalService.claim(phone, password);
+        toast.success('Password saved. Your counter tickets are ready.');
+      } else {
+        try {
+          await customerPortalService.login(phone, password);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : '';
+          if (message.includes('Set your password')) {
+            setNeedsPassword(true);
+            toast.message('Account already exists. Set your password to sign in.');
+            return;
+          }
+          throw error;
+        }
+      }
       navigate('/customer/portal', { replace: true });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Unable to log in');
@@ -41,10 +67,11 @@ export default function CustomerLoginPage() {
           <p className="mt-2 text-sm text-slate-400">See your tickets and show your counter code.</p>
         </div>
         <form onSubmit={(event) => void submit(event)} className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
-          <div><Label htmlFor="login-phone">Phone number</Label><Input id="login-phone" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} required className="mt-1 h-12 border-slate-800 bg-slate-950 text-white" /></div>
-          <div><Label htmlFor="login-password">Password</Label><Input id="login-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} required className="mt-1 h-12 border-slate-800 bg-slate-950 text-white" /></div>
+          <div><Label htmlFor="login-phone">Phone number</Label><Input id="login-phone" inputMode="tel" value={phone} onChange={(event) => { setPhone(event.target.value); setNeedsPassword(false); }} onBlur={() => void checkPhone()} required className="mt-1 h-12 border-slate-800 bg-slate-950 text-white" /></div>
+          {needsPassword && <p className="rounded-xl border border-amber-700 bg-amber-950/50 px-3 py-2 text-sm text-amber-100">Account already exists. Set your password to sign in and see tickets created at the counter.</p>}
+          <div><Label htmlFor="login-password">{needsPassword ? 'Create a password' : 'Password'}</Label><Input id="login-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={needsPassword ? 8 : undefined} className="mt-1 h-12 border-slate-800 bg-slate-950 text-white" /></div>
           <Button disabled={busy} className="h-12 w-full rounded-xl bg-emerald-600 font-bold text-white hover:bg-emerald-500">
-            {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null} Log in
+            {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null} {needsPassword ? 'Set password and sign in' : 'Log in'}
           </Button>
         </form>
         <p className="text-center text-sm text-slate-400">New here? <Link to="/customer/signup" className="font-semibold text-emerald-300">Create an account</Link></p>

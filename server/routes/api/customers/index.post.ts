@@ -5,7 +5,7 @@ import { requireUser } from "../../../utils/auth";
 import { auditFor, recordAudit } from "../../../utils/audit";
 import { isCustomerIdType, toCustomer, type CustomerIdType, type CustomerRow } from "../../../utils/customers";
 import { query } from "../../../utils/db";
-import { allocateCustomerCode, phoneDigits } from "../../../utils/customerAuth";
+import { allocateCustomerCode, ensureCustomerAccount, phoneDigits } from "../../../utils/customerAuth";
 
 interface CreateCustomerBody {
   fullName?: unknown;
@@ -80,6 +80,7 @@ export default defineHandler(async (event) => {
   ]);
 
   const customer = toCustomer(result.rows[0]);
+  await ensureCustomerAccount(customer.id, phone);
   await recordAudit(auditFor(user, {
     action: "customer.create",
     entity: "customer",

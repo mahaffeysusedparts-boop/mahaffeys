@@ -105,7 +105,7 @@ describe('customer portal routes', () => {
 
   it('logs in with phone and password, then logs out', async () => {
     readBody.mockResolvedValue({ phone: '8645550100', password: 'long-enough' });
-    query.mockResolvedValue({ rows: [{ ...customerRow, account_id: 'cacc-1', customer_id: 'cust-1', phone_digits: '8645550100', password_hash: 'salt:hash' }] });
+    query.mockResolvedValue({ rows: [{ ...customerRow, account_id: 'cacc-1', customer_id: 'cust-1', phone_digits: '8645550100', password_hash: 'salt:hash', password_set: true }] });
     verifyPassword.mockReturnValue(true);
     const result = await login({});
     expect(createCustomerSession).toHaveBeenCalledWith({}, 'cacc-1');

@@ -3,6 +3,7 @@ import { defineHandler } from "nitro";
 import { assertBodySize, createError, readBody } from "nitro/h3";
 import { query, withTransaction } from "../../../utils/db";
 import {
+  accountPasswordIsSet,
   allocateCustomerCode,
   createCustomerAccountId,
   createCustomerSession,
@@ -40,12 +41,20 @@ export default defineHandler(async (event) => {
   if (!address) throw createError({ statusCode: 400, statusMessage: "Address is required" });
   if (password.length < 8) throw createError({ statusCode: 400, statusMessage: "Password must be at least 8 characters" });
 
-  const existingAccount = await query("SELECT id FROM customer_accounts WHERE phone_digits = $1 LIMIT 1", [digits]);
-  if (existingAccount.rows[0]) {
-    throw createError({ statusCode: 409, statusMessage: "An account already exists for this phone number. Please log in." });
+  const existingAccount = await query<{ id: string; customer_id: string; password_set: boolean | null; password_hash: string }>(
+    "SELECT id, customer_id, password_set, password_hash FROM customer_accounts WHERE phone_digits = $1 LIMIT 1",
+    [digits],
+  );
+  if (existingAccount.rows[0] && accountPasswordIsSet(existingAccount.rows[0])) {
+    throw createError({ statusCode: 409, statusMessage: "Account already exists. Please log in." });
   }
 
-  const photoUrl = await storeCustomerPhoto(body.idPhotoDataUrl, `customer-signup-${Date.now()}.jpg`);
+  const photoUrl = body.idPhotoDataUrl
+    ? await storeCustomerPhoto(body.idPhotoDataUrl, `customer-signup-${Date.now()}.jpg`)
+    : "";
+  if (!existingAccount.rows[0] && !photoUrl) {
+    throw createError({ statusCode: 400, statusMessage: "A front-of-ID photo is required" });
+  }
   const passwordHash = hashPassword(password);
   const idNumber = text(body.idNumber, 120);
   const idState = text(body.idState, 12).toUpperCase();
@@ -59,7 +68,10 @@ export default defineHandler(async (event) => {
       LIMIT 1
       FOR UPDATE
     `, [digits]);
-    const existing = matches.rows[0];
+    const pendingAccount = existingAccount.rows[0];
+    const existing = pendingAccount
+      ? (await client.query<CustomerRow>("SELECT * FROM customers WHERE id = $1 FOR UPDATE", [pendingAccount.customer_id])).rows[0] || matches.rows[0]
+      : matches.rows[0];
     let customerId: string;
     if (existing) {
       customerId = existing.id;
@@ -91,11 +103,19 @@ export default defineHandler(async (event) => {
       `, [customerId, fullName, phone, idType, idNumber, idState || "SC", address, photoUrl, await allocateCustomerCode(client.query.bind(client)), digits]);
     }
 
-    const accountId = createCustomerAccountId();
-    await client.query(`
-      INSERT INTO customer_accounts (id, customer_id, phone_digits, password_hash, created_at, updated_at)
-      VALUES ($1, $2, $3, $4, NOW(), NOW())
-    `, [accountId, customerId, digits, passwordHash]);
+    const pending = existingAccount.rows[0];
+    const accountId = pending?.id || createCustomerAccountId();
+    if (pending) {
+      await client.query(
+        "UPDATE customer_accounts SET password_hash = $2, password_set = TRUE, phone_digits = $3, updated_at = NOW() WHERE id = $1",
+        [accountId, passwordHash, digits],
+      );
+    } else {
+      await client.query(`
+        INSERT INTO customer_accounts (id, customer_id, phone_digits, password_hash, password_set, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, TRUE, NOW(), NOW())
+      `, [accountId, customerId, digits, passwordHash]);
+    }
 
     const saved = await client.query<CustomerRow>("SELECT * FROM customers WHERE id = $1", [customerId]);
     return { accountId, customer: toCustomer(saved.rows[0]) };

@@ -14,8 +14,14 @@ export interface CustomerAccountRow {
   customer_id: string;
   phone_digits: string;
   password_hash: string;
+  password_set?: boolean | string | number | null;
   created_at: Date | string;
   updated_at: Date | string;
+}
+
+export function accountPasswordIsSet(row: { password_set?: boolean | string | number | null; password_hash?: string | null }) {
+  if (row.password_set === false || row.password_set === "f" || row.password_set === 0) return false;
+  return Boolean(row.password_hash && row.password_hash !== "pending");
 }
 
 export interface CustomerSession {
@@ -49,6 +55,50 @@ export async function allocateCustomerCode(run: QueryFn = query) {
 }
 
 export { hashPassword, verifyPassword, phoneDigits };
+
+export async function ensureCustomerAccount(
+  customerId: string,
+  phone: string | null | undefined,
+  run: QueryFn = query,
+) {
+  const digits = phoneDigits(phone);
+  if (!customerId || digits.length < 10) return null;
+
+  const existingForCustomer = await run(
+    "SELECT id, phone_digits, password_set FROM customer_accounts WHERE customer_id = $1 LIMIT 1",
+    [customerId],
+  );
+  const own = existingForCustomer.rows[0] as { id: string; phone_digits: string } | undefined;
+  if (own) {
+    if (own.phone_digits !== digits) {
+      const taken = await run(
+        "SELECT id FROM customer_accounts WHERE phone_digits = $1 AND customer_id <> $2 LIMIT 1",
+        [digits, customerId],
+      );
+      if (!taken.rows[0]) {
+        await run(
+          "UPDATE customer_accounts SET phone_digits = $2, updated_at = NOW() WHERE id = $1",
+          [own.id, digits],
+        );
+      }
+    }
+    return own.id;
+  }
+
+  const existingForPhone = await run(
+    "SELECT id FROM customer_accounts WHERE phone_digits = $1 LIMIT 1",
+    [digits],
+  );
+  if (existingForPhone.rows[0]) return null;
+
+  const accountId = createCustomerAccountId();
+  await run(
+    `INSERT INTO customer_accounts (id, customer_id, phone_digits, password_hash, password_set, created_at, updated_at)
+     VALUES ($1, $2, $3, 'pending', FALSE, NOW(), NOW())`,
+    [accountId, customerId, digits],
+  );
+  return accountId;
+}
 
 export async function createCustomerSession(event: H3Event, accountId: string) {
   const token = randomBytes(32).toString("base64url");

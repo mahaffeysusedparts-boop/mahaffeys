@@ -3,6 +3,7 @@ import { createError } from 'nitro/h3';
 import { z } from 'zod';
 import type { PoolClient } from 'pg';
 import { toCustomer, type CustomerRow, CUSTOMER_ID_TYPES } from './customers';
+import { ensureCustomerAccount } from './customerAuth';
 
 export const intakeSellerProfileSchema = z.object({
   selectedId: z.string().min(1).max(120).optional(), confirmedProfile: z.record(z.unknown()).optional(),
@@ -40,6 +41,7 @@ export async function persistIntakeSeller(client: PoolClient, profile: z.infer<t
     is_commercial=EXCLUDED.is_commercial,company_name=EXCLUDED.company_name,business_address=EXCLUDED.business_address,phone_digits=EXCLUDED.phone_digits,
     customer_code=COALESCE(NULLIF(customers.customer_code, ''), EXCLUDED.customer_code),updated_at=NOW()`,
   [id,input.fullName,input.phone,input.idType,input.idNumber,input.idState.toUpperCase(),input.address,plate,input.vehicleState ?? '',input.notes ?? '',input.idPhotoUrl ?? null,JSON.stringify([...plates]),input.isCommercial,input.companyName ?? '',input.businessAddress ?? '']);
+  await ensureCustomerAccount(id, input.phone, client.query.bind(client));
   return { customerId: id, customerName: input.fullName, customerPhone: input.phone || undefined, customerAddress: input.address || undefined,
     customerIdNumber: input.idNumber || undefined, vehicleLicensePlate: plate || undefined };
 }

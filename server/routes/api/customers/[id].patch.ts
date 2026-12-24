@@ -4,7 +4,7 @@ import { requireUser } from "../../../utils/auth";
 import { auditFor, recordAudit } from "../../../utils/audit";
 import { isCustomerIdType, toCustomer, type CustomerIdType, type CustomerRow } from "../../../utils/customers";
 import { query } from "../../../utils/db";
-import { phoneDigits } from "../../../utils/customerAuth";
+import { ensureCustomerAccount, phoneDigits } from "../../../utils/customerAuth";
 
 interface UpdateCustomerBody {
   fullName?: unknown;
@@ -87,6 +87,7 @@ export default defineHandler(async (event) => {
 
   if (!result.rows[0]) throw createError({ statusCode: 404, statusMessage: "Customer not found" });
   const customer = toCustomer(result.rows[0]);
+  await ensureCustomerAccount(customer.id, text(body.phone, 40));
   await recordAudit(auditFor(user, {
     action: "customer.update",
     entity: "customer",

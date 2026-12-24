@@ -10,7 +10,7 @@ vi.mock('nitro/h3', () => ({
 vi.mock('./db', () => ({ query }));
 vi.mock('./auth', () => ({ requireUser }));
 vi.mock('./audit', () => ({ auditFor: vi.fn(), recordAudit: vi.fn() }));
-vi.mock('./customerAuth', () => ({ allocateCustomerCode: async () => 'MUP-TESTCODE', phoneDigits: (value: string) => String(value || '').replace(/\D/g, '') }));
+vi.mock('./customerAuth', () => ({ allocateCustomerCode: async () => 'MUP-TESTCODE', phoneDigits: (value: string) => String(value || '').replace(/\D/g, ''), ensureCustomerAccount: async () => null }));
 
 import updateRoute from '../routes/api/customers/[id].patch';
 import getRoute from '../routes/api/customers/[id].get';

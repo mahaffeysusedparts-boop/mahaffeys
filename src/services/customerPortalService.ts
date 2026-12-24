@@ -28,6 +28,10 @@ export const customerPortalService = {
     apiRequest<{ profile: CustomerPortalProfile }>('/api/customer/signup', { method: 'POST', body: JSON.stringify(input) }),
   login: (phone: string, password: string) =>
     apiRequest<{ profile: CustomerPortalProfile }>('/api/customer/login', { method: 'POST', body: JSON.stringify({ phone, password }) }),
+  claim: (phone: string, password: string) =>
+    apiRequest<{ profile: CustomerPortalProfile }>('/api/customer/claim', { method: 'POST', body: JSON.stringify({ phone, password }) }),
+  accountStatus: (phone: string) =>
+    apiRequest<{ status: 'none' | 'ready' | 'needs_password' }>(`/api/customer/account-status?phone=${encodeURIComponent(phone)}`),
   logout: () => apiRequest<{ ok: boolean }>('/api/customer/logout', { method: 'POST' }),
   profile: () => apiRequest<{ profile: CustomerPortalProfile }>('/api/customer/profile'),
   updateProfile: (phone: string, address: string) =>
