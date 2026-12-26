@@ -3,14 +3,30 @@ import { apiRequest } from './apiClient';
 export const LEADS_CHANGED_EVENT = 'mahaffeys:leads-changed';
 
 export type YesNoUnknown = 'Yes' | 'No' | 'Unknown';
-export type LeadStatus = 'NEW' | 'CALLED' | 'QUOTED' | 'BOUGHT' | 'PASSED';
+export type LeadStatus = 'NEW' | 'CALLED' | 'QUOTED' | 'FORWARDED' | 'BOUGHT' | 'PASSED';
+export type LeadForwardMethod = 'sms' | 'messages' | 'copy';
+
+export interface LeadForward {
+  id: string;
+  leadId: string;
+  phone: string;
+  method: LeadForwardMethod;
+  messageBody: string;
+  smsSent: boolean;
+  forwardedBy: string | null;
+  forwardedByName: string | null;
+  forwardedAt: string;
+}
 
 export interface Lead {
   id: string;
+  sellerName: string;
+  location: string;
   yearMakeModel: string;
   runs: YesNoUnknown;
   hasTitle: YesNoUnknown;
   phone: string;
+  otherInfo: string | null;
   status: LeadStatus;
   quotedAmount: number | null;
   notes: string | null;
@@ -19,12 +35,14 @@ export interface Lead {
   submittedAt: string;
   createdAt: string;
   updatedAt: string;
+  forwards: LeadForward[];
 }
 
 export interface LeadCounts {
   NEW: number;
   CALLED: number;
   QUOTED: number;
+  FORWARDED: number;
   BOUGHT: number;
   PASSED: number;
 }
@@ -38,11 +56,16 @@ export interface LeadListResponse {
   newCount: number;
   counts: LeadCounts;
   webhookConfigured: boolean;
+  smsConfigured: boolean;
+  recentForwardNumbers: string[];
 }
 
 export interface LeadInput {
+  sellerName?: string;
+  location?: string;
   yearMakeModel: string;
   phone: string;
+  otherInfo?: string | null;
   runs?: YesNoUnknown;
   hasTitle?: YesNoUnknown;
   status?: LeadStatus;
@@ -57,6 +80,16 @@ export interface LeadListParams {
   status?: LeadStatus | 'ALL';
   page?: number;
   pageSize?: number;
+}
+
+export interface LeadForwardResult {
+  ok: true;
+  smsConfigured: boolean;
+  smsSent: boolean;
+  smsError: string | null;
+  messageBody: string;
+  lead: Lead;
+  forward: LeadForward;
 }
 
 export function notifyLeadsChanged() {
@@ -90,6 +123,15 @@ export const leadService = {
     });
     notifyLeadsChanged();
     return updated;
+  },
+
+  async forward(id: string, phone: string, method: LeadForwardMethod) {
+    const result = await apiRequest<LeadForwardResult>(`/api/leads/${encodeURIComponent(id)}/forward`, {
+      method: 'POST',
+      body: JSON.stringify({ phone, method }),
+    });
+    notifyLeadsChanged();
+    return result;
   },
 
   async remove(id: string) {

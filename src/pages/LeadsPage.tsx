@@ -3,22 +3,24 @@ import { Link } from 'react-router-dom';
 import { Navbar } from '@/components/layout/Navbar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { useConfirm } from '@/hooks/useConfirm';
-import { leadService, type Lead, type LeadCounts, type LeadStatus, type YesNoUnknown } from '@/services/leadService';
-import { ArrowLeft, Loader2, PhoneCall, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { leadService, type Lead, type LeadCounts, type LeadForwardMethod, type LeadStatus, type YesNoUnknown } from '@/services/leadService';
+import { formatLeadForwardText, isAppleMobile, isForwardPhone, smsHref } from '@/utils/leadForwardText';
+import { ArrowLeft, Copy, Loader2, MessageSquare, PhoneCall, Plus, RefreshCw, Search, Send, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 const PAGE_SIZE = 50;
-const STATUSES: LeadStatus[] = ['NEW', 'CALLED', 'QUOTED', 'BOUGHT', 'PASSED'];
+const STATUSES: LeadStatus[] = ['NEW', 'CALLED', 'QUOTED', 'FORWARDED', 'BOUGHT', 'PASSED'];
 const STATUS_LABEL: Record<LeadStatus, string> = {
   NEW: 'New',
   CALLED: 'Called',
   QUOTED: 'Quoted',
+  FORWARDED: 'Forwarded',
   BOUGHT: 'Bought',
   PASSED: 'Passed',
 };
@@ -26,6 +28,7 @@ const STATUS_CLASS: Record<LeadStatus, string> = {
   NEW: 'border-amber-500/50 bg-amber-500/15 text-amber-100',
   CALLED: 'border-sky-500/50 bg-sky-500/15 text-sky-100',
   QUOTED: 'border-violet-500/50 bg-violet-500/15 text-violet-100',
+  FORWARDED: 'border-orange-500/50 bg-orange-500/15 text-orange-100',
   BOUGHT: 'border-emerald-500/50 bg-emerald-500/15 text-emerald-100',
   PASSED: 'border-slate-600 bg-slate-800 text-slate-300',
 };
@@ -34,11 +37,14 @@ const YES_NO_CLASS: Record<YesNoUnknown, string> = {
   No: 'border-rose-500/40 bg-rose-500/10 text-rose-200',
   Unknown: 'border-slate-700 bg-slate-900 text-slate-400',
 };
-const EMPTY_COUNTS: LeadCounts = { NEW: 0, CALLED: 0, QUOTED: 0, BOUGHT: 0, PASSED: 0 };
+const EMPTY_COUNTS: LeadCounts = { NEW: 0, CALLED: 0, QUOTED: 0, FORWARDED: 0, BOUGHT: 0, PASSED: 0 };
 
 const emptyForm = {
+  sellerName: '',
+  location: '',
   yearMakeModel: '',
   phone: '',
+  otherInfo: '',
   runs: 'Unknown' as YesNoUnknown,
   hasTitle: 'Unknown' as YesNoUnknown,
   notes: '',
@@ -56,6 +62,10 @@ function formatWhen(value: string) {
   return new Date(time).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
+function leadTitle(lead: Lead) {
+  return lead.sellerName.trim() || lead.yearMakeModel;
+}
+
 export default function LeadsPage() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [counts, setCounts] = useState<LeadCounts>(EMPTY_COUNTS);
@@ -68,11 +78,14 @@ export default function LeadsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [webhookConfigured, setWebhookConfigured] = useState<boolean | null>(null);
+  const [smsConfigured, setSmsConfigured] = useState(false);
+  const [recentNumbers, setRecentNumbers] = useState<string[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, { notes?: string; quotedAmount?: string }>>({});
   const [revision, setRevision] = useState(0);
+  const [forwardLead, setForwardLead] = useState<Lead | null>(null);
   const savingRef = useRef(false);
   const patchChain = useRef(new Map<string, Promise<void>>());
   const { confirm, ConfirmDialogComponent } = useConfirm({
@@ -94,11 +107,13 @@ export default function LeadsPage() {
     if (!quiet) setLoading(true);
     try {
       const result = await leadService.list({ search: debouncedSearch, status, page, pageSize: PAGE_SIZE });
-      setLeads(result.leads);
-      setCounts(result.counts);
+      setLeads(result.leads.map((lead) => ({ ...lead, forwards: lead.forwards ?? [] })));
+      setCounts({ ...EMPTY_COUNTS, ...result.counts });
       setTotal(result.total);
       setTotalPages(result.totalPages);
       setWebhookConfigured(result.webhookConfigured);
+      setSmsConfigured(Boolean(result.smsConfigured));
+      setRecentNumbers(result.recentForwardNumbers ?? []);
       setError('');
     } catch (loadError) {
       if (!quiet) {
@@ -125,7 +140,7 @@ export default function LeadsPage() {
   }, [loadLeads]);
 
   const replaceLead = (next: Lead, patch: Parameters<typeof leadService.update>[1]) => {
-    setLeads((current) => current.map((lead) => lead.id === next.id ? next : lead));
+    setLeads((current) => current.map((lead) => lead.id === next.id ? { ...next, forwards: next.forwards ?? lead.forwards } : lead));
     setDrafts((current) => {
       const draft = current[next.id];
       if (!draft) return current;
@@ -146,7 +161,7 @@ export default function LeadsPage() {
       try {
         replaceLead(await leadService.update(lead.id, patch), patch);
         const result = await leadService.list({ search: debouncedSearch, status, page, pageSize: PAGE_SIZE });
-        setCounts(result.counts);
+        setCounts({ ...EMPTY_COUNTS, ...result.counts });
         setTotal(result.total);
         setTotalPages(result.totalPages);
         if (status !== 'ALL' && patch.status && patch.status !== status) {
@@ -167,7 +182,7 @@ export default function LeadsPage() {
     savingRef.current = true;
     try {
       await leadService.remove(lead.id);
-      toast.success(`Removed ${lead.yearMakeModel}`);
+      toast.success(`Removed ${leadTitle(lead)}`);
       await loadLeads(true);
     } catch (removeError) {
       toast.error(removeError instanceof Error ? removeError.message : 'Unable to remove lead');
@@ -191,8 +206,11 @@ export default function LeadsPage() {
     savingRef.current = true;
     try {
       await leadService.create({
+        sellerName: form.sellerName.trim(),
+        location: form.location.trim(),
         yearMakeModel: form.yearMakeModel.trim(),
         phone: form.phone.trim(),
+        otherInfo: form.otherInfo.trim() || null,
         runs: form.runs,
         hasTitle: form.hasTitle,
         notes: form.notes.trim() || null,
@@ -244,7 +262,7 @@ export default function LeadsPage() {
   return (
     <div className="flex min-h-screen flex-col bg-slate-950 font-sans text-slate-100">
       <Navbar />
-      <main className="mx-auto w-full max-w-7xl flex-1 space-y-4 px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
+      <main className="mx-auto w-full max-w-7xl flex-1 space-y-4 px-3 py-4 pb-24 sm:px-6 sm:py-6 lg:px-8">
         <div className="flex flex-col gap-4 rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-xl sm:flex-row sm:items-center sm:justify-between sm:p-5">
           <div>
             <Link
@@ -256,10 +274,10 @@ export default function LeadsPage() {
             </Link>
             <div className="flex items-center gap-2">
               <PhoneCall className="h-6 w-6 text-amber-300" />
-              <h1 className="text-2xl font-bold tracking-tight text-white">Leads</h1>
+              <h1 className="text-2xl font-bold tracking-tight text-white">Car Leads</h1>
               {counts.NEW > 0 && <span className="rounded-full bg-amber-400 px-2 py-0.5 text-xs font-extrabold text-slate-950">{counts.NEW} new</span>}
             </div>
-            <p className="mt-1 text-xs text-slate-400">Sell Your Junk Car calls and website submissions</p>
+            <p className="mt-1 text-xs text-slate-400">Sell Your Junk Car website leads. Forward any lead to a buyer or tow driver.</p>
           </div>
           <Button onClick={() => { setForm(emptyForm); setModalOpen(true); }} className="h-11 rounded-xl bg-emerald-600 text-sm font-bold text-white hover:bg-emerald-500">
             <Plus className="mr-1.5 h-4 w-4" /> Add Lead
@@ -284,8 +302,8 @@ export default function LeadsPage() {
               <Input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search vehicle or phone..."
-                aria-label="Search leads by vehicle or phone"
+                placeholder="Search name, location, vehicle, or phone..."
+                aria-label="Search leads by name, location, vehicle, or phone"
                 className="h-11 rounded-xl border-slate-800 bg-slate-950 pl-9 text-sm text-white"
               />
             </div>
@@ -317,13 +335,14 @@ export default function LeadsPage() {
               <div className="p-12 text-center text-sm text-slate-400">{search.trim() || status !== 'ALL' ? 'No leads match this search.' : 'No leads yet. Add a phone-in, or wait for the website form.'}</div>
             ) : (
               <>
-                <div className="space-y-3 p-3 md:hidden">
+                <div className="space-y-3 p-3 lg:hidden">
                   {leads.map((lead) => (
                     <article key={lead.id} data-lead-editor className="space-y-3 rounded-2xl border border-slate-800 bg-slate-950 p-3">
                       <div className="flex items-start justify-between gap-3">
                         <div>
-                          <h2 className="text-base font-bold text-white">{lead.yearMakeModel}</h2>
-                          <p className="mt-1 text-[11px] text-slate-400">{formatWhen(lead.submittedAt)} · {lead.source}</p>
+                          <h2 className="text-base font-bold text-white">{leadTitle(lead)}</h2>
+                          <p className="mt-1 text-sm text-slate-300">{lead.yearMakeModel}</p>
+                          <p className="mt-1 text-[11px] text-slate-400">{formatWhen(lead.submittedAt)} · {lead.source}{lead.location ? ` · ${lead.location}` : ''}</p>
                         </div>
                         <StatusSelect lead={lead} onChange={(next) => void savePatch(lead, { status: next })} />
                       </div>
@@ -332,6 +351,8 @@ export default function LeadsPage() {
                         <YesNoPill label="Title" value={lead.hasTitle} />
                         <PhoneLink phone={lead.phone} />
                       </div>
+                      {lead.otherInfo ? <p className="text-xs leading-relaxed text-slate-300">{lead.otherInfo}</p> : null}
+                      <ForwardHistory lead={lead} />
                       <LeadFields
                         lead={lead}
                         quote={quoteValue(lead)}
@@ -340,15 +361,17 @@ export default function LeadsPage() {
                         onNotes={(value) => setDrafts((current) => ({ ...current, [lead.id]: { ...current[lead.id], notes: value } }))}
                         onQuoteBlur={() => void commitQuote(lead)}
                         onNotesBlur={() => void commitNotes(lead)}
+                        onForward={() => setForwardLead(lead)}
                         onRemove={() => void removeLead(lead)}
                       />
                     </article>
                   ))}
                 </div>
-                <div className="hidden overflow-x-auto md:block">
+                <div className="hidden overflow-x-auto lg:block">
                   <Table>
                     <TableHeader className="bg-slate-950">
                       <TableRow className="border-slate-800 text-xs">
+                        <TableHead className="text-slate-400">Seller</TableHead>
                         <TableHead className="text-slate-400">Vehicle</TableHead>
                         <TableHead className="text-slate-400">Runs</TableHead>
                         <TableHead className="text-slate-400">Title</TableHead>
@@ -364,8 +387,13 @@ export default function LeadsPage() {
                       {leads.map((lead) => (
                         <TableRow key={lead.id} data-lead-editor className="border-slate-800 align-top text-xs hover:bg-slate-800/40">
                           <TableCell className="font-bold text-white">
+                            {lead.sellerName || 'No name'}
+                            <span className="mt-1 block text-[10px] font-medium text-slate-500">{lead.location || lead.source}</span>
+                          </TableCell>
+                          <TableCell className="font-semibold text-slate-100">
                             {lead.yearMakeModel}
-                            <span className="mt-1 block text-[10px] font-medium text-slate-500">{lead.source}</span>
+                            {lead.otherInfo ? <span className="mt-1 block max-w-48 text-[10px] font-medium text-slate-500">{lead.otherInfo}</span> : null}
+                            <ForwardHistory lead={lead} />
                           </TableCell>
                           <TableCell><YesNoPill value={lead.runs} /></TableCell>
                           <TableCell><YesNoPill value={lead.hasTitle} /></TableCell>
@@ -374,7 +402,7 @@ export default function LeadsPage() {
                           <TableCell><StatusSelect lead={lead} onChange={(next) => void savePatch(lead, { status: next })} /></TableCell>
                           <TableCell className="min-w-28">
                             <Input
-                              aria-label={`Quoted amount for ${lead.yearMakeModel}`}
+                              aria-label={`Quoted amount for ${leadTitle(lead)}`}
                               inputMode="decimal"
                               value={quoteValue(lead)}
                               placeholder="Quote"
@@ -385,7 +413,7 @@ export default function LeadsPage() {
                           </TableCell>
                           <TableCell>
                             <Textarea
-                              aria-label={`Notes for ${lead.yearMakeModel}`}
+                              aria-label={`Notes for ${leadTitle(lead)}`}
                               value={notesValue(lead)}
                               rows={2}
                               placeholder="Notes"
@@ -395,9 +423,14 @@ export default function LeadsPage() {
                             />
                           </TableCell>
                           <TableCell className="text-right">
-                            <Button variant="ghost" size="icon" aria-label={`Remove ${lead.yearMakeModel}`} onClick={() => void removeLead(lead)} className="h-10 w-10 text-slate-400 hover:bg-rose-950 hover:text-rose-200">
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
+                            <div className="flex flex-col items-end gap-1">
+                              <Button onClick={() => setForwardLead(lead)} className="h-10 rounded-xl bg-amber-500 px-3 text-xs font-bold text-slate-950 hover:bg-amber-400">
+                                <Send className="mr-1.5 h-3.5 w-3.5" /> Forward
+                              </Button>
+                              <Button variant="ghost" size="icon" aria-label={`Remove ${leadTitle(lead)}`} onClick={() => void removeLead(lead)} className="h-10 w-10 text-slate-400 hover:bg-rose-950 hover:text-rose-200">
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
                           </TableCell>
                         </TableRow>
                       ))}
@@ -422,8 +455,17 @@ export default function LeadsPage() {
         <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl border-slate-800 bg-slate-900 text-slate-100 sm:max-w-[480px]">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold text-white">Add Lead</DialogTitle>
+            <DialogDescription className="text-slate-400">Add a phone-in junk car lead with the same fields as the website form.</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2 text-sm">
+            <div>
+              <Label className="text-slate-300">Name</Label>
+              <Input value={form.sellerName} onChange={(event) => setForm((current) => ({ ...current, sellerName: event.target.value }))} placeholder="Seller name" className="mt-1 h-11 border-slate-800 bg-slate-950 text-white" />
+            </div>
+            <div>
+              <Label className="text-slate-300">Location</Label>
+              <Input value={form.location} onChange={(event) => setForm((current) => ({ ...current, location: event.target.value }))} placeholder="Lancaster, SC" className="mt-1 h-11 border-slate-800 bg-slate-950 text-white" />
+            </div>
             <div>
               <Label className="text-slate-300">Year, Make & Model</Label>
               <Input value={form.yearMakeModel} onChange={(event) => setForm((current) => ({ ...current, yearMakeModel: event.target.value }))} placeholder="2004 Honda Civic" className="mt-1 h-11 border-slate-800 bg-slate-950 text-white" />
@@ -435,6 +477,10 @@ export default function LeadsPage() {
             <div className="grid grid-cols-2 gap-3">
               <Choice label="Does it run?" value={form.runs} onChange={(runs) => setForm((current) => ({ ...current, runs }))} />
               <Choice label="Do you have the title?" value={form.hasTitle} onChange={(hasTitle) => setForm((current) => ({ ...current, hasTitle }))} />
+            </div>
+            <div>
+              <Label className="text-slate-300">Other Info on the Car</Label>
+              <Textarea value={form.otherInfo} onChange={(event) => setForm((current) => ({ ...current, otherInfo: event.target.value }))} placeholder="Optional" className="mt-1 border-slate-800 bg-slate-950 text-white" />
             </div>
             <div>
               <Label className="text-slate-300">Quoted Amount</Label>
@@ -452,6 +498,18 @@ export default function LeadsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ForwardDialog
+        lead={forwardLead}
+        smsConfigured={smsConfigured}
+        recentNumbers={recentNumbers}
+        onClose={() => setForwardLead(null)}
+        onForwarded={async (next) => {
+          setForwardLead(null);
+          setLeads((current) => current.map((lead) => lead.id === next.id ? next : lead));
+          await loadLeads(true);
+        }}
+      />
       <ConfirmDialogComponent />
     </div>
   );
@@ -460,7 +518,7 @@ export default function LeadsPage() {
 function StatusSelect({ lead, onChange }: { lead: Lead; onChange: (status: LeadStatus) => void }) {
   return (
     <select
-      aria-label={`Status for ${lead.yearMakeModel}`}
+      aria-label={`Status for ${leadTitle(lead)}`}
       value={lead.status}
       onChange={(event) => onChange(event.target.value as LeadStatus)}
       className={`h-10 rounded-xl border px-2 text-xs font-bold ${STATUS_CLASS[lead.status]}`}
@@ -498,8 +556,19 @@ function Choice({ label, value, onChange }: { label: string; value: YesNoUnknown
   );
 }
 
+function ForwardHistory({ lead }: { lead: Lead }) {
+  if (!lead.forwards?.length) return null;
+  const latest = lead.forwards[0];
+  return (
+    <p className="mt-1 text-[10px] font-medium text-orange-200">
+      Forwarded to {latest.phone} · {formatWhen(latest.forwardedAt)}
+      {lead.forwards.length > 1 ? ` · ${lead.forwards.length} times` : ''}
+    </p>
+  );
+}
+
 function LeadFields({
-  lead, quote, notes, onQuote, onNotes, onQuoteBlur, onNotesBlur, onRemove,
+  lead, quote, notes, onQuote, onNotes, onQuoteBlur, onNotesBlur, onForward, onRemove,
 }: {
   lead: Lead;
   quote: string;
@@ -508,12 +577,13 @@ function LeadFields({
   onNotes: (value: string) => void;
   onQuoteBlur: () => void;
   onNotesBlur: () => void;
+  onForward: () => void;
   onRemove: () => void;
 }) {
   return (
     <div className="space-y-2">
       <Input
-        aria-label={`Quoted amount for ${lead.yearMakeModel}`}
+        aria-label={`Quoted amount for ${leadTitle(lead)}`}
         inputMode="decimal"
         value={quote}
         placeholder="Quoted amount"
@@ -522,7 +592,7 @@ function LeadFields({
         className="h-11 rounded-xl border-slate-700 bg-slate-900 text-sm text-white"
       />
       <Textarea
-        aria-label={`Notes for ${lead.yearMakeModel}`}
+        aria-label={`Notes for ${leadTitle(lead)}`}
         value={notes}
         rows={2}
         placeholder="Notes"
@@ -530,9 +600,160 @@ function LeadFields({
         onBlur={onNotesBlur}
         className="min-h-11 rounded-xl border-slate-700 bg-slate-900 text-sm text-white"
       />
-      <Button variant="ghost" onClick={onRemove} className="h-10 px-2 text-xs text-slate-400 hover:bg-rose-950 hover:text-rose-200">
-        <Trash2 className="mr-1.5 h-4 w-4" /> Remove
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={onForward} className="h-11 rounded-xl bg-amber-500 px-3 text-xs font-bold text-slate-950 hover:bg-amber-400">
+          <Send className="mr-1.5 h-4 w-4" /> Forward to Phone
+        </Button>
+        <Button variant="ghost" onClick={onRemove} className="h-10 px-2 text-xs text-slate-400 hover:bg-rose-950 hover:text-rose-200">
+          <Trash2 className="mr-1.5 h-4 w-4" /> Remove
+        </Button>
+      </div>
     </div>
+  );
+}
+
+function ForwardDialog({
+  lead, smsConfigured, recentNumbers, onClose, onForwarded,
+}: {
+  lead: Lead | null;
+  smsConfigured: boolean;
+  recentNumbers: string[];
+  onClose: () => void;
+  onForwarded: (lead: Lead) => Promise<void> | void;
+}) {
+  const [phone, setPhone] = useState('');
+  const [busy, setBusy] = useState<LeadForwardMethod | null>(null);
+  const openedLeadId = useRef<string | null>(null);
+  const message = lead ? formatLeadForwardText(lead) : '';
+  const apple = typeof navigator !== 'undefined' && isAppleMobile(navigator.userAgent);
+  const messagesHref = lead && isForwardPhone(phone) ? smsHref(phone, message, apple) : '';
+
+  useEffect(() => {
+    if (!lead) {
+      openedLeadId.current = null;
+      return;
+    }
+    if (openedLeadId.current === lead.id) return;
+    openedLeadId.current = lead.id;
+    setPhone(recentNumbers[0] ?? '');
+    setBusy(null);
+  }, [lead, recentNumbers]);
+
+  const record = async (method: LeadForwardMethod) => {
+    if (!lead) return false;
+    if (!isForwardPhone(phone)) {
+      toast.error('Enter a valid phone number');
+      return false;
+    }
+    setBusy(method);
+    try {
+      const result = await leadService.forward(lead.id, phone.trim(), method);
+      if (method === 'sms' && !result.smsSent) {
+        toast.error(result.smsError || 'The text did not send. Open Messages or copy the lead text.');
+        return false;
+      }
+      if (method === 'sms') toast.success(`Texted ${phone.trim()}`);
+      else if (method === 'copy') toast.success('Lead text copied and forward recorded');
+      else toast.success(`Ready to message ${phone.trim()}`);
+      await onForwarded(result.lead);
+      return true;
+    } catch (forwardError) {
+      toast.error(forwardError instanceof Error ? forwardError.message : 'Unable to forward this lead');
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const copyLead = async () => {
+    if (!lead) return;
+    if (!isForwardPhone(phone)) {
+      toast.error('Enter a valid phone number');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(message);
+    } catch {
+      toast.error('Could not copy the lead text');
+      return;
+    }
+    await record('copy');
+  };
+
+  const openMessages = async () => {
+    if (!messagesHref) {
+      toast.error('Enter a valid phone number');
+      return;
+    }
+    if (await record('messages')) window.location.href = messagesHref;
+  };
+
+  return (
+    <Dialog open={Boolean(lead)} onOpenChange={(open) => !busy && !open && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl border-slate-800 bg-slate-900 text-slate-100 sm:max-w-[520px]">
+        <DialogHeader>
+          <DialogTitle className="text-lg font-bold text-white">Forward to Phone</DialogTitle>
+          <DialogDescription className="text-slate-400">Send this lead summary to a buyer or tow driver.</DialogDescription>
+        </DialogHeader>
+        {lead ? (
+          <div className="space-y-3 py-2 text-sm">
+            <p className="text-xs text-slate-400">{leadTitle(lead)} · {lead.yearMakeModel}</p>
+            <div>
+              <Label className="text-slate-300">Phone number</Label>
+              <Input
+                type="tel"
+                value={phone}
+                onChange={(event) => setPhone(event.target.value)}
+                placeholder="Buyer or tow driver number"
+                aria-label="Forward phone number"
+                className="mt-1 h-11 border-slate-800 bg-slate-950 text-white"
+              />
+            </div>
+            {recentNumbers.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {recentNumbers.map((number) => (
+                  <button
+                    key={number}
+                    type="button"
+                    onClick={() => setPhone(number)}
+                    className={`rounded-full border px-3 py-1.5 text-xs font-bold ${phone === number ? 'border-amber-500/50 bg-amber-500/15 text-amber-100' : 'border-slate-700 bg-slate-950 text-slate-300'}`}
+                  >
+                    {number}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div>
+              <Label className="text-slate-300">Lead text</Label>
+              <pre className="mt-1 whitespace-pre-wrap rounded-xl border border-slate-800 bg-slate-950 p-3 text-xs leading-relaxed text-slate-200">{message}</pre>
+            </div>
+            {lead.forwards.length > 0 && (
+              <div className="space-y-1 rounded-xl border border-slate-800 bg-slate-950 p-3 text-xs text-slate-400">
+                <p className="font-bold text-slate-300">Forwarding history</p>
+                {lead.forwards.map((forward) => (
+                  <p key={forward.id}>{forward.phone} · {forward.method === 'sms' ? (forward.smsSent ? 'Text sent' : 'Text attempted') : forward.method === 'copy' ? 'Copied' : 'Messages'} · {formatWhen(forward.forwardedAt)}</p>
+                ))}
+              </div>
+            )}
+            {!smsConfigured && (
+              <p className="text-xs leading-relaxed text-slate-400">Office texting is not set up. Open Messages, or copy the lead text into any messaging app.</p>
+            )}
+          </div>
+        ) : null}
+        <div className="flex flex-col gap-2">
+          {smsConfigured && (
+            <Button disabled={Boolean(busy)} onClick={() => void record('sms')} className="h-11 w-full rounded-xl bg-emerald-600 font-bold text-white hover:bg-emerald-500">
+              {busy === 'sms' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />} Send Text
+            </Button>
+          )}
+          <Button disabled={Boolean(busy)} onClick={() => void openMessages()} className="h-11 w-full rounded-xl bg-amber-500 font-bold text-slate-950 hover:bg-amber-400">
+            {busy === 'messages' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <MessageSquare className="mr-2 h-4 w-4" />} Open in Messages
+          </Button>
+          <Button disabled={Boolean(busy)} variant="outline" onClick={() => void copyLead()} className="h-11 w-full rounded-xl border-slate-700 bg-slate-800 font-bold text-white hover:bg-slate-700">
+            {busy === 'copy' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Copy className="mr-2 h-4 w-4" />} Copy Lead Text
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

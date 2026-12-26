@@ -20,10 +20,13 @@ describe("Wix lead webhook payload", () => {
         submissionId: "sub-exact",
         submissionTime: "2026-12-21T18:30:00.000Z",
         submissions: {
+          name_1a2b: "Jane Doe",
+          location_2b3c: "Lancaster, SC",
           vehicle_year_make_model_4a1c: "2004 Honda Civic",
           does_it_run_7b2d: "Yes",
           has_title_9c3e: "No",
           phone_number_5d4f: "(864) 555-0199",
+          other_info_on_the_car_6e5f: "Needs a tow",
         },
       },
     });
@@ -31,10 +34,13 @@ describe("Wix lead webhook payload", () => {
     expect(parsed).toEqual({
       ok: true,
       lead: {
+        sellerName: "Jane Doe",
+        location: "Lancaster, SC",
         yearMakeModel: "2004 Honda Civic",
         runs: "Yes",
         hasTitle: "No",
         phone: "(864) 555-0199",
+        otherInfo: "Needs a tow",
         externalSubmissionId: "sub-exact",
         submittedAt: "2026-12-21T18:30:00.000Z",
       },
@@ -43,20 +49,26 @@ describe("Wix lead webhook payload", () => {
 
   it("reads human-readable labels, including a flat JSON test body", () => {
     const parsed = parseWixLeadPayload({
+      Name: "Pat Lee",
+      Location: "Rock Hill",
       "Year, Make & Model": "1999 Chevy Silverado",
       "Does it run?": "No",
       "Do you have the title?": "Yes",
       "Phone Number": "8645550100",
+      "Other Info on the Car": "No keys",
       submissionId: "sub-labels",
     });
 
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
     expect(parsed.lead).toMatchObject({
+      sellerName: "Pat Lee",
+      location: "Rock Hill",
       yearMakeModel: "1999 Chevy Silverado",
       runs: "No",
       hasTitle: "Yes",
       phone: "8645550100",
+      otherInfo: "No keys",
       externalSubmissionId: "sub-labels",
     });
   });
@@ -168,6 +180,9 @@ describe("Wix lead webhook payload", () => {
     expect(webhookSecretsMatch("yard-secret", "Yard-secret")).toBe(false);
     vi.stubEnv("WIX_LEADS_WEBHOOK_SECRET", "  yard-secret  ");
     expect(readConfiguredWebhookSecret()).toBe("yard-secret");
+    vi.stubEnv("CAR_LEADS_WEBHOOK_SECRET", "  car-secret  ");
+    expect(readConfiguredWebhookSecret()).toBe("car-secret");
+    vi.stubEnv("CAR_LEADS_WEBHOOK_SECRET", "");
     vi.stubEnv("WIX_LEADS_WEBHOOK_SECRET", "   ");
     expect(readConfiguredWebhookSecret()).toBeNull();
     vi.stubEnv("WIX_LEADS_WEBHOOK_SECRET", "");

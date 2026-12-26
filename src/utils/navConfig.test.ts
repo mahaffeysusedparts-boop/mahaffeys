@@ -87,7 +87,7 @@ describe('nav active states', () => {
   });
 
   it('still titles the Leads page after Leads left the menu', () => {
-    expect(navPageTitle('/leads', visibleNavItems('admin', true))).toBe('Leads');
+    expect(navPageTitle('/leads', visibleNavItems('admin', true))).toBe('Car Leads');
     expect(navPageTitle('/inventory/vehicle/1HGCM', visibleNavItems('admin', true))).toBe('Public Inventory');
   });
 });
