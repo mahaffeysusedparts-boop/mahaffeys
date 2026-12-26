@@ -230,11 +230,11 @@ export default function DashboardPage() {
                 <Link to="/leads" className="w-full sm:w-auto">
                   <Button
                     variant="outline"
-                    aria-label={newLeadCount > 0 ? `Leads, ${newLeadCount} new` : "Leads"}
+                    aria-label={newLeadCount > 0 ? `Car Leads, ${newLeadCount} new` : "Car Leads"}
                     className="w-full sm:w-auto border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-100 font-bold text-xs h-11 gap-2"
                   >
                     <PhoneCall className="w-4 h-4 text-amber-300" />
-                    Leads
+                    Car Leads
                     {newLeadCount > 0 ? (
                       <span className="bg-amber-400 text-slate-950 font-extrabold text-[10px] min-w-5 h-5 px-1.5 rounded-full inline-flex items-center justify-center">
                         {newLeadCount}
@@ -632,7 +632,7 @@ export default function DashboardPage() {
                 { title: "Scrap Metal Scale", path: "/intake", icon: Scale, color: "text-emerald-400" },
                 { title: "Public Inventory", path: "/inventory", icon: Car, color: "text-amber-400" },
                 { title: "Junk Yard Cars", path: "/pull-a-part", icon: Wrench, color: "text-sky-400" },
-                { title: "Leads", path: "/leads", icon: PhoneCall, color: "text-amber-300" },
+                { title: "Car Leads", path: "/leads", icon: PhoneCall, color: "text-amber-300" },
                 { title: "Compliance & NMVTIS", path: "/compliance", icon: ShieldCheck, color: "text-purple-400" },
                 { title: "IP Cameras", path: "/cameras", icon: Camera, color: "text-sky-400" },
                 { title: "Cash Drawer", path: "/cash-drawer", icon: Banknote, color: "text-emerald-400" },

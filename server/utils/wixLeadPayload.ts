@@ -6,10 +6,13 @@ export const WIX_SELL_YOUR_JUNK_CAR_FORM_ID = "950b889f-5873-48fc-ae7d-6022d3bd8
 export type YesNoUnknown = "Yes" | "No" | "Unknown";
 
 export interface ParsedWixLead {
+  sellerName: string;
+  location: string;
   yearMakeModel: string;
   runs: YesNoUnknown;
   hasTitle: YesNoUnknown;
   phone: string;
+  otherInfo: string | null;
   externalSubmissionId: string | null;
   submittedAt: string | null;
 }
@@ -19,10 +22,13 @@ export type ParseWixLeadResult =
   | { ok: false; error: string };
 
 const FIELD_ALIASES = {
+  sellerName: ["seller name", "full name", "your name", "customer name", "name"],
+  location: ["location", "city", "address", "seller location"],
   yearMakeModel: ["vehicle year make model", "year make and model", "year make model"],
   runs: ["does it run", "runs"],
   hasTitle: ["do you have the title", "has the title", "has title"],
   phone: ["phone number", "phone"],
+  otherInfo: ["other info on the car", "other info", "other information", "additional info", "comments"],
 } as const;
 
 const SUBMISSION_ID_KEYS = ["submission id", "external submission id", "form submission id", "wix submission id"];
@@ -40,12 +46,18 @@ export function webhookSecretsMatch(provided: string, expected: string) {
   return timingSafeEqual(left, right);
 }
 
-/** Shared secret for POST /api/leads/wix-webhook. Empty means the endpoint stays closed. */
+/**
+ * Shared secret for POST /api/leads/wix-webhook and POST /api/car-leads/webhook.
+ * Empty means the endpoint stays closed.
+ */
 export function readConfiguredWebhookSecret() {
-  const value = process.env.WIX_LEADS_WEBHOOK_SECRET;
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed || null;
+  for (const name of ["CAR_LEADS_WEBHOOK_SECRET", "WIX_LEADS_WEBHOOK_SECRET", "NITRO_CAR_LEADS_WEBHOOK_SECRET"]) {
+    const value = process.env[name];
+    if (typeof value !== "string") continue;
+    const trimmed = value.trim();
+    if (trimmed) return trimmed;
+  }
+  return null;
 }
 
 export function parseYesNo(value: string | undefined): YesNoUnknown {
@@ -85,13 +97,17 @@ export function parseWixLeadPayload(body: unknown): ParseWixLeadResult {
   if (!phone) return { ok: false, error: "Phone number is required" };
 
   const submissionId = submissionIds.find((id) => id.toLowerCase() !== WIX_SELL_YOUR_JUNK_CAR_FORM_ID) ?? null;
+  const otherInfo = firstField(pairs, FIELD_ALIASES.otherInfo)?.slice(0, 2000) ?? "";
   return {
     ok: true,
     lead: {
+      sellerName: firstField(pairs, FIELD_ALIASES.sellerName)?.slice(0, 120) ?? "",
+      location: firstField(pairs, FIELD_ALIASES.location)?.slice(0, 200) ?? "",
       yearMakeModel,
       runs: parseYesNo(firstField(pairs, FIELD_ALIASES.runs)),
       hasTitle: parseYesNo(firstField(pairs, FIELD_ALIASES.hasTitle)),
       phone,
+      otherInfo: otherInfo || null,
       externalSubmissionId: submissionId ? submissionId.slice(0, 200) : null,
       submittedAt: submittedAts[0] ?? null,
     },
@@ -186,7 +202,7 @@ function firstField(pairs: FieldPair[], aliases: readonly string[]) {
 
 function matchesAlias(key: string, alias: string) {
   if (key === alias) return true;
-  if (alias.length < 8 || !key.startsWith(`${alias} `)) return false;
+  if (!key.startsWith(`${alias} `)) return false;
   return /^[a-z0-9]{3,12}$/.test(key.slice(alias.length + 1));
 }
 

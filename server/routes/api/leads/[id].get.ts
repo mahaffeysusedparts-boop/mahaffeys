@@ -2,14 +2,15 @@ import { defineHandler } from "nitro";
 import { createError, getRouterParam } from "nitro/h3";
 import { requireUser } from "../../../utils/auth";
 import { query } from "../../../utils/db";
-import { toLead, type LeadRow } from "../../../utils/leads";
+import { loadLeadForwards, toLead, type LeadRow } from "../../../utils/leads";
 
 export default defineHandler(async (event) => {
   await requireUser(event);
   const id = leadId(getRouterParam(event, "id"));
   const result = await query<LeadRow>("SELECT * FROM leads WHERE id = $1", [id]);
   if (!result.rows[0]) throw createError({ statusCode: 404, statusMessage: "Lead not found" });
-  return toLead(result.rows[0]);
+  const forwards = await loadLeadForwards([id]);
+  return toLead(result.rows[0], forwards.get(id) ?? []);
 });
 
 function leadId(value: string | undefined) {

@@ -120,7 +120,7 @@ export function moreMenuActive(pathname: string, items: NavItem[]): boolean {
 }
 
 export function navPageTitle(pathname: string, items: NavItem[]): string {
-  if (pathname === '/leads') return 'Leads';
+  if (pathname === '/leads') return 'Car Leads';
   return items.find((item) => navItemActive(item.path, pathname))?.label ?? 'Mahaffeys';
 }
 

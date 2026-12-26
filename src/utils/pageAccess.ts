@@ -26,7 +26,7 @@ export const PAGE_LABELS: Record<PageKey, string> = {
   tickets: 'Tickets',
   'cash-drawer': 'Cash Drawer',
   customers: 'Customers',
-  leads: 'Leads',
+  leads: 'Car Leads',
   cameras: 'Cameras',
   'yard-map': 'Yard Map',
   'pull-a-part': 'Pull-a-part',

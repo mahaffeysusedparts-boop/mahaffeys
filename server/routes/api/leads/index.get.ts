@@ -2,7 +2,8 @@ import { defineHandler } from "nitro";
 import { createError, getQuery } from "nitro/h3";
 import { requireUser } from "../../../utils/auth";
 import { query } from "../../../utils/db";
-import { isLeadStatus, LEAD_STATUSES, toLead, type LeadRow, type LeadStatus } from "../../../utils/leads";
+import { isLeadStatus, LEAD_STATUSES, loadLeadForwards, recentForwardNumbers, toLead, type LeadRow, type LeadStatus } from "../../../utils/leads";
+import { smsConfigured } from "../../../utils/leadSms";
 import { readConfiguredWebhookSecret } from "../../../utils/wixLeadPayload";
 
 interface CountRow {
@@ -37,13 +38,19 @@ export default defineHandler(async (event) => {
   }
   if (search) {
     values.push(`%${search.replace(/[\\%_]/g, (character) => `\\${character}`)}%`);
-    filters.push(`(year_make_model ILIKE $${values.length} ESCAPE '\\' OR phone ILIKE $${values.length} ESCAPE '\\')`);
+    filters.push(`(
+      year_make_model ILIKE $${values.length} ESCAPE '\\'
+      OR phone ILIKE $${values.length} ESCAPE '\\'
+      OR seller_name ILIKE $${values.length} ESCAPE '\\'
+      OR location ILIKE $${values.length} ESCAPE '\\'
+      OR COALESCE(other_info, '') ILIKE $${values.length} ESCAPE '\\'
+    )`);
   }
   const where = filters.length ? `WHERE ${filters.join(" AND ")}` : "";
   const limitIndex = values.length + 1;
   const offsetIndex = values.length + 2;
 
-  const [leadResult, countResult, statusResult] = await Promise.all([
+  const [leadResult, countResult, statusResult, recentNumbers] = await Promise.all([
     query<LeadRow>(`
       SELECT * FROM leads
       ${where}
@@ -52,6 +59,7 @@ export default defineHandler(async (event) => {
     `, [...values, pageSize, offset]),
     query<CountRow>(`SELECT COUNT(*)::text AS count FROM leads ${where}`, values),
     query<StatusCountRow>("SELECT status, COUNT(*)::text AS count FROM leads GROUP BY status"),
+    recentForwardNumbers(),
   ]);
 
   const counts = Object.fromEntries(LEAD_STATUSES.map((leadStatus) => [leadStatus, 0])) as Record<LeadStatus, number>;
@@ -59,8 +67,9 @@ export default defineHandler(async (event) => {
     if (isLeadStatus(row.status)) counts[row.status] = Number(row.count || 0);
   }
   const total = Number(countResult.rows[0]?.count || 0);
+  const forwards = await loadLeadForwards(leadResult.rows.map((row) => row.id));
   return {
-    leads: leadResult.rows.map(toLead),
+    leads: leadResult.rows.map((row) => toLead(row, forwards.get(row.id) ?? [])),
     page,
     pageSize,
     total,
@@ -68,5 +77,7 @@ export default defineHandler(async (event) => {
     newCount: counts.NEW,
     counts,
     webhookConfigured: Boolean(readConfiguredWebhookSecret()),
+    smsConfigured: smsConfigured(),
+    recentForwardNumbers: recentNumbers,
   };
 });
