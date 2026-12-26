@@ -3,10 +3,11 @@ import { Link, useNavigate } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { compressLicenseImage } from '@/services/mediaService';
 import { customerPortalService, type CustomerPortalProfile, type CustomerPortalTicket } from '@/services/customerPortalService';
+import { CustomerIdPhotoField } from '@/components/customers/CustomerIdPhotoField';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Camera, Loader2, LogOut, Scale } from 'lucide-react';
+import { Loader2, LogOut, Scale } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function CustomerPortalPage() {
@@ -40,7 +41,8 @@ export default function CustomerPortalPage() {
 
   useEffect(() => { void load(); }, []);
 
-  const saveProfile = async () => {
+  const saveProfile = async (event: React.FormEvent) => {
+    event.preventDefault();
     setSaving(true);
     try {
       const result = await customerPortalService.updateProfile(phone, address);
@@ -76,52 +78,55 @@ export default function CustomerPortalPage() {
 
   return (
     <div className="min-h-screen bg-slate-950 px-4 py-6 text-slate-100">
-      <div className="mx-auto w-full max-w-lg space-y-5">
+      <div className="mx-auto w-full max-w-lg space-y-5 md:max-w-4xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2"><Scale className="h-5 w-5 text-emerald-400" /><h1 className="text-xl font-black">Your yard account</h1></div>
           <Button variant="ghost" onClick={() => void logout()} className="text-slate-300"><LogOut className="mr-1.5 h-4 w-4" /> Log out</Button>
         </div>
 
-        <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
-          <p className="text-lg font-bold">{profile.fullName}</p>
-          <p className="text-sm text-slate-400">{profile.phone}</p>
-          <p className="mt-2 text-xs text-slate-400">{profile.hasIdPhoto ? `ID photo on file · ${profile.idLast4 || 'saved'}` : 'No ID photo on file yet'}</p>
-          {profile.hasIdPhoto && <img src="/api/customer/id-photo" alt="Saved ID" className="mt-3 h-24 w-40 rounded-xl border border-slate-700 object-cover" />}
-          <label className="mt-3 inline-flex cursor-pointer items-center gap-2 text-sm text-emerald-300">
-            <Camera className="h-4 w-4" /> Update ID photo
-            <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(event) => void uploadPhoto(event.target.files?.[0])} />
-          </label>
-        </section>
-
-        <section className="rounded-2xl border border-emerald-800 bg-slate-900 p-5 text-center">
-          <p className="text-xs font-semibold uppercase tracking-wide text-emerald-300">Counter customer code</p>
-          <div className="mt-3 flex justify-center rounded-xl bg-white p-4">
-            <QRCodeSVG value={profile.customerCode || profile.id} size={120} includeMargin />
-          </div>
-          <p className="mt-3 font-mono text-lg font-black text-amber-200">{profile.customerCode}</p>
-          <p className="mt-1 text-xs text-slate-400">Show this at the counter for faster lookup.</p>
-        </section>
-
-        <section className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-5">
-          <h2 className="font-bold">Contact info</h2>
-          <div><Label htmlFor="portal-phone">Phone</Label><Input id="portal-phone" value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 border-slate-800 bg-slate-950 text-white" /></div>
-          <div><Label htmlFor="portal-address">Address</Label><Input id="portal-address" value={address} onChange={(event) => setAddress(event.target.value)} className="mt-1 border-slate-800 bg-slate-950 text-white" /></div>
-          <Button disabled={saving} onClick={() => void saveProfile()} className="rounded-xl bg-emerald-600 font-bold text-white">Save contact info</Button>
-        </section>
-
-        <section className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-5">
-          <h2 className="font-bold">Your tickets</h2>
-          {tickets.length === 0 ? <p className="text-sm text-slate-400">No tickets yet.</p> : tickets.map((ticket) => (
-            <article key={ticket.id} className="rounded-xl border border-slate-800 bg-slate-950 p-3">
-              <div className="flex items-center justify-between gap-2">
-                <p className="font-mono text-sm font-bold">{ticket.id}</p>
-                <p className="text-xs text-slate-400">{new Date(ticket.createdAt).toLocaleDateString()}</p>
+        <div className="grid gap-5 md:grid-cols-2">
+          <div className="space-y-5">
+            <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+              <p className="text-lg font-bold">{profile.fullName}</p>
+              <p className="text-sm text-slate-400">{profile.phone}</p>
+              <p className="mt-2 text-xs text-slate-400">{profile.hasIdPhoto ? `ID photo on file · ${profile.idLast4 || 'saved'}` : 'No ID photo on file yet'}</p>
+              {profile.hasIdPhoto && <img src="/api/customer/id-photo" alt="Saved ID" className="mt-3 h-24 w-40 rounded-xl border border-slate-700 object-cover" />}
+              <div className="mt-4">
+                <CustomerIdPhotoField id="portal-id" onFile={(file) => void uploadPhoto(file)} optional />
               </div>
-              <p className="mt-1 text-xs text-slate-400">{ticket.items.map((item) => `${item.name}${item.weightLbs ? ` · ${item.weightLbs} lb` : ''}`).join(', ') || ticket.ticketType}</p>
-              <p className="mt-2 text-sm font-bold text-emerald-300">${ticket.payoutTotal.toFixed(2)} · {ticket.paymentMethod || 'Payment pending'}</p>
-            </article>
-          ))}
-        </section>
+            </section>
+
+            <section className="rounded-2xl border border-emerald-800 bg-slate-900 p-5 text-center">
+              <p className="text-xs font-semibold uppercase tracking-wide text-emerald-300">Counter customer code</p>
+              <div className="mt-3 flex justify-center rounded-xl bg-white p-4">
+                <QRCodeSVG value={profile.customerCode || profile.id} size={120} includeMargin />
+              </div>
+              <p className="mt-3 font-mono text-lg font-black text-amber-200">{profile.customerCode}</p>
+              <p className="mt-1 text-xs text-slate-400">Show this at the counter for faster lookup.</p>
+            </section>
+
+            <form onSubmit={(event) => void saveProfile(event)} className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-5">
+              <h2 className="font-bold">Contact info</h2>
+              <div><Label htmlFor="portal-phone">Phone</Label><Input id="portal-phone" name="tel" type="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 border-slate-800 bg-slate-950 text-white" /></div>
+              <div><Label htmlFor="portal-address">Address</Label><Input id="portal-address" name="street-address" autoComplete="street-address" value={address} onChange={(event) => setAddress(event.target.value)} className="mt-1 border-slate-800 bg-slate-950 text-white" /></div>
+              <Button disabled={saving} className="rounded-xl bg-emerald-600 font-bold text-white">Save contact info</Button>
+            </form>
+          </div>
+
+          <section className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-5">
+            <h2 className="font-bold">Your tickets</h2>
+            {tickets.length === 0 ? <p className="text-sm text-slate-400">No tickets yet.</p> : tickets.map((ticket) => (
+              <article key={ticket.id} className="rounded-xl border border-slate-800 bg-slate-950 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-mono text-sm font-bold">{ticket.id}</p>
+                  <p className="text-xs text-slate-400">{new Date(ticket.createdAt).toLocaleDateString()}</p>
+                </div>
+                <p className="mt-1 text-xs text-slate-400">{ticket.items.map((item) => `${item.name}${item.weightLbs ? ` · ${item.weightLbs} lb` : ''}`).join(', ') || ticket.ticketType}</p>
+                <p className="mt-2 text-sm font-bold text-emerald-300">${ticket.payoutTotal.toFixed(2)} · {ticket.paymentMethod || 'Payment pending'}</p>
+              </article>
+            ))}
+          </section>
+        </div>
         <p className="text-center text-xs text-slate-500"><Link to="/inventory" className="underline">Yard inventory</Link></p>
       </div>
     </div>

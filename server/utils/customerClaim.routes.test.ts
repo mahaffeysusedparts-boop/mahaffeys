@@ -46,6 +46,17 @@ describe('first login for a counter-created account', () => {
     await expect(status({})).resolves.toEqual({ status: 'needs_password' });
   });
 
+  it('reports claimed and unknown phones without returning private profile details', async () => {
+    getQuery.mockReturnValue({ phone: '8645550100' });
+    query.mockResolvedValue({ rows: [{ password_set: true, password_hash: 'salt:hash' }] });
+    await expect(status({})).resolves.toEqual({ status: 'ready' });
+    query.mockResolvedValue({ rows: [] });
+    const missing = await status({});
+    expect(missing).toEqual({ status: 'none' });
+    expect(JSON.stringify(missing)).not.toContain('Yard Road');
+    expect(JSON.stringify(missing)).not.toContain('SC998877');
+  });
+
   it('asks the customer to set a password instead of treating the login as invalid', async () => {
     readBody.mockResolvedValue({ phone: '8645550100', password: 'anything1' });
     query.mockResolvedValue({ rows: [pendingRow] });
