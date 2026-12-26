@@ -139,6 +139,20 @@
   }
 }
 
+@media (max-width: 767px) {
+  #root:has(.staff-bottom-nav) {
+    padding-bottom: calc(4.75rem + env(safe-area-inset-bottom));
+  }
+
+  #root:has(.staff-bottom-nav):has(.mobile-quick-actions) {
+    padding-bottom: calc(11rem + env(safe-area-inset-bottom));
+  }
+
+  body:has(.staff-bottom-nav) .mobile-quick-actions {
+    bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html, body {
     scroll-behavior: auto;

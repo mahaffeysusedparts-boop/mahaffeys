@@ -22,12 +22,15 @@ import { useAuth } from '@/context/AuthContext';
 import { hasPageAccess } from '@/utils/pageAccess';
 import { VehiclePartsPanel } from '@/components/inventory/VehiclePartsPanel';
 import { VehiclePhotoSlot } from '@/components/inventory/VehiclePhotoSlot';
+import { Navbar } from '@/components/layout/Navbar';
+import { showStaffInventoryNav } from '@/utils/navConfig';
 
 
 export default function PublicVehicleDetailPage() {
   const { vin = '' } = useParams();
   const settings = storageService.getSettings();
   const { user } = useAuth();
+  const staffNav = showStaffInventoryNav(user);
   const canOpenStaffRecord = user && hasPageAccess(user.role, 'pull-a-part', settings.rolePageAccess);
   const [vehicle, setVehicle] = useState<PullYardVehicle | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -91,6 +94,7 @@ export default function PublicVehicleDetailPage() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
+      {staffNav ? <Navbar /> : (
       <header className="sticky top-0 z-40 border-b border-slate-800 bg-slate-950/95 backdrop-blur">
         <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Link to="/inventory" className="flex items-center gap-3 rounded-xl text-slate-200 transition hover:text-amber-300">
@@ -105,6 +109,7 @@ export default function PublicVehicleDetailPage() {
           <Link to="/parts-prices" className="rounded-xl border border-emerald-700 bg-emerald-950 px-3 py-2 text-xs font-bold text-emerald-100 hover:bg-emerald-900">Parts Prices</Link>
         </div>
       </header>
+      )}
 
       <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-10">
         {isLoading ? (

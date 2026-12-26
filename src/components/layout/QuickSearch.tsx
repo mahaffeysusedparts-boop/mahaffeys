@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { storageService } from '@/services/storageService';
 import { useAuth } from '@/context/AuthContext';
 import { hasPageAccess, PAGE_LABELS, PATH_TO_PAGE_KEY } from '@/utils/pageAccess';
+import { showQuickSearchPage } from '@/utils/navConfig';
 import { Search, LayoutDashboard, Receipt, Car, Users, Truck, Wrench, Clock, ArrowUpRight, type LucideIcon } from 'lucide-react';
 import { displayPersonName } from '@/utils/displayName';
 import { staffVehiclePath } from '@/utils/staffLinks';
@@ -68,7 +69,7 @@ export function QuickSearch({ trigger, open: controlledOpen, onOpenChange }: Qui
       return hasPageAccess(user.role, key, settings.rolePageAccess);
     };
     const rows: SearchEntry[] = Object.entries(PATH_TO_PAGE_KEY)
-      .filter(([path]) => path !== '/dashboard' && canOpen(path))
+      .filter(([path]) => showQuickSearchPage(path) && canOpen(path))
       .map(([path, key]) => ({ id: `page:${path}`, label: PAGE_LABELS[key], detail: 'Open page', path, group: 'Pages', icon: LayoutDashboard, keywords: [key, path] }));
     if (canOpen('/tickets')) rows.push(...storageService.getTickets().map(t => ({ id: `ticket:${t.id}`, label: `${t.id} · ${displayPersonName(t.customerName)}`, detail: `${t.ticketType.replace('_', ' ')} · ${t.status}`, path: `/tickets?q=${encodeURIComponent(t.id)}`, group: 'Tickets', icon: Receipt, keywords: [t.carRecord?.vin ?? '', t.vehicleLicensePlate ?? ''] })));
     if (canOpen('/pull-a-part')) rows.push(...storageService.getPullYardVehicles().map(v => ({ id: `vehicle:${v.id}`, label: `${v.year} ${v.make} ${v.model}`, detail: v.vin, path: staffVehiclePath(v.id), group: 'Vehicles', icon: Car, keywords: [v.vin] })));

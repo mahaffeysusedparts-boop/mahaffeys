@@ -76,7 +76,7 @@ for (const size of sizes) {
     if (size.width >= 768) {
       const tabletNav = page.getByRole('navigation', { name: 'Tablet navigation' });
       await expect(tabletNav).toBeVisible();
-      const link = await tabletNav.getByRole('link', { name: 'Dashboard', exact: true }).boundingBox();
+      const link = await tabletNav.getByRole('link', { name: 'Scale', exact: true }).boundingBox();
       expect(link!.height).toBeGreaterThanOrEqual(44);
     }
     const shortcuts = page.locator('.mobile-quick-actions');

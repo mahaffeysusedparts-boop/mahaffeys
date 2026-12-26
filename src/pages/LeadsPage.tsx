@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Navbar } from '@/components/layout/Navbar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -9,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { useConfirm } from '@/hooks/useConfirm';
 import { leadService, type Lead, type LeadCounts, type LeadStatus, type YesNoUnknown } from '@/services/leadService';
-import { Loader2, PhoneCall, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { ArrowLeft, Loader2, PhoneCall, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 const PAGE_SIZE = 50;
@@ -246,6 +247,13 @@ export default function LeadsPage() {
       <main className="mx-auto w-full max-w-7xl flex-1 space-y-4 px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
         <div className="flex flex-col gap-4 rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-xl sm:flex-row sm:items-center sm:justify-between sm:p-5">
           <div>
+            <Link
+              to="/"
+              className="mb-2 inline-flex min-h-11 items-center gap-1.5 rounded-xl px-1 text-xs font-semibold text-emerald-300 hover:text-white"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back to Dashboard
+            </Link>
             <div className="flex items-center gap-2">
               <PhoneCall className="h-6 w-6 text-amber-300" />
               <h1 className="text-2xl font-bold tracking-tight text-white">Leads</h1>
