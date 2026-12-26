@@ -41,6 +41,10 @@ const PullAPartPage = lazy(() => import("./pages/PullAPartPage"));
 const VehicleRecordPage = lazy(() => import("./pages/VehicleRecordPage"));
 const CamerasPage = lazy(() => import("./pages/CamerasPage"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
+const CustomerSignupPage = lazy(() => import("./pages/CustomerSignupPage"));
+const CustomerLoginPage = lazy(() => import("./pages/CustomerLoginPage"));
+const CustomerPortalPage = lazy(() => import("./pages/CustomerPortalPage"));
+const CustomerClaimPage = lazy(() => import("./pages/CustomerClaimPage"));
 const PendingApprovalPage = lazy(() => import("./pages/PendingApprovalPage"));
 const ShipmentsPage = lazy(() => import("./pages/ShipmentsPage"));
 const CopartPage = lazy(() => import("./pages/CopartPage"));
@@ -80,6 +84,10 @@ const App = () => (
               <Route path="/setup" element={<LoginPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/pending-approval" element={<PendingApprovalPage />} />
+              <Route path="/customer/signup" element={<CustomerSignupPage />} />
+              <Route path="/customer/login" element={<CustomerLoginPage />} />
+              <Route path="/customer/portal" element={<CustomerPortalPage />} />
+              <Route path="/customer/claim" element={<CustomerClaimPage />} />
 
               {/* PUBLIC YARD PARTS CATALOG EXCEPTION (Guest Accessible) */}
               <Route path="/inventory" element={<PublicInventoryPage />} />

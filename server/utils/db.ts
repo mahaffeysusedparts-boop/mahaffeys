@@ -9,6 +9,7 @@ import { ensureWorkforceTables } from './workforceSchema';
 import { notificationSchema } from './phoneNotificationSchema';
 import { pinSchemaSql } from './pinSchema';
 import { leadsSchemaSql } from './leadsSchema';
+import { customerPortalSchemaSql } from './customerPortalSchema';
 import { yardCloseoutSchema } from './yardCloseoutSchema';
 
 let pool: Promise<Pool> | undefined;
@@ -243,6 +244,7 @@ async function initializeSchema() {
   await seedStarterBinPresets(database);
   await database.query(yardCloseoutSchema);
   await database.query(leadsSchemaSql);
+  await database.query(customerPortalSchemaSql);
 
   await database.query(`
     INSERT INTO customers (

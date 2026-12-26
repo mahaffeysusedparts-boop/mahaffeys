@@ -19,6 +19,7 @@ import { SCALE_ACCENT_COLORS } from '@/types/scrap';
 import { scaleAccent } from '@/components/scale/scaleAccent';
 import { NetworkPrinterManager } from '@/components/settings/NetworkPrinterManager';
 import { IntakeRequirementsSettings } from '@/components/settings/IntakeRequirementsSettings';
+import { CounterSignupQr } from '@/components/customers/CounterSignupQr';
 import { PaymentSafeguardsSettings } from '@/components/settings/PaymentSafeguardsSettings';
 import { BinDeductionSettings } from '@/components/settings/BinDeductionSettings';
 import {
@@ -428,6 +429,8 @@ server {
             <Save className="w-4 h-4 mr-1.5" /> Save Yard Settings
           </Button>
         </div>
+
+        <CounterSignupQr compact />
 
         {/* Section 1: Custom Domain & Network Access */}
         <Card className="bg-slate-900 border-2 border-indigo-500/40 text-white shadow-xl overflow-hidden">

@@ -303,6 +303,9 @@ export interface Customer {
   isCommercial: boolean;
   companyName?: string;
   businessAddress?: string;
+  customerCode?: string;
+  hasAccount?: boolean;
+  hasIdPhoto?: boolean;
 }
 
 export interface ComplianceCaptures {

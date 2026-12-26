@@ -15,6 +15,7 @@ import { applyTicketYardBinWeight } from './yardBinWeight';
 import { intakeRequirementReview } from '../../src/utils/intakeRequirements';
 import { applyShedPhotoToTicket } from './shedCamera';
 import { intakeSellerProfileSchema, persistIntakeSeller } from './intakeCreation';
+import { ensureCustomerAccount } from './customerAuth';
 import { MAX_ACTIVE_INTAKES, openIntakeIds } from '../../src/utils/intakeQueue';
 import { DEFAULT_INTAKE_REQUIREMENTS, normalizeIntakeRequirements, type IntakeRequirements } from '../../src/types/intakeRequirements';
 import type { Ticket, MetalGrade, ScaleConfig, CashDrawerLog } from '../../src/types/scrap';
@@ -495,14 +496,16 @@ export async function executeBuyingCommand(command: z.infer<typeof buyingCommand
         let customerId = previous.customerId;
         if (customerId) {
           const updated = await client.query(`UPDATE customers SET phone=$2,address=$3,id_number=$4,id_state=$5,id_type=$6,
-            vehicle_license_plate=$7,id_photo_url=COALESCE($8,id_photo_url),updated_at=NOW() WHERE id=$1 RETURNING id`,
+            vehicle_license_plate=$7,id_photo_url=COALESCE($8,id_photo_url),phone_digits=REGEXP_REPLACE(COALESCE($2, ''), '[^0-9]', '', 'g'),updated_at=NOW() WHERE id=$1 RETURNING id`,
           [customerId,seller.phone,seller.address,seller.idNumber,seller.idState.toUpperCase(),seller.idType,seller.plate.toUpperCase(),seller.captures.idPhotoUrl ?? null]);
           if (!updated.rows[0]) fail('Seller profile no longer exists',404);
+          await ensureCustomerAccount(customerId, seller.phone, client.query.bind(client));
         } else {
           customerId = `cust-${randomUUID()}`;
-          await client.query(`INSERT INTO customers(id,full_name,phone,address,id_number,id_state,id_type,vehicle_license_plate,id_photo_url)
-            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+          await client.query(`INSERT INTO customers(id,full_name,phone,address,id_number,id_state,id_type,vehicle_license_plate,id_photo_url,customer_code,phone_digits)
+            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'MUP-' || UPPER(SUBSTRING(MD5($1) FROM 1 FOR 8)), REGEXP_REPLACE(COALESCE($3, ''), '[^0-9]', '', 'g'))`,
           [customerId,previous.customerName,seller.phone,seller.address,seller.idNumber,seller.idState.toUpperCase(),seller.idType,seller.plate.toUpperCase(),seller.captures.idPhotoUrl ?? null]);
+          await ensureCustomerAccount(customerId, seller.phone, client.query.bind(client));
         }
         next = { ...previous, customerId, customerPhone:seller.phone, customerAddress:seller.address,
           customerIdNumber:seller.idNumber, vehicleLicensePlate:seller.plate.toUpperCase(), complianceCaptures:seller.captures };

@@ -20,22 +20,32 @@ export default defineHandler(async (event) => {
     : 25;
   const offset = (page - 1) * pageSize;
   const term = `%${search}%`;
+  const digits = search.replace(/\D/g, "");
   const where = search
     ? `WHERE full_name ILIKE $1
         OR COALESCE(company_name, '') ILIKE $1
         OR id_number ILIKE $1
         OR phone ILIKE $1
+        OR ($2 <> '' AND COALESCE(phone_digits, '') LIKE $2)
         OR COALESCE(vehicle_license_plate, '') ILIKE $1
+        OR COALESCE(customer_code, '') ILIKE $1
         OR address ILIKE $1
-        OR COALESCE(business_address, '') ILIKE $1`
+        OR COALESCE(business_address, '') ILIKE $1
+        OR EXISTS (
+          SELECT 1 FROM jsonb_array_elements_text(captured_plates) AS saved_plate
+          WHERE saved_plate ILIKE $1
+        )`
     : "";
-  const searchValues = search ? [term] : [];
+  const searchValues = search ? [term, digits ? `%${digits}%` : ""] : [];
   const limitIndex = searchValues.length + 1;
   const offsetIndex = searchValues.length + 2;
 
   const [customerResult, countResult] = await Promise.all([
     query<CustomerRow>(`
-      SELECT * FROM customers
+      SELECT customers.*, EXISTS(
+        SELECT 1 FROM customer_accounts a WHERE a.customer_id = customers.id
+      ) AS has_account
+      FROM customers
       ${where}
       ORDER BY is_commercial DESC, COALESCE(company_name, full_name), full_name
       LIMIT $${limitIndex} OFFSET $${offsetIndex}

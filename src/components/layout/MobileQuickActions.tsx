@@ -16,7 +16,7 @@ export function MobileQuickActions() {
   const [open, setOpen] = useState(false);
   const location = useLocation();
   const { user } = useAuth();
-  if (location.pathname === '/parts-prices') return null;
+  if (location.pathname === '/parts-prices' || location.pathname.startsWith('/customer/')) return null;
 
   const actions = [
     { label: 'Bin Inspection', description: 'Review truck deductions', to: '/bin-inspection', icon: ClipboardCheck, classes: 'bg-teal-700 text-white hover:bg-teal-600' },

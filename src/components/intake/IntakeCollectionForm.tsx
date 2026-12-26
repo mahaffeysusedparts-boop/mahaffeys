@@ -17,6 +17,7 @@ import { calculateComplianceScore, type DLScanResult } from '@/utils/complianceU
 import { licenseAutofillSummary, mergeLicenseFields } from '@/utils/licenseAutofill';
 import { findReturningSellerByLicense, returningSellerFill } from '@/utils/sellerLicenseMatch';
 import { ReturningSellerBanner } from './ReturningSellerBanner';
+import { CounterCustomerLookup } from '@/components/customers/CounterCustomerLookup';
 import { LicenseScanStatus } from '@/components/compliance/LicenseScanStatus';
 import { useLicensePhotoScan } from '@/hooks/useLicensePhotoScan';
 import type { LicenseScanResult } from '@/services/licenseScanService';
@@ -416,77 +417,27 @@ export const IntakeCollectionForm: React.FC<IntakeCollectionFormProps> = ({ onBa
             </CardHeader>
 
             <CardContent className="space-y-4 p-4">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <Label className="text-xs text-slate-300">Find Registered Customer</Label>
-                  <Popover open={customerSearchOpen} onOpenChange={setCustomerSearchOpen}>
-                    <PopoverTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        role="combobox"
-                        aria-label="Find Registered Customer"
-                        aria-expanded={customerSearchOpen}
-                        className="mt-1 h-11 w-full justify-between rounded-xl border-slate-800 bg-slate-950 px-3 text-xs font-normal text-white hover:bg-slate-900"
-                      >
-                        <span className="truncate">{selectedCustomerLabel || 'Search existing customers...'}</span>
-                        <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 text-slate-500" />
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent align="start" className="w-[min(420px,calc(100vw-2rem))] rounded-xl border-slate-700 bg-slate-900 p-0 text-white shadow-2xl">
-                      <Command shouldFilter={false} className="rounded-xl bg-slate-900 text-white">
-                        <CommandInput
-                          value={customerSearch}
-                          onValueChange={setCustomerSearch}
-                          placeholder="Name, company, phone, ID, address..."
-                          className="text-xs text-white placeholder:text-slate-500"
-                        />
-                        <CommandList>
-                          {customerSearchLoading ? (
-                            <div className="flex items-center justify-center gap-2 py-8 text-xs text-slate-400"><Loader2 className="h-4 w-4 animate-spin text-emerald-400" /> Searching...</div>
-                          ) : customerSearchError ? (
-                            <div className="px-4 py-6 text-center text-xs text-rose-300">{customerSearchError}</div>
-                          ) : (
-                            <>
-                              <CommandEmpty>No matching customer found. Enter seller details to create one on save.</CommandEmpty>
-                              <CommandGroup heading="Customers">
-                                {customerResults.map((customer) => (
-                                  <CommandItem
-                                    key={customer.id}
-                                    value={customer.id}
-                                    onSelect={() => { setCustomerSearchOpen(false); setReviewCustomer(customer); }}
-                                    className="items-start rounded-lg px-3 py-2.5 text-white data-[selected=true]:bg-emerald-950"
-                                  >
-                                    <Check className={`mr-2 mt-0.5 h-4 w-4 text-emerald-400 ${selectedCustomerId === customer.id ? 'opacity-100' : 'opacity-0'}`} />
-                                    <div className="min-w-0">
-                                      <div className="flex items-center gap-2">
-                                        <span className="truncate text-xs font-bold">{customer.isCommercial && customer.companyName ? customer.companyName : customer.fullName}</span>
-                                        {customer.isCommercial && <Badge className="rounded-full bg-cyan-950 text-[8px] text-cyan-300">Commercial</Badge>}
-                                      </div>
-                                      <p className="truncate text-[10px] text-slate-400">{customer.isCommercial ? `${customer.fullName} · ` : ''}{customer.phone || customer.idNumber}</p>
-                                    </div>
-                                  </CommandItem>
-                                ))}
-                              </CommandGroup>
-                            </>
-                          )}
-                        </CommandList>
-                      </Command>
-                    </PopoverContent>
-                  </Popover>
-                </div>
-
-                <div>
-                  <Label htmlFor="collection-seller-name" className="text-xs text-slate-300">Seller Name *</Label>
-                  <Input
-                    id="collection-seller-name" aria-invalid={!!fieldError('collection-seller-name')}
-                    value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
-                    placeholder="e.g. Marcus Vance"
-                    className="mt-1 h-11 border-slate-800 bg-slate-950 text-xs font-bold text-white"
-                  />
-                  <IntakeFieldError message={fieldError('collection-seller-name')}/>
-                </div>
+              <CounterCustomerLookup
+                selectedLabel={selectedCustomerLabel}
+                onSelect={(customer) => handleCustomerSelect(customer, customer.vehicleLicensePlate || '', [])}
+                onCreate={(draft) => {
+                  setSelectedCustomerId('');
+                  setSelectedCustomer(null);
+                  setSelectedCustomerLabel('');
+                  setCustomerName(draft.fullName);
+                  if (draft.phone) setCustomerPhone(draft.phone);
+                }}
+              />
+              <div>
+                <Label htmlFor="collection-seller-name" className="text-xs text-slate-300">Seller Name *</Label>
+                <Input
+                  id="collection-seller-name" aria-invalid={!!fieldError('collection-seller-name')}
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  placeholder="e.g. Marcus Vance"
+                  className="mt-1 h-11 border-slate-800 bg-slate-950 text-xs font-bold text-white"
+                />
+                <IntakeFieldError message={fieldError('collection-seller-name')}/>
               </div>
 
               <p className="text-sm text-slate-200">Returning seller? Search first — saved ID details fill immediately. Or photograph the front of a new ID and keep working while it reads.</p>
@@ -660,7 +611,6 @@ export const IntakeCollectionForm: React.FC<IntakeCollectionFormProps> = ({ onBa
       </div>
 
       </fieldset>
-      <RepeatCustomerReview customer={reviewCustomer} onCancel={() => setReviewCustomer(null)} onConfirm={handleCustomerSelect} suggestMaterials/>
       <ComplianceCaptureModal
         isOpen={captureOpen}
         onClose={() => setCaptureOpen(false)}

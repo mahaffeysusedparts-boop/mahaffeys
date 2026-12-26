@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Camera, Save } from 'lucide-react';
+import { CounterCustomerLookup } from '@/components/customers/CounterCustomerLookup';
 
 type SellerInput = Parameters<typeof scrapBuyingService.updateSeller>[1];
 export function ScaleSellerEditor({ ticket, requirements, onSave, onDirtyChange }: {
@@ -111,6 +112,23 @@ export function ScaleSellerEditor({ ticket, requirements, onSave, onDirtyChange 
     <summary className="cursor-pointer font-bold text-sky-100">Seller details &amp; photos{issues.length ? ` · ${issues.length} missing requirements` : ' · review or edit'}</summary>
     <p className="mt-3 text-xs text-slate-200">Changes are saved to this load and the customer profile together.</p>
     <fieldset disabled={saving || draft.loading || !!draft.recovery || profile.isLoading || profile.isError} className="mt-3 space-y-3">
+      <CounterCustomerLookup
+        selectedLabel={ticket.customerName}
+        onSelect={(customer) => {
+          setPhone(customer.phone || '');
+          setAddress(customer.address || '');
+          setIdNumber(customer.idNumber || '');
+          setIdState(customer.idState || '');
+          setIdType(customer.idType);
+          if (customer.vehicleLicensePlate) setPlate(customer.vehicleLicensePlate);
+          setCaptures(prev => ({ ...prev, idPhotoUrl: customer.idPhotoUrl || prev.idPhotoUrl }));
+          markDirty();
+        }}
+        onCreate={(draft) => {
+          if (draft.phone) setPhone(draft.phone);
+          markDirty();
+        }}
+      />
       <LicenseBarcodeField onRead={result => applyLicenseFields(result, false)}/>
       <LicenseScanStatus state={idScanState}/>
       <div className="grid gap-3 sm:grid-cols-2">{fields.map(field => <div key={field.id}><Label htmlFor={field.id} className="text-xs text-slate-100">{field.label}</Label><Input id={field.id} maxLength={field.max} value={field.value} onChange={event => { field.set(event.target.value); markDirty(); }} aria-invalid={!!message(field.id)} className="mt-1 h-11 rounded-xl border-slate-700 bg-slate-950 text-white"/><IntakeFieldError message={message(field.id)}/></div>)}<div><Label className="text-xs text-slate-100">ID type</Label><Select value={idType} onValueChange={value => { setIdType(value as Customer['idType']); markDirty(); }}><SelectTrigger className="mt-1 h-11 rounded-xl border-slate-700 bg-slate-950"><SelectValue placeholder="Confirm ID type"/></SelectTrigger><SelectContent>{(['Driver License','State ID','Passport','Military ID'] as const).map(type => <SelectItem key={type} value={type}>{type}</SelectItem>)}</SelectContent></Select></div></div>

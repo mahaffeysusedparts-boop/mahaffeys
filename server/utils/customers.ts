@@ -22,6 +22,9 @@ export interface CustomerRow extends QueryResultRow {
   is_commercial: boolean;
   company_name: string | null;
   business_address: string | null;
+  customer_code?: string | null;
+  phone_digits?: string | null;
+  has_account?: boolean | string | number | null;
 }
 
 export function isCustomerIdType(value: unknown): value is CustomerIdType {
@@ -48,5 +51,8 @@ export function toCustomer(row: CustomerRow) {
     isCommercial: row.is_commercial,
     companyName: row.company_name || undefined,
     businessAddress: row.business_address || undefined,
+    customerCode: row.customer_code || undefined,
+    hasAccount: row.has_account === true || row.has_account === "t" || row.has_account === 1,
+    hasIdPhoto: Boolean(row.id_photo_url),
   };
 }

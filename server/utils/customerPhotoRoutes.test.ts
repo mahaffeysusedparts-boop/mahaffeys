@@ -10,6 +10,7 @@ vi.mock('nitro/h3', () => ({
 vi.mock('./db', () => ({ query }));
 vi.mock('./auth', () => ({ requireUser }));
 vi.mock('./audit', () => ({ auditFor: vi.fn(), recordAudit: vi.fn() }));
+vi.mock('./customerAuth', () => ({ allocateCustomerCode: async () => 'MUP-TESTCODE', phoneDigits: (value: string) => String(value || '').replace(/\D/g, ''), ensureCustomerAccount: async () => null }));
 
 import updateRoute from '../routes/api/customers/[id].patch';
 import getRoute from '../routes/api/customers/[id].get';
@@ -51,7 +52,8 @@ describe('seller profile ID photo persistence', () => {
   it('retrieves the exact profile only for an authenticated operator', async () => {
     const result = await get({});
     expect(result.idPhotoUrl).toBe('/api/uploads/saved-id');
-    expect(query).toHaveBeenCalledWith('SELECT * FROM customers WHERE id = $1', ['photo-seller']);
+    expect(String(query.mock.calls[0][0])).toContain('FROM customers WHERE id = $1');
+    expect(query.mock.calls[0][1]).toEqual(['photo-seller']);
     query.mockClear();
     requireUser.mockRejectedValue(new Error('Unauthorized'));
     await expect(get({})).rejects.toThrow('Unauthorized');
