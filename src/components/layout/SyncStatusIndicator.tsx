@@ -209,7 +209,7 @@ export const SyncStatusIndicator: React.FC = () => {
                 aria-label={`Sync status: ${badge.text}`}
               >
                 <Icon className={`w-4 h-4 ${Icon === RefreshCw ? "motion-safe:animate-spin" : ""}`} />
-                <span className="text-xs font-semibold hidden sm:inline">{badge.text}</span>
+                <span className="text-xs font-semibold hidden min-[1440px]:inline">{badge.text}</span>
                 {pendingCount > 0 && (
                   <Badge
                     variant="secondary"

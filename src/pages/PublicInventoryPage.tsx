@@ -54,6 +54,9 @@ import { vehicleParts } from '@/utils/vehicleRecords';
 import { VehiclePhotoSlot } from '@/components/inventory/VehiclePhotoSlot';
 import { publicInventoryPhotoSrc } from '@/utils/publicInventoryPhoto';
 import { PartStatusBadge } from '@/components/inventory/VehiclePartsPanel';
+import { Navbar } from '@/components/layout/Navbar';
+import { useAuth } from '@/context/AuthContext';
+import { showStaffInventoryNav } from '@/utils/navConfig';
 
 const PartsInterchangeModal = lazy(() =>
   import("@/components/inventory/PartsInterchangeModal").then((module) => ({
@@ -112,6 +115,8 @@ const formatInventoryAge = (updatedAt: string | null, now: number) => {
 export default function PublicInventoryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const staffNav = showStaffInventoryNav(user);
   const yardSettings = storageService.getSettings();
   const yardName = yardSettings.yardName;
   const [inventory, setInventory] = useState<InventoryResponse>(EMPTY_INVENTORY);
@@ -319,6 +324,7 @@ export default function PublicInventoryPage() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
+      {staffNav ? <Navbar /> : (
       <header className="sticky top-0 z-40 border-b border-slate-800 bg-slate-950/95 backdrop-blur">
         <div className="mx-auto flex min-h-16 w-full max-w-7xl items-center justify-between gap-2 px-4 py-2 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
@@ -335,6 +341,7 @@ export default function PublicInventoryPage() {
           </Badge>
         </div>
       </header>
+      )}
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         
