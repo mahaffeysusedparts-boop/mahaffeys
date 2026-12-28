@@ -3,6 +3,7 @@ import { applyScaleOffsets, fromPounds, toPounds } from '@/utils/scaleOffsets';
 import { diagnosticLogger } from './diagnosticLogger';
 import { captureShedPhoto } from './scaleEvidenceCapture';
 import { storageService } from './storageService';
+import { isWorkstationIdle, noteScaleWeightChange, subscribeWorkstationIdle } from './workstationIdle';
 
 type ScaleListener = (status: ScaleStatus) => void;
 
@@ -72,8 +73,10 @@ class ScaleService {
   private lastOtherScalePollAt = 0;
   private lastNotified: ScaleStatus | null = null;
   private readonly LIVE_POLL_MS = 500;
+  private readonly IDLE_LIVE_POLL_MS = 2000;
   private readonly BACKGROUND_POLL_MS = 5000;
   private readonly HIDDEN_POLL_MS = 15000;
+  private lastMeaningfulGrossLbs: number | null = null;
   private requestInFlight = false;
   private circuitBreaker: CircuitBreaker = {
     state: 'CLOSED',
@@ -102,6 +105,9 @@ class ScaleService {
     this.startWatchdog();
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => this.restartPollTimer(true));
+    }
+    if (typeof window !== 'undefined') {
+      subscribeWorkstationIdle(() => this.restartPollTimer(true));
     }
     // Start polling immediately — the Navbar HUD and journal depend on it even
     // before any scale-aware UI subscribes.
@@ -132,7 +138,7 @@ class ScaleService {
 
   private pollIntervalMs(): number {
     if (this.pageHidden()) return this.HIDDEN_POLL_MS;
-    if (this.liveConsumers > 0) return this.LIVE_POLL_MS;
+    if (this.liveConsumers > 0) return isWorkstationIdle() ? this.IDLE_LIVE_POLL_MS : this.LIVE_POLL_MS;
     return this.BACKGROUND_POLL_MS;
   }
 
@@ -438,6 +444,10 @@ class ScaleService {
       const grossLbs = toPounds(serverStatus.isStable ? serverStatus.weight : serverStatus.weight, serverStatus.unit);
       this.evaluateJournalEvent(scale, grossLbs, serverStatus.isStable && fresh, serverStatus.connected && fresh);
       if ((scale?.id ?? null) !== this.currentScaleId) return;
+      if (this.lastMeaningfulGrossLbs === null || Math.abs(grossLbs - this.lastMeaningfulGrossLbs) >= 10) {
+        this.lastMeaningfulGrossLbs = grossLbs;
+        noteScaleWeightChange();
+      }
       if (serverStatus.unit !== this.displayUnit) this.noiseFilterWindow = [];
       this.lastPollConfirmedAt = Date.now();
       this.circuitBreaker = { ...this.circuitBreaker, state: 'CLOSED', failureCount: 0, cooldownMs: 1000 };

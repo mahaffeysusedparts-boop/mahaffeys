@@ -3,6 +3,7 @@ import { sharedStorage } from "./sharedStorage";
 import { storageService } from "./storageService";
 import { toast } from "sonner";
 import { diagnosticLogger } from "./diagnosticLogger";
+import { isWorkstationIdle, subscribeWorkstationIdle } from "./workstationIdle";
 import { offlineQueue } from "./offlineQueue";
 import { preserveServerFinancialFields } from "./financialSync";
 import { METAL_PRICE_LAYOUT_KEY } from "@/utils/metalPriceLayout";
@@ -176,6 +177,10 @@ class SyncService {
     if (typeof window !== "undefined") {
       window.addEventListener("online", () => this.handleOnline());
       window.addEventListener("offline", () => this.handleOffline());
+      subscribeWorkstationIdle(() => {
+        this.intervalMs = this.currentInterval();
+        if (this.booted) this.scheduleNextPoll(0);
+      });
     }
   }
 
@@ -191,7 +196,8 @@ class SyncService {
 
   private currentInterval(): number {
     if (!this.docVisible) return SLOW_POLL_INTERVAL_MS;
-    return this.livePace ? POLL_INTERVAL_MS : BACKGROUND_POLL_INTERVAL_MS;
+    if (this.livePace && !isWorkstationIdle()) return POLL_INTERVAL_MS;
+    return BACKGROUND_POLL_INTERVAL_MS;
   }
 
   setLivePace(live: boolean): void {

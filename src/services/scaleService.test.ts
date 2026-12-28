@@ -14,4 +14,31 @@ describe('scale provider failure audit', () => {
     await vi.advanceTimersByTimeAsync(11000);
     expect(scaleService.getStatus()).toMatchObject({ connected: false, isStable: false, grossWeight: 1200 });
   });
+
+  it('eases live polling after the desk is idle and snaps back on touch', async () => {
+    vi.useFakeTimers();
+    const handlers = new Map<string, EventListener>();
+    vi.stubGlobal('window', {
+      addEventListener: (event: string, handler: EventListener) => { handlers.set(event, handler); },
+      removeEventListener: () => {},
+    });
+    vi.stubGlobal('document', { visibilityState: 'visible', addEventListener: () => {} });
+    const request = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ connected: true, weight: 0, unit: 'LBS', isStable: true, isZero: true }) });
+    vi.stubGlobal('fetch', request);
+    const { scaleService } = await import('./scaleService');
+    const stopLive = scaleService.requestLivePolling();
+    await vi.advanceTimersByTimeAsync(0);
+    request.mockClear();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(request.mock.calls.length).toBeGreaterThanOrEqual(8);
+    await vi.advanceTimersByTimeAsync(21_000);
+    request.mockClear();
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(request.mock.calls.length).toBeLessThanOrEqual(4);
+    handlers.get('pointerdown')?.(new Event('pointerdown'));
+    request.mockClear();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(request.mock.calls.length).toBeGreaterThanOrEqual(3);
+    stopLive();
+  });
 });
