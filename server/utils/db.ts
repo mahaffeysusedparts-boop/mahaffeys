@@ -11,6 +11,7 @@ import { pinSchemaSql } from './pinSchema';
 import { leadsSchemaSql } from './leadsSchema';
 import { customerPortalSchemaSql } from './customerPortalSchema';
 import { yardCloseoutSchema } from './yardCloseoutSchema';
+import { peopleCounterSchema } from './peopleCounterSchema';
 
 let pool: Promise<Pool> | undefined;
 let embedded: PGlite | undefined;
@@ -245,6 +246,7 @@ async function initializeSchema() {
   await database.query(yardCloseoutSchema);
   await database.query(leadsSchemaSql);
   await database.query(customerPortalSchemaSql);
+  await database.query(peopleCounterSchema);
 
   await database.query(`
     INSERT INTO customers (
