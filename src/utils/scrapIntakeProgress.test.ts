@@ -25,7 +25,7 @@ describe('saved evidence assessment', () => {
 describe('mode-aware current cycle progress', () => {
   const base = { evidence, requirements, verified: true, identity: true, paymentVerified: true, reviewed: true };
   it('allows incomplete draft handoff and prompts mode selection', () => {
-    expect(scrapIntakeProgress({ ...base, collection: true, evidence: { customerName: 'Seller' }, identity: false }).nextAction).toContain('hand off');
+    expect(scrapIntakeProgress({ ...base, collection: true, evidence: { customerName: 'Seller' }, identity: false }).nextAction).toContain('Continue to Scale');
     expect(scrapIntakeProgress({ ...base, ticket: ticket({ selectedWeighingType: undefined }) }).nextAction).toContain('Choose weighing type');
   });
   it('inspection pending does not block OUT; missing acknowledgment is a confirmation issue', () => {

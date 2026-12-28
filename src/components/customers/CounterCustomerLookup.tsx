@@ -34,7 +34,7 @@ export function CounterCustomerLookup({
       setError('');
       try {
         const result = await customerService.lookup(query.trim(), 12);
-        if (active) setResults(result.customers);
+        if (active) setResults(Array.isArray(result.customers) ? result.customers : []);
       } catch (lookupError) {
         if (active) {
           setResults([]);

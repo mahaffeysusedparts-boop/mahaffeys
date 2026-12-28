@@ -19,6 +19,30 @@ interface Session {
 }
 
 const sessions = new Map<string, Session>();
+const SESSION_TTL_MS = 120_000;
+const MAX_SESSIONS = 8;
+
+function evictIdleSessions() {
+  const now = Date.now();
+  for (const [key, session] of sessions) {
+    const finished = session.state.phase !== 'reading';
+    const idle = finished && session.listeners.size === 0;
+    const expired = idle && now - ((session as Session & { touchedAt?: number }).touchedAt ?? now) >= SESSION_TTL_MS;
+    if (expired) sessions.delete(key);
+  }
+  while (sessions.size > MAX_SESSIONS) {
+    const oldest = [...sessions.entries()].find(([, session]) => session.state.phase !== 'reading' && session.listeners.size === 0);
+    if (!oldest) break;
+    sessions.delete(oldest[0]);
+  }
+}
+
+function touch(session: Session) {
+  (session as Session & { touchedAt?: number }).touchedAt = Date.now();
+  if (session.state.phase !== 'reading' && session.state.imageUrl.startsWith('data:')) {
+    session.state = { ...session.state, imageUrl: '' };
+  }
+}
 
 export function licenseScanKey(imageUrl: string): string {
   const value = imageUrl.trim();
@@ -44,13 +68,19 @@ function remember(imageUrl: string, promise: Promise<LicenseScanResult>): Promis
     listeners: new Set(),
   };
   sessions.set(key, session);
+  touch(session);
   void promise.then(result => {
     session.state = { key, imageUrl, phase: phaseFor(result), result };
+    touch(session);
     notify(session);
+    evictIdleSessions();
   }).catch(() => {
     session.state = { key, imageUrl, phase: 'unreadable', result: null };
+    touch(session);
     notify(session);
+    evictIdleSessions();
   });
+  evictIdleSessions();
   return promise;
 }
 
@@ -96,8 +126,9 @@ export function subscribeLicensePhotoScan(imageUrl: string, listener: Listener):
   if (!sessions.has(key)) void startLicensePhotoScan(imageUrl);
   const session = sessions.get(key)!;
   session.listeners.add(listener);
+  touch(session);
   listener(session.state);
-  return () => { session.listeners.delete(listener); };
+  return () => { session.listeners.delete(listener); evictIdleSessions(); };
 }
 
 export function resetLicensePhotoScans() {

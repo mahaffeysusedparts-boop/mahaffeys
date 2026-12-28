@@ -47,6 +47,7 @@ const SHARED_KEYS = [
 ] as const;
 
 const POLL_INTERVAL_MS = 1_000;
+const BACKGROUND_POLL_INTERVAL_MS = 5_000;
 const SLOW_POLL_INTERVAL_MS = 30_000;
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const MERGE_KEYS = new Set(["mahaffeys_tickets", "mahaffeys_pull_yard_vehicles", "mahaffeys_yard_layout", "mahaffeys_tools", "mahaffeys_tool_checkouts"]);
@@ -151,6 +152,7 @@ class SyncService {
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeatTimer: ReturnType<typeof setTimeout> | null = null;
   private intervalMs = POLL_INTERVAL_MS;
+  private livePace = false;
   private inFlight = false;
   private pollPromise: Promise<void> | null = null;
   private lastError: string | null = null;
@@ -165,7 +167,7 @@ class SyncService {
     if (typeof document !== "undefined") {
       document.addEventListener("visibilitychange", () => {
         this.docVisible = document.visibilityState !== "hidden";
-        this.intervalMs = this.docVisible ? POLL_INTERVAL_MS : SLOW_POLL_INTERVAL_MS;
+        this.intervalMs = this.currentInterval();
         if (this.booted) this.scheduleNextPoll(0);
       });
     }
@@ -182,9 +184,20 @@ class SyncService {
     diagnosticLogger.sync("SyncService", "Network restored - resuming sync");
     toast.success("Back online - syncing queued changes");
     this.errorCount = 0;
-    this.intervalMs = POLL_INTERVAL_MS;
+    this.intervalMs = this.currentInterval();
     this.scheduleNextPoll(0);
     this.startHeartbeat();
+  }
+
+  private currentInterval(): number {
+    if (!this.docVisible) return SLOW_POLL_INTERVAL_MS;
+    return this.livePace ? POLL_INTERVAL_MS : BACKGROUND_POLL_INTERVAL_MS;
+  }
+
+  setLivePace(live: boolean): void {
+    this.livePace = live;
+    this.intervalMs = this.currentInterval();
+    if (this.booted) this.scheduleNextPoll(0);
   }
 
   private handleOffline(): void {
@@ -383,7 +396,7 @@ class SyncService {
       this.lastSyncedAt = Date.parse(response.serverTime) || Date.now();
       this.errorCount = 0;
       this.lastError = null;
-      this.intervalMs = this.docVisible ? POLL_INTERVAL_MS : SLOW_POLL_INTERVAL_MS;
+      this.intervalMs = this.currentInterval();
       this.setStatus("idle");
       if (applied > 0) {
         // Throttle success toasts so a busy shared database doesn't spam users.

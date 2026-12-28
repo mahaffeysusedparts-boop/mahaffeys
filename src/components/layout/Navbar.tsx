@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ScaleStatus, YardSettings } from '@/types/scrap';
 import { scaleService } from '@/services/scaleService';
+import { syncService } from '@/services/syncService';
 import { storageService } from '@/services/storageService';
 import { useAuth } from '@/context/AuthContext';
 import { ScaleConfigModal } from '../scale/ScaleConfigModal';
@@ -113,6 +114,7 @@ export const Navbar: React.FC = () => {
   useEffect(() => {
     setMobileMenuOpen(false);
     setMobileNavQuery('');
+    syncService.setLivePace(['/intake', '/weight-tickets', '/bin-inspection'].includes(location.pathname));
   }, [location.pathname]);
 
   useEffect(() => {

@@ -27,7 +27,7 @@ export function IntakeCompletionGuidance({ ticket, requirements, eligibility, el
   const unfinished = !!ticket.pendingPlatformCapture || ticket.scaleGrossInWeight != null || !!ticket.buying?.activeCycleId;
   const evidence = assessScrapEvidence({ ...ticket, customerAddress: ticket.customerAddress || profileAddress }, requirements, { verified: !!requirements, identity: identityVerified, addressVerified: profileAddress !== undefined });
   const issues: IntakeIssue[] = [
-    ...(sellerDirty ? [{ target: 'scale-seller-editor', message: 'Save the seller corrections before completing.' }] : []),
+    ...(sellerDirty ? [{ target: 'scale-seller-editor', message: 'Seller details are still being kept with this load.' }] : []),
     ...evidence.attention.map(issue => ({ target: issue.target, message: `${issue.label}${issue.unknown ? ' — verification needed.' : ' — correct and save before completion.'}` })),
     ...(unfinished ? [{ target: 'scale-weighing', message: 'Finish or explicitly cancel the unfinished weighing cycle.' }] : []),
     ...(!ticket.scrapLines?.length ? [{ target: 'scale-weighing', message: 'Add at least one confirmed weighed material line.' }] : []),

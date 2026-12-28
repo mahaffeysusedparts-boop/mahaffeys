@@ -98,7 +98,7 @@ Open **Scrap Metal Scale** in the menu. The screen says **What are you starting?
 4. Fill in **Required before payment**. Depending on yard settings, that can include phone, driver license or ID number, **Actual ID type**, **Actual ID issuing state / jurisdiction**, **Vehicle License Plate**, and **Seller address**. The screen tells you what can wait until payment.
 5. Photos are **ID / License**, **Seller Face**, **Vehicle 45°**, **License Plate**, and **Cargo Load**. Tap **Open Photo Compliance Studio** to take them.
 6. The receipt number is **Receipt #**. Tap **New #** if you need a different one.
-7. Tap **Save Intake & Continue to Scale**.
+7. Tap **Continue to Scale**.
 
 That button saves the load. It does not record a payment. The screen then opens **Weigh & pay**.
 
@@ -120,7 +120,7 @@ From intake home you can also open **Bin Inspection** and **Unpaid purchases / r
       summary: "Weigh on the platform or truck in and out, then record the real cash or check.",
       sortOrder: 30,
       body: `
-From **Scrap Metal Scale**, tap **Open scale queue**, or continue straight from **Save Intake & Continue to Scale**. The title is **Weigh & pay**.
+From **Scrap Metal Scale**, tap **Open scale queue**, or continue straight from **Continue to Scale**. The title is **Weigh & pay**.
 
 1. Choose the scale if more than one is set up. **No Scale** means you will type the weight.
 2. Under **Active Intakes — Switch Transactions**, tap **Open This Intake** or **Continue This Intake**. You can filter with **All** and **Needs details**, or search by name, phone, plate, or ticket number.
@@ -165,7 +165,7 @@ Only a scale operator, yard manager, or administrator can record a payment. If y
 
 If a message says the payment was not confirmed, do not hand the money over a second time. Use the reconcile button on that warning.
 
-**Save & Switch Transaction** leaves this seller on the queue without paying. **Void Transaction** cancels a load. On a paid ticket, only a yard manager or administrator can void it, and voiding does not take the payout back by itself.
+**Switch transaction** leaves this seller on the queue without paying. **Void Transaction** cancels a load. On a paid ticket, only a yard manager or administrator can void it, and voiding does not take the payout back by itself.
 
 **Start another scrap load** begins a new seller. Cash that was finalized but not yet paid shows on **Cash Drawer** under **Buying payments**. Use **Record payment** there, then **Complete & Record Payment**. **Receipt copy** reprints one that is already paid.
 `,

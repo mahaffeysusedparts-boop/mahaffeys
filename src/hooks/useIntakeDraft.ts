@@ -2,6 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 
 import { intakeDraftAccess as accessDraft, migrateIntakeDraft, type IntakeDraftEnvelope as Draft } from '@/services/intakeDraftStorage';
+import { compactDraftMedia, stripDraftMedia } from '@/utils/draftMedia';
+
+async function persistableDraft(values: Record<string, unknown>): Promise<Record<string, unknown>> {
+  try { return await compactDraftMedia(values); }
+  catch { return stripDraftMedia(values); }
+}
 type Field = { value: unknown; restore: (value: any) => void };
 
 export function useIntakeDraft(kind: string, fields: Record<string, Field>, meaningful: boolean, reloadToken?: number) {
@@ -53,11 +59,13 @@ export function useIntakeDraft(kind: string, fields: Record<string, Field>, mean
     }
     if (serialized === lastSerialized.current) return;
     // Start the durable write immediately, including the final edit before navigation.
-    const draft: Draft = { version: 1, values: JSON.parse(serialized), savedAt: new Date().toISOString() };
     const generation = saveGeneration.current;
     lastSerialized.current = serialized;
-    accessDraft(key, 'write', draft).then(() => {
-      if (saveGeneration.current === generation) { setSavedAt(draft.savedAt); setError(''); }
+    void persistableDraft(JSON.parse(serialized)).then(values => {
+      const draft: Draft = { version: 1, values, savedAt: new Date().toISOString() };
+      return accessDraft(key, 'write', draft).then(() => {
+        if (saveGeneration.current === generation) { setSavedAt(draft.savedAt); setError(''); }
+      });
     }).catch(() => {
       if (saveGeneration.current !== generation) return;
       lastSerialized.current = '';
@@ -95,7 +103,7 @@ export function useIntakeDraft(kind: string, fields: Record<string, Field>, mean
   const flush = async () => {
     if (!key || readyKey !== readyIdentity || recovery || error) return false;
     if (suppressed.current || !current.current.meaningful) return true;
-    const snapshot: Draft = { version: 1, values: Object.fromEntries(Object.entries(current.current.fields).map(([name, field]) => [name, field.value])), savedAt: new Date().toISOString() };
+    const snapshot: Draft = { version: 1, values: await persistableDraft(Object.fromEntries(Object.entries(current.current.fields).map(([name, field]) => [name, field.value]))), savedAt: new Date().toISOString() };
     try { await accessDraft(key, 'write', snapshot); setSavedAt(snapshot.savedAt); return true; }
     catch { setError('Draft could not be saved on this workstation. Keep this form open.'); return false; }
   };

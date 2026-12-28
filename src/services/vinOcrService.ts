@@ -142,8 +142,23 @@ interface EnhancedVariants {
 /* ------------------------------------------------------------------ */
 
 let workerPromise: Promise<Awaited<ReturnType<typeof createWorker>>> | null = null;
+let workerIdleTimer: ReturnType<typeof setTimeout> | null = null;
+const WORKER_IDLE_MS = 60_000;
+
+async function releaseOcrWorker() {
+  const pending = workerPromise;
+  workerPromise = null;
+  if (!pending) return;
+  try { await (await pending).terminate(); } catch { /* already gone */ }
+}
+
+function scheduleOcrRelease() {
+  if (workerIdleTimer) clearTimeout(workerIdleTimer);
+  workerIdleTimer = setTimeout(() => { workerIdleTimer = null; void releaseOcrWorker(); }, WORKER_IDLE_MS);
+}
 
 async function getOcrWorker() {
+  if (workerIdleTimer) { clearTimeout(workerIdleTimer); workerIdleTimer = null; }
   if (!workerPromise) {
     workerPromise = createWorker("eng").then(async (worker) => {
       await worker.setParameters({ tessedit_char_whitelist: VIN_CHARS });
@@ -152,7 +167,9 @@ async function getOcrWorker() {
     // A failed download (offline first run) must not poison future attempts.
     workerPromise.catch(() => { workerPromise = null; });
   }
-  return workerPromise;
+  const worker = await workerPromise;
+  scheduleOcrRelease();
+  return worker;
 }
 
 interface OcrPass { variant: keyof EnhancedVariants; label: string; psm: PSM }

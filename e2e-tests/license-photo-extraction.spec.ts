@@ -64,7 +64,7 @@ for (const scenario of ['readable', 'partial', 'unreadable'] as const) {
       await expect(page.getByPlaceholder('e.g. DL-4481029-GA')).toHaveValue('D12345678');
       await expect(page.getByPlaceholder('Actual seller address')).toHaveValue('123 MAIN ST, ATLANTA GA 30301');
     }
-    await page.getByRole('button', { name: 'Save Intake & Continue to Scale', exact: true }).click();
+    await page.getByRole('button', { name: 'Continue to Scale', exact: true }).click();
     await expect.poll(() => savedCommand?.sellerProfile?.input?.idNumber).toBe(scenario === 'readable' ? 'D12345678' : 'MANUAL12345');
     expect(savedCommand.sellerProfile.input.idState).toBe(scenario === 'readable' ? 'GA' : 'SC');
     expect(savedCommand.ticket.complianceCaptures.idPhotoUrl).toBe('/api/uploads/license-photo');

@@ -1,7 +1,7 @@
 const RECEIPT_CARD_SELECTOR = '.printable-receipt-card';
 const RECEIPT_PRINT_HEIGHT_PX = 10 * 96;
-const PRINT_IMAGE_MAX_DIMENSION = 560;
-const PRINT_IMAGE_QUALITY = 0.76;
+const PRINT_IMAGE_MAX_DIMENSION = 480;
+const PRINT_IMAGE_QUALITY = 0.7;
 
 export function collectPrintStyles(): string {
   const styles: string[] = [];
@@ -128,38 +128,24 @@ export async function preparePrintDocument(root: HTMLElement): Promise<string> {
 
 export async function printBrowserDocument(root: HTMLElement): Promise<void> {
   const html = await preparePrintDocument(root);
-  const prepared = new DOMParser().parseFromString(html, 'text/html');
-  const sources = Array.from(prepared.querySelectorAll('img'));
-  const preparedCards = Array.from(prepared.querySelectorAll<HTMLElement>(RECEIPT_CARD_SELECTOR));
-  const images = Array.from(root.querySelectorAll('img'));
-  const cards = Array.from(root.querySelectorAll<HTMLElement>(RECEIPT_CARD_SELECTOR));
-  const attributes = images.map(image => ({
-    src: image.getAttribute('src'), srcset: image.getAttribute('srcset'), sizes: image.getAttribute('sizes'),
-  }));
-  const cardStyles = cards.map(card => card.getAttribute('style'));
+  const iframe = document.createElement('iframe');
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+  document.body.appendChild(iframe);
+  const frameDocument = iframe.contentDocument;
+  const frameWindow = iframe.contentWindow;
+  if (!frameDocument || !frameWindow) {
+    iframe.remove();
+    throw new Error('Print preview is unavailable');
+  }
+  frameDocument.open();
+  frameDocument.write(`<!doctype html><html><head><style>${collectPrintStyles()}</style></head><body>${html}</body></html>`);
+  frameDocument.close();
+  await Promise.all(Array.from(frameDocument.images).map(image => image.decode().catch(() => undefined)));
   try {
-    await Promise.all(images.map(async (image, index) => {
-      image.removeAttribute('srcset');
-      image.removeAttribute('sizes');
-      image.src = sources[index].src;
-      await image.decode();
-    }));
-    cards.forEach((card, index) => {
-      const scale = preparedCards[index]?.style.getPropertyValue('--receipt-print-scale');
-      if (scale) card.style.setProperty('--receipt-print-scale', scale);
-    });
-    window.print();
+    frameWindow.focus();
+    frameWindow.print();
   } finally {
-    images.forEach((image, index) => {
-      for (const [name, value] of Object.entries(attributes[index])) {
-        if (value === null) image.removeAttribute(name);
-        else image.setAttribute(name, value);
-      }
-    });
-    cards.forEach((card, index) => {
-      const style = cardStyles[index];
-      if (style === null) card.removeAttribute('style');
-      else card.setAttribute('style', style);
-    });
+    window.setTimeout(() => iframe.remove(), 1000);
   }
 }

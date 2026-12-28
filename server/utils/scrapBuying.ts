@@ -495,10 +495,22 @@ export async function executeBuyingCommand(command: z.infer<typeof buyingCommand
         if (seller.idNumber && !seller.idState) fail('Confirm the ID issuing jurisdiction',400);
         let customerId = previous.customerId;
         if (customerId) {
-          const updated = await client.query(`UPDATE customers SET phone=$2,address=$3,id_number=$4,id_state=$5,id_type=$6,
+          const current = (await client.query('SELECT phone,address,id_number,id_state,id_type,vehicle_license_plate,id_photo_url FROM customers WHERE id=$1 FOR UPDATE',[customerId])).rows[0];
+          if (!current) fail('Seller profile no longer exists',404);
+          const nextPhoto = seller.captures.idPhotoUrl || current.id_photo_url || null;
+          const unchanged = (current.phone ?? '') === seller.phone
+            && (current.address ?? '') === seller.address
+            && (current.id_number ?? '') === seller.idNumber
+            && (current.id_state ?? '') === seller.idState.toUpperCase()
+            && (current.id_type ?? '') === seller.idType
+            && (current.vehicle_license_plate ?? '') === seller.plate.toUpperCase()
+            && (current.id_photo_url ?? '') === (nextPhoto ?? '');
+          if (!unchanged) {
+            const updated = await client.query(`UPDATE customers SET phone=$2,address=$3,id_number=$4,id_state=$5,id_type=$6,
             vehicle_license_plate=$7,id_photo_url=COALESCE($8,id_photo_url),phone_digits=REGEXP_REPLACE(COALESCE($2, ''), '[^0-9]', '', 'g'),updated_at=NOW() WHERE id=$1 RETURNING id`,
-          [customerId,seller.phone,seller.address,seller.idNumber,seller.idState.toUpperCase(),seller.idType,seller.plate.toUpperCase(),seller.captures.idPhotoUrl ?? null]);
-          if (!updated.rows[0]) fail('Seller profile no longer exists',404);
+            [customerId,seller.phone,seller.address,seller.idNumber,seller.idState.toUpperCase(),seller.idType,seller.plate.toUpperCase(),seller.captures.idPhotoUrl ?? null]);
+            if (!updated.rows[0]) fail('Seller profile no longer exists',404);
+          }
           await ensureCustomerAccount(customerId, seller.phone, client.query.bind(client));
         } else {
           customerId = `cust-${randomUUID()}`;
