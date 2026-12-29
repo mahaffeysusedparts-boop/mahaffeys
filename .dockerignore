@@ -7,3 +7,5 @@ data
 .env.*
 .dyad
 deploy/ssh
+people-counter/models
+people-counter/.pytest_cache

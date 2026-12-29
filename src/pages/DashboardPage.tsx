@@ -52,6 +52,7 @@ import { paidTicket } from "@/utils/paidTickets";
 import { isYardClosedDay, previousOpenDay, yardDate, yardWeekdayName } from "@/utils/yardDates";
 import { currentVehicleSummary, type VehicleSummary } from "@/utils/yardInventory";
 import { leadService, LEADS_CHANGED_EVENT } from "@/services/leadService";
+import { PeopleCountPanel } from "@/components/people-counter/PeopleCountPanel";
 
 export default function DashboardPage() {
   const [tickets, setTickets] = useState<Ticket[]>([]);
@@ -611,6 +612,8 @@ export default function DashboardPage() {
           </Card>
 
         </div>
+
+        {(user?.role === "admin" || user?.role === "yard_manager") && <PeopleCountPanel canCorrect />}
 
         {/* Charts Section */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

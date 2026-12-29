@@ -9,6 +9,7 @@ import { IpCamera, IpCameraType, IpCameraAssignment } from "@/types/scrap";
 import { useAuth } from "@/context/AuthContext";
 import { Navbar } from "@/components/layout/Navbar";
 import { AlarmComLivePanel } from "@/components/cameras/AlarmComLivePanel";
+import { CountingZoneEditor } from "@/components/people-counter/CountingZoneEditor";
 import { RtspLiveView } from "@/components/cameras/RtspLiveView";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -537,6 +538,7 @@ export default function CamerasPage() {
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
 
         <AlarmComLivePanel />
+        {isAdmin && <CountingZoneEditor />}
 
         {/* Header Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900 p-5 rounded-2xl border border-slate-800 shadow-xl">

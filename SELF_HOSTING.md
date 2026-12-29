@@ -64,6 +64,8 @@ NITRO_GO2RTC_STREAMS=Front Door=front_door, Scale=scale
 
 Alarm.com account login stays in Server Admin. Synced Alarm.com cameras can be assigned on the scale evidence camera list. Saved local-camera rows are left in place.
 
+The optional people counter stays off after `docker compose up -d --build mahaffeys`. Enable steps are in [docs/people-counter.md](docs/people-counter.md).
+
 The PostgreSQL volume stores users, sessions, application records, and uploaded images across container updates and restarts. Docker Compose also starts a private `storage-agent` container. It installs `mdadm`, receives no published host port, validates every requested block-device operation, and is the only container granted host device privileges. The public Mahaffeys web container remains unprivileged. RAID operations affect real host disks and should only be confirmed after checking the selected device serial numbers.
 
 Server Admin’s host RAM figure is not the container cgroup limit. Compose bind-mounts the Ubuntu host’s `/proc/meminfo` read-only at `/host/proc/meminfo` (`HOST_MEMINFO_PATH`) and the app reads that file for used RAM, total RAM, percent, and swap. The mount is only that one file, not the rest of host `/proc`. Recreate the app container after pulling the change so the mount is applied (`sudo docker compose up -d --build mahaffeys`). The RAM card refreshes with the same Server Admin request as app disk. If the mount is missing, the app tries its own `/proc/meminfo` and, only if that cannot be read, Node’s process memory view, which follows the container limit and is labeled as a container view. A systemd install already sees host `/proc/meminfo` and does not need this mount.

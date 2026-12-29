@@ -85,6 +85,9 @@ services:
       # Both empty until go2rtc is actually running. See the commented service below.
       NITRO_GO2RTC_URL: ${NITRO_GO2RTC_URL:-}
       NITRO_GO2RTC_STREAMS: ${NITRO_GO2RTC_STREAMS:-}
+      # People counter stays off until the people-counter profile is started.
+      NITRO_PEOPLE_COUNTER_ENABLED: ${NITRO_PEOPLE_COUNTER_ENABLED:-false}
+      NITRO_PEOPLE_COUNTER_URL: ${NITRO_PEOPLE_COUNTER_URL:-}
       NITRO_DATABASE_URL: postgresql://mahaffeys:${POSTGRES_PASSWORD}@postgres:5432/mahaffeys
       NITRO_COOKIE_SECURE: ${NITRO_COOKIE_SECURE:-false}
       # PIN sign-in. The nginx container is the proxy, so its Docker address
@@ -171,9 +174,34 @@ services:
   #   restart: unless-stopped
   #   read_only: true
 
+  # Isolated lobby + scale people counter. Not started by the usual
+  # `docker compose up -d --build mahaffeys` deploy. Enable with the
+  # people-counter profile after go2rtc is on the same Docker network.
+  people-counter:
+    profiles: ["people-counter"]
+    build:
+      context: ./people-counter
+    container_name: mahaffeys-people-counter
+    restart: unless-stopped
+    environment:
+      GO2RTC_URL: ${NITRO_GO2RTC_URL:-http://go2rtc:1984}
+      PEOPLE_COUNTER_DATA: /data
+      PEOPLE_COUNTER_THREADS: "2"
+    volumes:
+      - mahaffeys-people-counter-data:/data
+    cpus: 2.0
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 40s
+
 volumes:
   mahaffeys-postgres-data:
   mahaffeys-vision-images:
+  mahaffeys-people-counter-data:
   cups-data:
   cups-config:
   cups-transport:

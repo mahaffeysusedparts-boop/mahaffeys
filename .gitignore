@@ -42,3 +42,8 @@ dist-ssr
 
 # Converter thumbnails dropped on the server. Survives rebuilds because it is outside .output.
 /data/cat-images/
+
+# People-counter model weights are downloaded in the worker image, not committed.
+/people-counter/models/
+/people-counter/.pytest_cache/
+/people-counter/**/__pycache__/
