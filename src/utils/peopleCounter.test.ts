@@ -11,9 +11,11 @@ describe('people counter defaults', () => {
 
   it('matches the worker defaults file', () => {
     const worker = JSON.parse(readFileSync(new URL('../../people-counter/defaults.json', import.meta.url), 'utf8'));
-    expect(worker.counters.map((counter: { id: string; stream: string }) => [counter.id, counter.stream]))
-      .toEqual(PEOPLE_COUNTER_DEFAULTS.counters.map((counter) => [counter.id, counter.stream]));
+    expect(worker.counters).toEqual(PEOPLE_COUNTER_DEFAULTS.counters);
     expect(worker.hours).toEqual(PEOPLE_COUNTER_DEFAULTS.hours);
+    expect(worker.fps).toEqual(PEOPLE_COUNTER_DEFAULTS.fps);
+    expect(worker.scoreThreshold).toEqual(PEOPLE_COUNTER_DEFAULTS.scoreThreshold);
+    expect(worker.timezone).toEqual(PEOPLE_COUNTER_DEFAULTS.timezone);
   });
 
   it('shows a correction without losing the raw camera count', () => {

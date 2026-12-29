@@ -10,7 +10,7 @@ It counts people only. It does not identify anyone, store video, or use face rec
 
 ## What it counts
 
-- **Lobby (`i-lobby`)**: people walking toward the junkyard door, plus a separate return count.
+- **Lobby (`i-lobby`)**: people walking toward the junkyard door, plus a separate return count. The default line sits on the customer floor just in front of that doorway, from `(0.68, 0.64)` to `(0.74, 0.78)`, so feet can cross it before they disappear at the threshold.
 - **Scale (`h-shed`)**: people crossing the truck scale, with Direction A and Direction B kept apart from the lobby totals.
 
 Staff behind the lobby counter, loitering, and line jitter are ignored. Vehicles are ignored. A camera that is down does not stop the other counter. Weigh photos still grab `h-shed` through go2rtc snapshots while the counter reads the live stream.

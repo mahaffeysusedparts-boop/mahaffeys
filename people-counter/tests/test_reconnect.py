@@ -40,7 +40,7 @@ def test_dropout_records_gap_and_does_not_double_count(tmp_path):
             time.sleep(0.05)
             yield np.zeros((48, 64, 3), dtype=np.uint8)
 
-    walk = [_box(0.62, 0.55)] * 12 + [_box(0.72, 0.56), _box(0.82, 0.57), _box(0.92, 0.59)] + [_box(0.93, 0.60)] * 20
+    walk = [_box(0.58, 0.60)] * 12 + [_box(0.64, 0.64), _box(0.70, 0.68), _box(0.75, 0.715)] + [_box(0.765, 0.72)] * 20
     detector = FakeDetector(walk + walk)
     counter = {
         "id": "lobby",
@@ -55,8 +55,8 @@ def test_dropout_records_gap_and_does_not_double_count(tmp_path):
         "hysteresis": 0.025,
         "minTravel": 0.06,
         "minSideFrames": 3,
-        "line": {"x1": 0.74, "y1": 0.34, "x2": 0.88, "y2": 0.8},
-        "zone": [[0.52, 0.32], [0.995, 0.3], [0.995, 0.95], [0.62, 0.92], [0.5, 0.62]],
+        "line": {"x1": 0.68, "y1": 0.64, "x2": 0.74, "y2": 0.78},
+        "zone": [[0.52, 0.50], [0.67, 0.46], [0.78, 0.56], [0.785, 0.74], [0.75, 0.81], [0.63, 0.83], [0.52, 0.70]],
         "exclusions": [],
     }
     shared = {
@@ -96,8 +96,8 @@ def test_one_camera_failure_does_not_stop_the_other(tmp_path):
         "id": "lobby", "name": "Lobby", "stream": "i-lobby", "displayName": "I-Lobby",
         "forwardSide": -1, "minBoxHeight": 0.08, "minBoxWidth": 0.03, "hysteresis": 0.025,
         "minTravel": 0.06, "minSideFrames": 3,
-        "line": {"x1": 0.74, "y1": 0.34, "x2": 0.88, "y2": 0.8},
-        "zone": [[0.52, 0.32], [0.995, 0.3], [0.995, 0.95], [0.62, 0.92], [0.5, 0.62]],
+        "line": {"x1": 0.68, "y1": 0.64, "x2": 0.74, "y2": 0.78},
+        "zone": [[0.52, 0.50], [0.67, 0.46], [0.78, 0.56], [0.785, 0.74], [0.75, 0.81], [0.63, 0.83], [0.52, 0.70]],
         "exclusions": [],
     }
     scale = {**lobby, "id": "scale", "name": "Scale", "stream": "h-shed", "displayName": "H-Shed"}

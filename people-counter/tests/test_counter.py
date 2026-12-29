@@ -1,20 +1,14 @@
+import json
+from pathlib import Path
+
 from app.counter import LineCounter
 from app.dedupe import CrossingGuard
 from app.geometry import normalized_side, point_in_polygon
 from app.hours import is_open
 from app.tracker import IouTracker
 
-LOBBY = {
-    "minBoxHeight": 0.08,
-    "minBoxWidth": 0.03,
-    "hysteresis": 0.025,
-    "minTravel": 0.06,
-    "minSideFrames": 3,
-    "forwardSide": -1,
-    "line": {"x1": 0.74, "y1": 0.34, "x2": 0.88, "y2": 0.8},
-    "zone": [[0.52, 0.32], [0.995, 0.3], [0.995, 0.95], [0.62, 0.92], [0.5, 0.62]],
-    "exclusions": [[[0.0, 0.45], [0.42, 0.42], [0.48, 0.7], [0.62, 0.78], [0.62, 1.0], [0.0, 1.0]]],
-}
+DEFAULTS = json.loads(Path(__file__).resolve().parents[1].joinpath("defaults.json").read_text())
+LOBBY = next(counter for counter in DEFAULTS["counters"] if counter["id"] == "lobby")
 
 SCALE = {
     "minBoxHeight": 0.035,
@@ -43,16 +37,33 @@ def _walk(counter, points, height=0.18):
     return events
 
 
+def _lobby_doorway_path():
+    # Customer floor past the tires and the near end of the counter, then the doorway threshold.
+    approach = [(0.58, 0.60)] * 4
+    walk = [(0.62, 0.62), (0.66, 0.65), (0.69, 0.68), (0.72, 0.70), (0.75, 0.715), (0.765, 0.72)]
+    doorway = [(0.765, 0.72)] * 4
+    return approach + walk + doorway
+
+
 def test_lobby_counts_walk_toward_junkyard_door_once():
-    path = [(0.62, 0.55)] * 4 + [(0.70, 0.56), (0.78, 0.57), (0.86, 0.58), (0.92, 0.60)] + [(0.93, 0.60)] * 4
-    events = _walk(LOBBY, path)
+    events = _walk(LOBBY, _lobby_doorway_path())
     assert [event["direction"] for event in events] == ["forward"]
 
 
 def test_lobby_counts_return_separately():
-    path = [(0.93, 0.60)] * 4 + [(0.86, 0.58), (0.78, 0.57), (0.70, 0.56), (0.62, 0.55)] + [(0.61, 0.55)] * 4
-    events = _walk(LOBBY, path)
+    events = _walk(LOBBY, list(reversed(_lobby_doorway_path())))
     assert [event["direction"] for event in events] == ["reverse"]
+
+
+def test_lobby_doorway_path_stays_on_the_customer_floor_in_front_of_the_door():
+    path = _lobby_doorway_path()
+    assert path[0][0] < LOBBY["line"]["x1"]
+    assert path[-1][0] <= 0.77
+    assert path[-1][1] >= 0.71
+    for point in path:
+        assert point_in_polygon(point, LOBBY["zone"])
+        assert not any(point_in_polygon(point, exclusion) for exclusion in LOBBY["exclusions"])
+    assert normalized_side(path[-1], LOBBY["line"], LOBBY["hysteresis"]) == LOBBY["forwardSide"]
 
 
 def test_staff_behind_counter_are_ignored():
@@ -61,7 +72,7 @@ def test_staff_behind_counter_are_ignored():
 
 
 def test_loitering_and_line_jitter_are_ignored():
-    path = [(0.80, 0.58), (0.805, 0.58), (0.798, 0.581), (0.802, 0.579)] * 8
+    path = [(0.71, 0.71), (0.712, 0.71), (0.708, 0.711), (0.711, 0.709)] * 8
     assert _walk(LOBBY, path) == []
 
 
@@ -84,21 +95,21 @@ def test_reconnect_does_not_count_a_person_already_across_the_line():
     tracker = IouTracker()
     line = LineCounter(LOBBY)
     for _ in range(4):
-        line.update(tracker.update([(_box(0.92, 0.60), 0.9)]))
+        line.update(tracker.update([(_box(0.765, 0.72), 0.9)]))
     tracker.reset()
     events = []
     for _ in range(6):
-        events.extend(line.update(tracker.update([(_box(0.93, 0.60), 0.9)])))
+        events.extend(line.update(tracker.update([(_box(0.765, 0.72), 0.9)])))
     assert events == []
 
 
 def test_duplicate_guard_matches_recent_crossing_after_reconnect():
     guard = CrossingGuard()
-    recent = [{"direction": "forward", "foot": [0.90, 0.60], "at": "2026-12-28T15:00:00+00:00"}]
+    recent = [{"direction": "forward", "foot": [0.76, 0.72], "at": "2026-12-28T15:00:00+00:00"}]
     from datetime import datetime, timezone
     now = datetime(2026, 12, 28, 15, 0, 6, tzinfo=timezone.utc)
-    assert guard.is_duplicate(recent, "forward", [0.91, 0.61], now)
-    assert not guard.is_duplicate(recent, "reverse", [0.91, 0.61], now)
+    assert guard.is_duplicate(recent, "forward", [0.765, 0.72], now)
+    assert not guard.is_duplicate(recent, "reverse", [0.765, 0.72], now)
 
 
 def test_business_hours_and_sunday_closed():
@@ -121,6 +132,7 @@ def test_business_hours_and_sunday_closed():
 
 
 def test_zone_and_line_geometry():
-    assert point_in_polygon((0.8, 0.6), LOBBY["zone"])
+    assert point_in_polygon((0.70, 0.68), LOBBY["zone"])
     assert not point_in_polygon((0.2, 0.6), LOBBY["zone"])
-    assert normalized_side((0.92, 0.60), LOBBY["line"], 0.025) == LOBBY["forwardSide"]
+    assert not point_in_polygon((0.88, 0.80), LOBBY["zone"])
+    assert normalized_side((0.765, 0.72), LOBBY["line"], LOBBY["hysteresis"]) == LOBBY["forwardSide"]
