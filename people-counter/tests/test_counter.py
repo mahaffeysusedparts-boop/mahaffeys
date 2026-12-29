@@ -10,29 +10,19 @@ from app.tracker import IouTracker
 DEFAULTS = json.loads(Path(__file__).resolve().parents[1].joinpath("defaults.json").read_text())
 LOBBY = next(counter for counter in DEFAULTS["counters"] if counter["id"] == "lobby")
 
-SCALE = {
-    "minBoxHeight": 0.035,
-    "minBoxWidth": 0.015,
-    "hysteresis": 0.03,
-    "minTravel": 0.08,
-    "minSideFrames": 4,
-    "forwardSide": 1,
-    "line": {"x1": 0.5, "y1": 0.18, "x2": 0.5, "y2": 0.86},
-    "zone": [[0.08, 0.12], [0.92, 0.12], [0.92, 0.92], [0.08, 0.92]],
-    "exclusions": [],
-}
+SCALE = next(counter for counter in DEFAULTS["counters"] if counter["id"] == "scale")
 
 
 def _box(cx, foot_y, height=0.18, width=0.08):
     return [cx - width / 2, foot_y - height, cx + width / 2, foot_y]
 
 
-def _walk(counter, points, height=0.18):
-    tracker = IouTracker()
+def _walk(counter, points, height=0.18, width=0.08):
+    tracker = IouTracker(max_distance=float(counter.get("trackerMaxDistance", 0.12)))
     line = LineCounter(counter)
     events = []
     for x, y in points:
-        tracks = tracker.update([(_box(x, y, height=height), 0.9)])
+        tracks = tracker.update([(_box(x, y, height=height, width=width), 0.9)])
         events.extend(line.update(tracks))
     return events
 
@@ -76,19 +66,29 @@ def test_loitering_and_line_jitter_are_ignored():
     assert _walk(LOBBY, path) == []
 
 
+def _scale_deck_path():
+    # Walk along the raised deck from the far ramp toward the camera.
+    far = [(0.52, 0.24)] * 4
+    walk = [(0.52, 0.26), (0.52, 0.28), (0.52, 0.30), (0.52, 0.32), (0.52, 0.34)]
+    near = [(0.52, 0.36)] * 4
+    return far + walk + near
+
+
 def test_scale_counts_each_direction_and_ignores_standing():
-    left_to_right = [(0.32, 0.55)] * 5 + [(0.40, 0.55), (0.48, 0.55), (0.56, 0.55), (0.66, 0.55)] + [(0.68, 0.55)] * 5
-    right_to_left = [(0.68, 0.55)] * 5 + [(0.60, 0.55), (0.52, 0.55), (0.44, 0.55), (0.34, 0.55)] + [(0.32, 0.55)] * 5
-    standing = [(0.50, 0.55), (0.505, 0.55), (0.497, 0.551), (0.501, 0.549)] * 10
-    assert [event["direction"] for event in _walk(SCALE, left_to_right, height=0.08)] == ["reverse"]
-    assert [event["direction"] for event in _walk(SCALE, right_to_left, height=0.08)] == ["forward"]
-    assert _walk(SCALE, standing, height=0.08) == []
+    toward_camera = _scale_deck_path()
+    away_from_camera = list(reversed(toward_camera))
+    standing = [(0.52, 0.30), (0.521, 0.300), (0.519, 0.301), (0.520, 0.299)] * 10
+    assert [event["direction"] for event in _walk(SCALE, toward_camera, height=0.045, width=0.016)] == ["forward"]
+    assert [event["direction"] for event in _walk(SCALE, away_from_camera, height=0.045, width=0.016)] == ["reverse"]
+    assert _walk(SCALE, standing, height=0.045, width=0.016) == []
+    for point in toward_camera:
+        assert point_in_polygon(point, SCALE["zone"])
 
 
 def test_small_scale_person_is_kept_when_lobby_minimum_would_drop_them():
-    path = [(0.32, 0.55)] * 5 + [(0.42, 0.55), (0.52, 0.55), (0.62, 0.55), (0.70, 0.55)] + [(0.72, 0.55)] * 5
-    assert _walk(SCALE, path, height=0.05)
-    assert _walk({**LOBBY, "minBoxHeight": 0.08}, path, height=0.05) == []
+    path = _scale_deck_path()
+    assert _walk(SCALE, path, height=0.045, width=0.016)
+    assert _walk({**LOBBY, "minBoxHeight": 0.08}, path, height=0.045, width=0.016) == []
 
 
 def test_reconnect_does_not_count_a_person_already_across_the_line():

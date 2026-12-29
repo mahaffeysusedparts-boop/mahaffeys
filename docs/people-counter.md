@@ -11,7 +11,7 @@ It counts people only. It does not identify anyone, store video, or use face rec
 ## What it counts
 
 - **Lobby (`i-lobby`)**: people walking toward the junkyard door, plus a separate return count. The default line sits on the customer floor just in front of that doorway, from `(0.68, 0.64)` to `(0.74, 0.78)`, so feet can cross it before they disappear at the threshold.
-- **Scale (`h-shed`)**: people crossing the truck scale, with Direction A and Direction B kept apart from the lobby totals.
+- **Scale (`h-shed`)**: people walking along the truck-scale deck, counted separately as **Toward camera** and **Away from camera**. The default line crosses the deck from `(0.445, 0.298)` to `(0.595, 0.292)`. The zone covers the deck and a short stretch of ramp at each end. People on that deck are only about 4–5% of frame height, so the scale counter reads the full-resolution stream and detects on a crop around the deck.
 
 Staff behind the lobby counter, loitering, and line jitter are ignored. Vehicles are ignored. A camera that is down does not stop the other counter. Weigh photos still grab `h-shed` through go2rtc snapshots while the counter reads the live stream.
 
@@ -44,4 +44,4 @@ If a camera drops, that day's row is marked incomplete and the downtime is shown
 
 ## Load
 
-Two cameras at 6 frames per second, YOLOX-Tiny on CPU: about 1 to 1.5 CPU cores and 400 to 800 MB RAM. Compose caps the counter at 2 CPUs and 1 GB so a failure cannot take the scale or intake down with it.
+Two cameras at 6 frames per second, YOLOX-Tiny on CPU: about 1 to 1.5 CPU cores and 400 to 800 MB RAM. The H-Shed path keeps full-resolution frames and then crops the deck, so decode cost is a bit higher than the lobby path. Compose caps the counter at 2 CPUs and 1 GB so a failure cannot take the scale or intake down with it.

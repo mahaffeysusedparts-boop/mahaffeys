@@ -21,7 +21,30 @@ class PersonDetector:
         self.score_threshold = score_threshold
         self._lock = threading.Lock()
 
-    def detect(self, frame: np.ndarray) -> list[tuple[list[float], float]]:
+    def detect(self, frame: np.ndarray, crop: dict | None = None) -> list[tuple[list[float], float]]:
+        height, width = frame.shape[:2]
+        offset_x = 0
+        offset_y = 0
+        detect_frame = frame
+        if crop:
+            x1 = int(max(0, min(width - 1, float(crop["x1"]) * width)))
+            y1 = int(max(0, min(height - 1, float(crop["y1"]) * height)))
+            x2 = int(max(x1 + 1, min(width, float(crop["x2"]) * width)))
+            y2 = int(max(y1 + 1, min(height, float(crop["y2"]) * height)))
+            detect_frame = frame[y1:y2, x1:x2]
+            offset_x, offset_y = x1, y1
+        boxes = self._detect_pixels(detect_frame)
+        detections: list[tuple[list[float], float]] = []
+        for (x1, y1, x2, y2), score in boxes:
+            detections.append(([
+                float(np.clip((x1 + offset_x) / width, 0, 1)),
+                float(np.clip((y1 + offset_y) / height, 0, 1)),
+                float(np.clip((x2 + offset_x) / width, 0, 1)),
+                float(np.clip((y2 + offset_y) / height, 0, 1)),
+            ], score))
+        return detections
+
+    def _detect_pixels(self, frame: np.ndarray) -> list[tuple[list[float], float]]:
         height, width = frame.shape[:2]
         tensor, ratio = _letterbox(frame, self.input_size)
         with self._lock:
@@ -42,10 +65,10 @@ class PersonDetector:
         for index in selected:
             x1, y1, x2, y2 = xyxy[index]
             detections.append(([
-                float(np.clip(x1 / width, 0, 1)),
-                float(np.clip(y1 / height, 0, 1)),
-                float(np.clip(x2 / width, 0, 1)),
-                float(np.clip(y2 / height, 0, 1)),
+                float(np.clip(x1, 0, width)),
+                float(np.clip(y1, 0, height)),
+                float(np.clip(x2, 0, width)),
+                float(np.clip(y2, 0, height)),
             ], float(scores[index])))
         return detections
 

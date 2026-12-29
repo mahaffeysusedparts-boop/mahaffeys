@@ -25,6 +25,9 @@ export interface PeopleCounterDefinition {
   hysteresis: number;
   minTravel: number;
   minSideFrames: number;
+  trackerMaxDistance?: number;
+  fullResolution?: boolean;
+  detectCrop?: PeopleCounterLine;
   line: PeopleCounterLine;
   zone: number[][];
   exclusions: number[][][];
@@ -91,16 +94,19 @@ export const PEOPLE_COUNTER_DEFAULTS: PeopleCounterConfig = {
       name: 'H-Shed truck scale',
       stream: 'h-shed',
       displayName: 'H-Shed',
-      forwardLabel: 'Direction A',
-      reverseLabel: 'Direction B',
+      forwardLabel: 'Toward camera',
+      reverseLabel: 'Away from camera',
       forwardSide: 1,
-      minBoxHeight: 0.035,
-      minBoxWidth: 0.015,
-      hysteresis: 0.03,
-      minTravel: 0.08,
-      minSideFrames: 4,
-      line: { x1: 0.5, y1: 0.18, x2: 0.5, y2: 0.86 },
-      zone: [[0.08, 0.12], [0.92, 0.12], [0.92, 0.92], [0.08, 0.92]],
+      minBoxHeight: 0.022,
+      minBoxWidth: 0.008,
+      hysteresis: 0.008,
+      minTravel: 0.028,
+      minSideFrames: 3,
+      trackerMaxDistance: 0.03,
+      fullResolution: true,
+      detectCrop: { x1: 0.38, y1: 0.18, x2: 0.68, y2: 0.46 },
+      line: { x1: 0.445, y1: 0.298, x2: 0.595, y2: 0.292 },
+      zone: [[0.455, 0.225], [0.575, 0.225], [0.605, 0.300], [0.615, 0.395], [0.500, 0.410], [0.430, 0.360], [0.435, 0.280]],
       exclusions: [],
     },
   ],

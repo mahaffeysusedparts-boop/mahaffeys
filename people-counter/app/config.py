@@ -74,9 +74,14 @@ def _merge_counter(default: dict, incoming: dict) -> dict:
     merged = deepcopy(default)
     if not incoming:
         return merged
-    for key in ("minBoxHeight", "minBoxWidth", "hysteresis", "minTravel"):
+    for key in ("minBoxHeight", "minBoxWidth", "hysteresis", "minTravel", "trackerMaxDistance"):
         if isinstance(incoming.get(key), (int, float)):
             merged[key] = float(incoming[key])
+    if isinstance(incoming.get("fullResolution"), bool):
+        merged["fullResolution"] = incoming["fullResolution"]
+    crop = incoming.get("detectCrop")
+    if isinstance(crop, dict) and all(isinstance(crop.get(key), (int, float)) for key in ("x1", "y1", "x2", "y2")):
+        merged["detectCrop"] = {key: float(min(1, max(0, crop[key]))) for key in ("x1", "y1", "x2", "y2")}
     if isinstance(incoming.get("minSideFrames"), (int, float)):
         merged["minSideFrames"] = int(min(12, max(2, incoming["minSideFrames"])))
     if incoming.get("forwardSide") in (-1, 1):

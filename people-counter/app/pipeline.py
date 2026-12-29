@@ -30,7 +30,7 @@ class CameraPipeline:
         self.store = store
         self.go2rtc_url = go2rtc_url
         self.frame_reader = frame_reader
-        self.tracker = IouTracker()
+        self.tracker = IouTracker(max_distance=float(counter.get("trackerMaxDistance", 0.12)))
         self.line_counter = LineCounter(counter)
         self.guard = CrossingGuard()
         self._stop = threading.Event()
@@ -54,6 +54,7 @@ class CameraPipeline:
             self.counter_config = counter
             self.shared = shared
             self.line_counter = LineCounter(counter)
+            self.tracker.max_distance = float(counter.get("trackerMaxDistance", 0.12))
 
     def snapshot(self) -> dict:
         date = business_date(self.shared["timezone"])
@@ -100,7 +101,8 @@ class CameraPipeline:
                 self.tracker.reset()
                 self.warmup_left = 10
                 frames = 0
-                for frame in self.frame_reader(self.go2rtc_url, counter["stream"], int(shared["fps"])):
+                max_width = None if counter.get("fullResolution") else 960
+                for frame in self.frame_reader(self.go2rtc_url, counter["stream"], int(shared["fps"]), max_width=max_width):
                     if self._stop.is_set():
                         return
                     if not is_open(shared["hours"], shared["timezone"]):
@@ -130,7 +132,7 @@ class CameraPipeline:
     def _process(self, frame, date: str) -> None:
         detections = []
         if self.detector is not None:
-            detections = self.detector.detect(frame)
+            detections = self.detector.detect(frame, crop=self.counter_config.get("detectCrop"))
         tracks = self.tracker.update(detections)
         if self.warmup_left > 0:
             self.warmup_left -= 1

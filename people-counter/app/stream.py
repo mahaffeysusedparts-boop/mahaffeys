@@ -16,14 +16,14 @@ class StreamError(RuntimeError):
     pass
 
 
-def read_frames(go2rtc_url: str, stream: str, fps: int, stall_seconds: float = 8.0) -> Iterator[np.ndarray]:
+def read_frames(go2rtc_url: str, stream: str, fps: int, stall_seconds: float = 8.0, max_width: int | None = 960) -> Iterator[np.ndarray]:
     """Read a continuous go2rtc feed. MPEG-TS via ffmpeg is the primary path for H.264 Alarm.com video."""
     base = go2rtc_url.rstrip("/")
     errors: list[str] = []
     for opener in (_ffmpeg_ts_frames, _ffmpeg_mp4_frames, _mjpeg_frames):
         try:
             yielded = False
-            for frame in opener(base, stream, fps, stall_seconds):
+            for frame in opener(base, stream, fps, stall_seconds, max_width):
                 yielded = True
                 yield frame
             if yielded:
@@ -33,23 +33,24 @@ def read_frames(go2rtc_url: str, stream: str, fps: int, stall_seconds: float = 8
     raise StreamError("; ".join(errors) or f"{stream} produced no frames")
 
 
-def _ffmpeg_ts_frames(base: str, stream: str, fps: int, stall_seconds: float) -> Iterator[np.ndarray]:
+def _ffmpeg_ts_frames(base: str, stream: str, fps: int, stall_seconds: float, max_width: int | None = 960) -> Iterator[np.ndarray]:
     url = f"{base}/api/stream.ts?src={stream}"
-    yield from _ffmpeg_frames(url, fps, stall_seconds, "mpegts")
+    yield from _ffmpeg_frames(url, fps, stall_seconds, "mpegts", max_width)
 
 
-def _ffmpeg_mp4_frames(base: str, stream: str, fps: int, stall_seconds: float) -> Iterator[np.ndarray]:
+def _ffmpeg_mp4_frames(base: str, stream: str, fps: int, stall_seconds: float, max_width: int | None = 960) -> Iterator[np.ndarray]:
     url = f"{base}/api/stream.mp4?src={stream}"
-    yield from _ffmpeg_frames(url, fps, stall_seconds, "mp4")
+    yield from _ffmpeg_frames(url, fps, stall_seconds, "mp4", max_width)
 
 
-def _ffmpeg_frames(url: str, fps: int, stall_seconds: float, label: str) -> Iterator[np.ndarray]:
+def _ffmpeg_frames(url: str, fps: int, stall_seconds: float, label: str, max_width: int | None = 960) -> Iterator[np.ndarray]:
+    scale = f"fps={fps}" if not max_width else f"fps={fps},scale={max_width}:-2"
     command = [
         "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
         "-fflags", "nobuffer+discardcorrupt", "-flags", "low_delay",
         "-rw_timeout", "8000000",
         "-i", url,
-        "-an", "-vf", f"fps={fps},scale=960:-2",
+        "-an", "-vf", scale,
         "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1",
     ]
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -94,7 +95,7 @@ def _ffmpeg_frames(url: str, fps: int, stall_seconds: float, label: str) -> Iter
             raise StreamError(f"{label} produced no frames")
 
 
-def _mjpeg_frames(base: str, stream: str, fps: int, stall_seconds: float) -> Iterator[np.ndarray]:
+def _mjpeg_frames(base: str, stream: str, fps: int, stall_seconds: float, max_width: int | None = 960) -> Iterator[np.ndarray]:
     import urllib.request
 
     url = f"{base}/api/stream.mjpeg?src={stream}"

@@ -12,7 +12,7 @@ class FakeDetector:
         self.boxes = boxes
         self.calls = 0
 
-    def detect(self, _frame):
+    def detect(self, _frame, crop=None):
         index = min(self.calls, len(self.boxes) - 1)
         self.calls += 1
         box = self.boxes[index]
@@ -27,7 +27,7 @@ def test_dropout_records_gap_and_does_not_double_count(tmp_path):
     store = CountStore(str(tmp_path))
     frames = {"n": 0}
 
-    def reader(_url, _stream, _fps, stall_seconds=8.0):
+    def reader(_url, _stream, _fps, stall_seconds=8.0, **_kwargs):
         frames["n"] += 1
         if frames["n"] == 1:
             for _ in range(18):
@@ -81,7 +81,7 @@ def test_dropout_records_gap_and_does_not_double_count(tmp_path):
 def test_one_camera_failure_does_not_stop_the_other(tmp_path):
     store = CountStore(str(tmp_path))
 
-    def reader(_url, stream, _fps, stall_seconds=8.0):
+    def reader(_url, stream, _fps, stall_seconds=8.0, **_kwargs):
         if stream == "h-shed":
             raise RuntimeError("Camera has not yet dialed in")
         while True:
