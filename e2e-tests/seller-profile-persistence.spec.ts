@@ -48,7 +48,7 @@ test('Saving a scrap intake without an ID creates a customer profile', async ({ 
   await page.getByLabel('Intake Notes', { exact: true }).fill('Loose mixed scrap');
   await page.locator('summary').filter({ hasText: 'Optional seller details & notes' }).click();
   await expect(page.getByLabel('Phone Number', { exact: true })).not.toBeVisible();
-  await page.getByRole('button', { name: 'Save Intake & Continue to Scale', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue to Scale', exact: true }).click();
 
   await expect(page.getByText('Customer profile updated', { exact: true })).not.toBeVisible();
   await expect(page.getByText('New customer profile created', { exact: true })).toBeVisible();

@@ -84,6 +84,7 @@ export default function DashboardPage() {
     setTickets(storageService.getTickets());
     setSettings(storageService.getSettings());
     syncScaleState();
+    const stopWall = scaleService.requestScaleWallPolling();
     const scaleUnsub = scaleService.subscribe((s) => setScaleStatus(s));
     // Live cross-workstation sync: scale edits made elsewhere (or journal
     // events recorded on other stations) appear here without a refresh.
@@ -103,6 +104,7 @@ export default function DashboardPage() {
     }));
     const clock = window.setInterval(() => setNow(new Date()), 60_000);
     return () => {
+      stopWall();
       scaleUnsub();
       settingsUnsub();
       eventsUnsub();

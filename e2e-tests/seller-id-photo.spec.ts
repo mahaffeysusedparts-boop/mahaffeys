@@ -29,6 +29,8 @@ for (const savedPhoto of [true, false]) {
         updatedPhoto = input.idPhotoUrl;
         customer = { ...customer, ...input };
         response = customer;
+      } else if (path === '/api/customers/photo-seller') {
+        response = customer;
       } else if (path === '/api/uploads' && route.request().method() === 'POST') response = { id: 'seller-id', url: '/api/uploads/seller-id' };
       else if (path === '/api/uploads/seller-id') {
         await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="120" height="80" fill="#2563eb"/></svg>' });
@@ -45,13 +47,21 @@ for (const savedPhoto of [true, false]) {
           await route.fulfill({ json: savedTicket });
           return;
         }
+        if (command.action === 'UPDATE_SELLER') {
+          savedTicket = { ...savedTicket, customerPhone: command.seller.phone, customerAddress: command.seller.address, customerIdNumber: command.seller.idNumber, vehicleLicensePlate: command.seller.plate, complianceCaptures: command.seller.captures, buying: { ...savedTicket.buying, revision: savedTicket.buying.revision + 1 } };
+          await route.fulfill({ json: savedTicket });
+          return;
+        }
         expect(command.action).toBe('CREATE');
         updatedPhoto = command.sellerProfile.input.idPhotoUrl;
         customer = { ...customer, ...command.sellerProfile.input };
-        savedTicket = { ...command.ticket, buying: { version: 1, revision: 1, stage: 'DRAFT' } };
+        savedTicket = { ...command.ticket, customerId: customer.id, buying: { version: 1, revision: 1, stage: 'DRAFT' } };
         response = savedTicket;
       }
       await route.fulfill({ json: response });
+    });
+    await page.addInitScript(() => {
+      indexedDB.deleteDatabase('mahaffeys-intake-drafts');
     });
     await page.goto('/intake');
     await page.getByText('New scrap load', { exact: true }).click();
@@ -60,15 +70,15 @@ for (const savedPhoto of [true, false]) {
     await page.getByRole('button', { name: 'Open Photo Compliance Studio', exact: true }).click();
     const studio = page.getByRole('dialog');
     if (!savedPhoto) {
-      await studio.getByRole('button', { name: 'Upload Image File', exact: true }).click();
+      await studio.getByRole('button', { name: 'Upload Image or PDF', exact: true }).click();
       await studio.getByTestId('compliance-photo-upload').setInputFiles({ name: 'seller-id.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="120" height="80" fill="#2563eb"/></svg>') });
     }
     await expect(studio.getByRole('img', { name: 'ID Scan', exact: true })).toBeVisible();
     await studio.getByRole('button', { name: 'Save Suite & Transfer to Intake', exact: true }).click();
     await expect(studio).not.toBeVisible();
     await expect(page.getByRole('img', { name: 'ID / License', exact: true })).toHaveAttribute('src', '/api/uploads/seller-id');
-    await page.getByRole('button', { name: 'Save Intake & Continue to Scale', exact: true }).click();
-    await expect(page.getByText('Customer profile updated', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Continue to Scale', exact: true }).click();
+    await expect(page.getByText(savedPhoto ? 'Seller attached to this load' : 'Customer profile updated', { exact: true })).toBeVisible();
     await expect.poll(() => savedTicket?.complianceCaptures?.idPhotoUrl).toBe('/api/uploads/seller-id');
     expect(savedTicket.customerId).toBe(customer.id);
     expect(updatedPhoto).toBe('/api/uploads/seller-id');

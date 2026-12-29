@@ -3,6 +3,7 @@ import { applyScaleOffsets, fromPounds, toPounds } from '@/utils/scaleOffsets';
 import { diagnosticLogger } from './diagnosticLogger';
 import { captureShedPhoto } from './scaleEvidenceCapture';
 import { storageService } from './storageService';
+import { isWorkstationIdle, noteScaleWeightChange, subscribeWorkstationIdle } from './workstationIdle';
 
 type ScaleListener = (status: ScaleStatus) => void;
 
@@ -67,6 +68,15 @@ class ScaleService {
 
   private listeners = new Set<ScaleListener>();
   private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private liveConsumers = 0;
+  private wallConsumers = 0;
+  private lastOtherScalePollAt = 0;
+  private lastNotified: ScaleStatus | null = null;
+  private readonly LIVE_POLL_MS = 500;
+  private readonly IDLE_LIVE_POLL_MS = 2000;
+  private readonly BACKGROUND_POLL_MS = 5000;
+  private readonly HIDDEN_POLL_MS = 15000;
+  private lastMeaningfulGrossLbs: number | null = null;
   private requestInFlight = false;
   private circuitBreaker: CircuitBreaker = {
     state: 'CLOSED',
@@ -93,9 +103,52 @@ class ScaleService {
   constructor() {
     this.loadScales();
     this.startWatchdog();
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => this.restartPollTimer(true));
+    }
+    if (typeof window !== 'undefined') {
+      subscribeWorkstationIdle(() => this.restartPollTimer(true));
+    }
     // Start polling immediately — the Navbar HUD and journal depend on it even
     // before any scale-aware UI subscribes.
     this.connectServer();
+  }
+
+  public requestLivePolling(): () => void {
+    this.liveConsumers += 1;
+    this.restartPollTimer(true);
+    return () => {
+      this.liveConsumers = Math.max(0, this.liveConsumers - 1);
+      this.restartPollTimer();
+    };
+  }
+
+  public requestScaleWallPolling(): () => void {
+    this.wallConsumers += 1;
+    this.restartPollTimer(true);
+    return () => {
+      this.wallConsumers = Math.max(0, this.wallConsumers - 1);
+      this.restartPollTimer();
+    };
+  }
+
+  private pageHidden(): boolean {
+    return typeof document !== 'undefined' && document.visibilityState === 'hidden';
+  }
+
+  private pollIntervalMs(): number {
+    if (this.pageHidden()) return this.HIDDEN_POLL_MS;
+    if (this.liveConsumers > 0) return isWorkstationIdle() ? this.IDLE_LIVE_POLL_MS : this.LIVE_POLL_MS;
+    return this.BACKGROUND_POLL_MS;
+  }
+
+  private restartPollTimer(immediate = false): void {
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = null;
+    }
+    this.pollTimer = setInterval(() => void this.pollServer(), this.pollIntervalMs());
+    if (immediate) void this.pollServer();
   }
 
   private loadScales() {
@@ -294,9 +347,7 @@ class ScaleService {
 
   public connectServer() {
     void this.pollServer();
-    if (!this.pollTimer) {
-      this.pollTimer = setInterval(() => void this.pollServer(), 500);
-    }
+    if (!this.pollTimer) this.restartPollTimer();
   }
 
   public setZero() {
@@ -359,7 +410,11 @@ class ScaleService {
       await this.pollOne(null);
       return;
     }
-    await Promise.all(scales.map((scale) => this.pollOne(scale)));
+    const current = scales.find((scale) => scale.id === this.currentScaleId) ?? scales[0];
+    const pollOthers = !this.pageHidden() && (this.wallConsumers > 0 || Date.now() - this.lastOtherScalePollAt >= this.BACKGROUND_POLL_MS);
+    if (pollOthers) this.lastOtherScalePollAt = Date.now();
+    const targets = pollOthers ? scales : [current];
+    await Promise.all(targets.map((scale) => this.pollOne(scale)));
   }
 
   private async pollOne(scale: ScaleConfig | null) {
@@ -389,6 +444,10 @@ class ScaleService {
       const grossLbs = toPounds(serverStatus.isStable ? serverStatus.weight : serverStatus.weight, serverStatus.unit);
       this.evaluateJournalEvent(scale, grossLbs, serverStatus.isStable && fresh, serverStatus.connected && fresh);
       if ((scale?.id ?? null) !== this.currentScaleId) return;
+      if (this.lastMeaningfulGrossLbs === null || Math.abs(grossLbs - this.lastMeaningfulGrossLbs) >= 10) {
+        this.lastMeaningfulGrossLbs = grossLbs;
+        noteScaleWeightChange();
+      }
       if (serverStatus.unit !== this.displayUnit) this.noiseFilterWindow = [];
       this.lastPollConfirmedAt = Date.now();
       this.circuitBreaker = { ...this.circuitBreaker, state: 'CLOSED', failureCount: 0, cooldownMs: 1000 };
@@ -468,6 +527,7 @@ class ScaleService {
       circuitBreakerState: this.circuitBreaker.state,
     });
 
+    if (this.reconnectTimer) return;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       void this.pollServer();
@@ -619,6 +679,21 @@ class ScaleService {
 
   private notify() {
     const status = this.getStatus();
+    const previous = this.lastNotified;
+    if (previous
+      && previous.weight === status.weight
+      && previous.grossWeight === status.grossWeight
+      && previous.netWeight === status.netWeight
+      && previous.tareWeight === status.tareWeight
+      && previous.connected === status.connected
+      && previous.isStable === status.isStable
+      && previous.stale === status.stale
+      && previous.unit === status.unit
+      && previous.isZero === status.isZero
+      && previous.errorMessage === status.errorMessage) {
+      return;
+    }
+    this.lastNotified = status;
     this.listeners.forEach((listener) => listener(status));
   }
 }

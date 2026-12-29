@@ -24,6 +24,6 @@ export function IntakeModeSelector({ onEntry, queueCount, queueState }: {
 export function IntakeWorkspaceNavigation({ onEntry, current, disabled }: { onEntry: (entry: IntakeEntry) => void; current: IntakeEntry; disabled: boolean }) {
   return <nav aria-label="Intake workspaces" className="flex flex-wrap gap-2 rounded-2xl border border-slate-700 bg-slate-900 p-3">
     {([['HOME', 'Intake home'], ['COLLECT', 'New scrap load'], ['SCALE', 'Open scale queue'], ['VEHICLE', 'New vehicle']] as const).map(([entry, label]) => <Button key={entry} disabled={disabled} onClick={() => onEntry(entry)} aria-current={current === entry ? 'page' : undefined} variant="outline" className={`min-h-11 rounded-xl border-slate-700 ${current === entry ? 'bg-teal-900 text-teal-100' : 'bg-slate-950 text-slate-100'} hover:bg-slate-800 focus-visible:ring-sky-300`}>{label}</Button>)}
-    {disabled && <p role="status" className="w-full text-xs text-amber-200">Resolve recovery, unsaved seller corrections, or the current operation before switching. Drafts remain on this desk.</p>}
+    {disabled && <p role="status" className="w-full text-xs text-amber-200">Finish the current recovery or wait for seller details to be kept before switching. Drafts remain on this desk.</p>}
   </nav>;
 }

@@ -23,7 +23,7 @@ export function assessScrapEvidence(evidence: SellerEvidence, requirements: Inta
   if (!evidence.customerName?.trim()) add('name', 'Seller name', options.collection ? 'collection-seller-name' : 'scale-seller-editor', true);
   if (!evidence.customerPhone?.trim()) add('phone', 'Phone', `${prefix}-phone`, !!requirements?.requirePhone);
   if (!evidence.customerAddress?.trim()) add('address', 'Address', options.collection ? 'seller-address' : 'scale-seller-address', !!requirements?.requireAddress, !options.collection && options.addressVerified !== true);
-  if (options.identity !== true) add('identity', options.identity === false ? 'ID details' : 'ID details need verification', options.collection ? 'collection-id' : 'scale-seller-id', !!requirements?.requireSellerId, options.identity === undefined);
+  if (options.identity !== true) add('identity', 'ID details', options.collection ? 'collection-id' : 'scale-seller-id', !!requirements?.requireSellerId, options.identity === undefined);
   if (!evidence.vehicleLicensePlate?.trim()) add('plate', 'Plate', `${prefix}-plate`, !!requirements?.requireVehiclePlate);
   for (const field of INTAKE_PHOTO_FIELDS) if (!evidence.complianceCaptures?.[field]) add(field, PHOTO_LABELS[field], `${prefix}-photos`, !!requirements?.requirePhotos);
   const attention = issues.filter(issue => issue.required || issue.unknown);
@@ -75,7 +75,7 @@ export function scrapIntakeProgress(input: ScrapProgressInput) {
   let nextAction = 'Choose weighing type at the scale desk.';
   let nextTarget = 'scale-weighing';
   if (input.collection) {
-    nextAction = input.evidence.customerName?.trim() ? 'Save this intake and hand off to the scale. Missing completion evidence may be corrected later.' : 'Enter the seller name to start this load.';
+    nextAction = input.evidence.customerName?.trim() ? 'Continue to Scale. Missing completion evidence may be finished later.' : 'Enter the seller name to start this load.';
     nextTarget = input.evidence.customerName?.trim() ? 'collection-handoff' : 'collection-seller-name';
   } else if (mode === 'SPLIT_GROUPS') {
     nextAction = 'Split-group commercial completion is disabled. Choose a supported weighing type.';

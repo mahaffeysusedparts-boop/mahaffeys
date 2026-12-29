@@ -3,7 +3,7 @@ import { MAX_ACTIVE_INTAKES } from '@/utils/intakeQueue';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useIntakeDraft } from '@/hooks/useIntakeDraft';
 import { DraftRecoveryBanner } from './DraftRecoveryBanner';
-import { ScaleSellerEditor } from './ScaleSellerEditor';
+import { ScaleSellerEditor, type ScaleSellerEditorHandle } from './ScaleSellerEditor';
 import { goToIntakeField } from './IntakeFieldGuidance';
 import { MetalGrade, ScaleStatus, ScrapTicketLine, Ticket, WeightTransaction, ScaleConfig, ScaleWeighingMode } from '@/types/scrap';
 import { scaleService } from '@/services/scaleService';
@@ -180,6 +180,8 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
   }, [activeTicketId]);
   const [reviewConfirmed, setReviewConfirmed] = useState(false);
   const [sellerDirty, setSellerDirty] = useState(false);
+  const sellerEditorRef = useRef<ScaleSellerEditorHandle>(null);
+  const [switchBlockReason, setSwitchBlockReason] = useState('');
   const [paymentInput,setPaymentInput] = useState(initialBuyingPayment);
   const eligibility = useBuyingPaymentEligibility(activeTicket);
   const paymentAllowed = canRecordBuyingPayment(authService.getCurrentUser());
@@ -215,6 +217,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
   }, !!activeTicket && (!!manualWeight || !!singleManualWeight || !!singleManualTare || singleTareMode !== 'NONE' || selectedMetalId !== (metals[0]?.id ?? '') || !!deductionPercent || !!deductionReason || !!paymentInput.reference || !!paymentInput.permitReference || !!paymentInput.documentationReference || notes !== (activeTicket.notes?.startsWith('Seller info') ? '' : activeTicket.notes ?? '')));
 
   useEffect(() => {
+    const stopLive = scaleService.requestLivePolling();
     const unsub = scaleService.subscribe((s) => {
       setScale(s);
       setScales(scaleService.getScales());
@@ -222,7 +225,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
     });
     setScales(scaleService.getScales());
     setCurrentScaleId(scaleService.getCurrentScaleId());
-    return unsub;
+    return () => { unsub(); stopLive(); };
   }, []);
 
   const activeScale = scales.find((s) => s.id === currentScaleId) ?? null;
@@ -416,7 +419,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
       const saved = await scrapBuyingService.updateSeller(activeTicket, seller);
       if (activeIdentity.current !== saved.id) return false;
       setActiveTicket(saved); refreshQueue(); setSaveState('SAVED'); setReviewConfirmed(false);
-      toast.success('Seller details and ticket corrected together');
+      toast.success('Seller details kept with this load');
       return true;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Seller correction was not confirmed';
@@ -931,7 +934,22 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
 
   // ---- Queue ------------------------------------------------------------------
   const navigationBlocked = busyRef.current || saveState === 'PENDING' || operationLoading || !!pendingOperation || draft.loading || !!draft.recovery || !!draft.error || sellerDirty || !!pendingUnstable || !!pendingScaleSwitch || !!correctionTarget;
-  const beforeLeave = async () => !navigationBlocked && await draft.flush();
+  const flushSeller = async () => {
+    if (!sellerDirty) return true;
+    return await sellerEditorRef.current?.flush() ?? false;
+  };
+  const beforeLeave = async () => {
+    if (!await flushSeller()) {
+      setSwitchBlockReason('Seller details could not be kept. Stay on this load and retry.');
+      return false;
+    }
+    if (busyRef.current || saveState === 'PENDING' || operationLoading || !!pendingOperation || draft.loading || !!draft.recovery || !!draft.error || !!pendingUnstable || !!pendingScaleSwitch || !!correctionTarget) {
+      setSwitchBlockReason('Finish the current recovery or wait for the current operation before switching.');
+      return false;
+    }
+    setSwitchBlockReason('');
+    return await draft.flush();
+  };
   const handleSwitch = async (ticket: Ticket) => {
     if (ticket.id === activeTicket?.id) return;
     if (!await beforeLeave()) return;
@@ -968,7 +986,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
 
   const handleComplete = async () => {
     if (!activeTicket || !canEdit() || busyRef.current || !paymentAllowed) return;
-    if (sellerDirty || draft.loading || draft.recovery) { goToIntakeField('scale-seller-editor'); return; }
+    if (!await flushSeller() || draft.loading || draft.recovery) { goToIntakeField('scale-seller-editor'); return; }
     if (!requirements.data || requirements.isError || (requirements.data.requireExplicitReview && !reviewConfirmed) || singleCapture || activeTicket.scaleGrossInWeight != null || hasOpenSplit(activeTicket.pendingSplitWeigh) || lines.length === 0) {
       toast.error('Complete every weighing cycle and satisfy the selected intake safeguards first'); return;
     }
@@ -1325,14 +1343,15 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
                 onClick={handleSwitchAway}
                 className="gap-1.5 border-slate-700 bg-slate-950 text-xs text-slate-300 hover:bg-slate-800 hover:text-white"
               >
-                <Layers className="h-3.5 w-3.5" /> Save &amp; Switch Transaction
+                <Layers className="h-3.5 w-3.5" /> Switch transaction
               </Button>
             </div>
+            {switchBlockReason && <p role="alert" className="w-full text-xs text-amber-200">{switchBlockReason}</p>}
           </div>
 
-          {remoteConflict && <div role="alert" className="rounded-xl border border-amber-500 bg-amber-950 p-4 text-sm text-amber-100">This ticket changed or closed remotely. Your review is preserved, but writes are blocked. Use Save &amp; Switch Transaction to return to the queue.</div>}
+          {remoteConflict && <div role="alert" className="rounded-xl border border-amber-500 bg-amber-950 p-4 text-sm text-amber-100">This ticket changed or closed remotely. Your review is preserved, but writes are blocked. Use Switch transaction to return to the queue.</div>}
           <IntakeProgressStrip input={{ ticket: activeTicket, evidence: { ...activeTicket, customerAddress: activeTicket.customerAddress || (!sellerProfile.isError && !sellerProfile.isStale ? sellerProfile.data?.address : undefined) }, requirements: requirements.data, verified: saveState === 'SAVED' && !remoteConflict && !requirements.isError && !requirements.isStale && queueVerified, identity: savedIdentity, addressVerified: !!sellerProfile.data && !sellerProfile.isError && !sellerProfile.isStale, mode: selectedWeighingType, inspection: binQuery.isError || binQuery.isPending || Date.now() - binQuery.dataUpdatedAt > 5000 ? 'unverified' : binReview ? 'complete' : 'pending', inspectionAcknowledged: missingBinAcknowledged, reviewed: reviewConfirmed, paymentVerified: !!eligibility.data && !eligibility.isError && !eligibility.isFetching, paymentIssues: [...(eligibility.data?.reasons.map(reason => reason.message) ?? []), ...(paymentInput.method === 'Check' && !paymentInput.reference.trim() ? ['Enter the actual issued check number'] : []), ...(eligibility.data?.permitRequired && !paymentInput.permitReference.trim() ? ['Enter the required permit reference'] : []), ...(eligibility.data?.documentationRequired && !paymentInput.documentationReference.trim() ? ['Enter the required documentation reference'] : [])], unsaved: sellerDirty || notes.trim() !== (activeTicket.notes ?? '').trim(), saveFailed: saveState === 'ERROR' || !!pendingOperation }}/>
-          <fieldset disabled={remoteConflict || saveState === 'PENDING'} className="contents"><ScaleSellerEditor key={activeTicket.id} ticket={activeTicket} requirements={requirements.data} onSave={saveSeller} onDirtyChange={setSellerDirty}/></fieldset>
+          <fieldset disabled={remoteConflict || saveState === 'PENDING'} className="contents"><ScaleSellerEditor key={activeTicket.id} ref={sellerEditorRef} ticket={activeTicket} requirements={requirements.data} onSave={saveSeller} onDirtyChange={setSellerDirty}/></fieldset>
           <div id="scale-weighing" tabIndex={-1} className="scroll-mt-6"><WeighingTypeSelector value={selectedWeighingType} scale={activeScale}
             locked={remoteConflict || singleCapture !== null || activeTicket.scaleGrossInWeight != null} onSelect={selectWeighingType} /></div>
           {selectedWeighingType && !modeCompatible && <p role="alert" className="rounded-xl border border-amber-500/60 bg-amber-950 p-3 text-sm text-amber-100">Selected mode is incompatible with this scale. Select a compatible scale; existing readings have not been changed.</p>}
@@ -1819,7 +1838,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
               <p className="rounded-xl border border-emerald-700 bg-emerald-950 p-3 text-xs text-emerald-100">By completing, you confirm the cash was handed over or the check was issued. The purchase and payment are saved together, and both receipt copies say PAID.</p>
               <div className="grid gap-3">
                 <p className="text-sm text-slate-200">If payment is unavailable, check “What is stopping completion?” above. Each item tells you what to fix.</p>
-                <Button aria-describedby="scale-completion-guidance" onClick={handleComplete} disabled={sellerDirty || !paymentAllowed || eligibility.isError || !buyingPaymentReady(eligibility.data,paymentInput) || (requirements.data?.requireExplicitReview !== false && !reviewConfirmed) || !requirements.data || requirements.isError || !lines.length || !!singleCapture || activeTicket.scaleGrossInWeight != null || hasOpenSplit(activeTicket.pendingSplitWeigh) || remoteConflict || saveState === 'PENDING'} className="h-auto min-h-12 whitespace-normal rounded-xl bg-emerald-600 px-3 py-3 font-bold text-white hover:bg-emerald-500">Complete &amp; Record Payment</Button>
+                <Button aria-describedby="scale-completion-guidance" onClick={handleComplete} disabled={!paymentAllowed || eligibility.isError || !buyingPaymentReady(eligibility.data,paymentInput) || (requirements.data?.requireExplicitReview !== false && !reviewConfirmed) || !requirements.data || requirements.isError || !lines.length || !!singleCapture || activeTicket.scaleGrossInWeight != null || hasOpenSplit(activeTicket.pendingSplitWeigh) || remoteConflict || saveState === 'PENDING'} className="h-auto min-h-12 whitespace-normal rounded-xl bg-emerald-600 px-3 py-3 font-bold text-white hover:bg-emerald-500">Complete &amp; Record Payment</Button>
               </div>
             </div>
           </div>

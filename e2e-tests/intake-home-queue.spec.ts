@@ -23,7 +23,14 @@ async function syntheticApi(page: Page, tickets: Ticket[]) {
     else if (path === '/api/scrap-buying/eligibility') response = { allowedMethods: [], reasons: [], permitRequired: false, documentationRequired: false };
     else if (path === '/api/scrap-buying/commands') {
       const command = route.request().postDataJSON(); commands.push(command.action);
-      expect(command.action).toBe('ADOPT'); response = tickets.find(ticket => ticket.id === command.id);
+      if (command.action === 'UPDATE_SELLER') {
+        const current = tickets.find(ticket => ticket.id === command.id)!;
+        response = { ...current, customerPhone: command.seller.phone, customerAddress: command.seller.address, customerIdNumber: command.seller.idNumber, vehicleLicensePlate: command.seller.plate, complianceCaptures: command.seller.captures, buying: { ...current.buying!, revision: current.buying!.revision + 1 } };
+      } else {
+        expect(command.action).toBe('ADOPT'); response = tickets.find(ticket => ticket.id === command.id);
+      }
+    } else if (path === '/api/customers/lookup') {
+      response = { customers: [] };
     } else if (path.startsWith('/api/customers/')) {
       profileRequests.push(path); response = { id: 'PROFILE', fullName: 'Seller', idType: 'Driver License', idState: 'SC', idNumber: 'ID', address: 'Street' };
     } else if (path === '/api/printers') response = [];
@@ -132,14 +139,10 @@ test('Weighing keeps complete seller details tucked away and required correction
   await seller.getByLabel('Seller phone', { exact: true }).fill('');
   await expect(seller.getByText('Seller phone is required.', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Complete & Record Payment', exact: true })).toBeDisabled();
-  await seller.locator('summary').click();
-  const strip = page.getByRole('region', { name: 'Scrap next steps' });
-  await strip.locator('summary').filter({ hasText: 'Completion blockers / verification' }).click();
-  await strip.getByRole('button', { name: 'Unsaved corrections / inputs — saved evidence has not changed', exact: true }).click();
-  await expect(seller.getByLabel('Seller phone', { exact: true })).toBeVisible();
+  await expect(seller.getByText('Seller details kept with this load.', { exact: true })).toBeVisible();
   const completion = page.getByRole('region', { name: 'Payment completion guidance' });
-  await expect(completion.getByText('Save the seller corrections before completing.', { exact: true })).toBeVisible();
-  await completion.getByRole('listitem').filter({ hasText: 'Save the seller corrections before completing.' }).getByRole('button', { name: 'Take me there' }).click();
+  await expect(completion.getByText('Phone — correct and save before completion.', { exact: true })).toBeVisible();
+  await completion.getByRole('listitem').filter({ hasText: 'Phone — correct and save before completion.' }).getByRole('button', { name: 'Take me there' }).click();
   await expect(seller.getByLabel('Seller phone', { exact: true })).toBeFocused();
 });
 
@@ -154,7 +157,7 @@ test('Staff can identify and fix saving blockers without losing optional inputs'
   await guidance.getByRole('button', { name: 'Take me there', exact: true }).click();
   await expect(page.getByLabel('Seller Name *', { exact: true })).toBeFocused();
   await page.getByLabel('Seller Name *', { exact: true }).fill('Snag Test Seller');
-  await expect(guidance.getByText('Ready to save and continue to scale.', { exact: false })).toBeVisible();
+  await expect(guidance.getByText('Ready to continue to scale.', { exact: false })).toBeVisible();
   await page.locator('summary').filter({ hasText: 'Optional seller details & notes' }).click();
   await page.getByLabel('Driver License / ID #', { exact: true }).fill('TEST-ID-42');
   await page.getByLabel('Intake Notes', { exact: true }).fill('Keep these notes');
@@ -168,7 +171,7 @@ test('Staff can identify and fix saving blockers without losing optional inputs'
   await expect(guidance.getByRole('heading', { name: 'Before you can continue to scale' })).toHaveCount(0);
   await expect(page.getByLabel('Driver License / ID #', { exact: true })).toHaveValue('TEST-ID-42');
   await expect(page.getByLabel('Intake Notes', { exact: true })).toHaveValue('Keep these notes');
-  await expect(page.getByRole('button', { name: 'Save Intake & Continue to Scale', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Continue to Scale', exact: true })).toBeEnabled();
   expect(api.commands).toEqual([]);
 });
 
@@ -180,7 +183,7 @@ test('A full queue explains the stop and lets staff open the queue with their dr
   await page.getByPlaceholder('e.g. Marcus Vance').fill('Waiting Seller');
   const guidance = page.getByRole('region', { name: 'Continue to scale guidance' });
   await expect(guidance.getByText('The intake queue is full. Complete or void an open intake first.', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Save Intake & Continue to Scale', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Continue to Scale', exact: true })).toBeDisabled();
   await guidance.getByRole('button', { name: 'Take me there', exact: true }).click();
   const queueButton = page.locator('#collection-capacity').getByRole('button', { name: 'Open scale queue', exact: true });
   await expect(queueButton).toBeFocused();

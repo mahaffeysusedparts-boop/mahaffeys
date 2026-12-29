@@ -26,15 +26,32 @@ const US_STATES = [
 ];
 
 let workerPromise: Promise<Tesseract.Worker> | null = null;
+let workerIdleTimer: ReturnType<typeof setTimeout> | null = null;
+const WORKER_IDLE_MS = 60_000;
+
+async function releaseWorker() {
+  const pending = workerPromise;
+  workerPromise = null;
+  if (!pending) return;
+  try { await (await pending).terminate(); } catch { /* already gone */ }
+}
+
+function scheduleWorkerRelease() {
+  if (workerIdleTimer) clearTimeout(workerIdleTimer);
+  workerIdleTimer = setTimeout(() => { workerIdleTimer = null; void releaseWorker(); }, WORKER_IDLE_MS);
+}
 
 async function getWorker(): Promise<Tesseract.Worker> {
+  if (workerIdleTimer) { clearTimeout(workerIdleTimer); workerIdleTimer = null; }
   if (!workerPromise) {
     workerPromise = (async () => {
       const worker = await createWorker("eng");
       return worker;
     })().catch(error => { workerPromise = null; throw error; });
   }
-  return workerPromise;
+  const worker = await workerPromise;
+  scheduleWorkerRelease();
+  return worker;
 }
 
 /**

@@ -30,10 +30,11 @@ export const LiveScaleGauge: React.FC<LiveScaleGaugeProps> = ({
   const [heldWeight, setHeldWeight] = useState<number | null>(null);
 
   useEffect(() => {
+    const stopLive = scaleService.requestLivePolling();
     const unsubscribe = scaleService.subscribe((status) => {
       setScale(status);
     });
-    return () => unsubscribe();
+    return () => { unsubscribe(); stopLive(); };
   }, []);
 
   const handleZero = () => {

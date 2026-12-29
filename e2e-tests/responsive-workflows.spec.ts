@@ -92,7 +92,7 @@ for (const size of sizes) {
     await noPageOverflow(page);
     await page.getByRole('heading', { name: 'New scrap load', exact: true }).click();
     await expect(shortcuts).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Continue to scale guidance' }).getByText('Ready to save and continue to scale.', { exact: false })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Continue to scale guidance' }).getByText('Ready to continue to scale.', { exact: false })).toBeVisible();
     await page.locator('summary').filter({ hasText: 'Switch workspace' }).click();
     await page.getByRole('navigation', { name: 'Intake workspaces' }).getByRole('button', { name: 'Open scale queue', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Weigh & pay', exact: true })).toBeVisible();

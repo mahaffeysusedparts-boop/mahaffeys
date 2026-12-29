@@ -37,7 +37,11 @@ export function WeightOnlyDesk({ onSaved }: { onSaved: (ticket: WeightTicketDocu
   const [tareStages, setTareStages] = useState<SplitStage[] | null>(null);
   const [manual, setManual] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => scaleService.subscribe(setScale), []);
+  useEffect(() => {
+    const stopLive = scaleService.requestLivePolling();
+    const unsubscribe = scaleService.subscribe(setScale);
+    return () => { unsubscribe(); stopLive(); };
+  }, []);
   const live = Number.isFinite(scale.grossWeight) && scale.grossWeight >= 0 ? normalizeWeight(scale.grossWeight, scale.unit) : 0;
   const setField = (key: keyof typeof fields, value: string) => setFields((current) => ({ ...current, [key]: value }));
 

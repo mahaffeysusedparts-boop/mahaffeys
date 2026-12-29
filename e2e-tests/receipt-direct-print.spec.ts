@@ -133,15 +133,26 @@ for (const { missingPhoto, savedProfile } of [
       await rendered.close();
       if (savedProfile) {
         await page.evaluate(() => {
+          const original = HTMLIFrameElement.prototype;
+          void original;
           window.print = () => {
-            document.documentElement.dataset.printedPhotos = JSON.stringify(Array.from(document.querySelectorAll<HTMLImageElement>('.printable-receipt-container img')).map(image => ({ src: image.src, width: image.naturalWidth })));
+            document.documentElement.dataset.printedPhotos = 'main-window';
           };
         });
         await receipt.getByRole('button', { name: 'Print Both Copies', exact: true }).click();
-        await expect.poll(() => page.evaluate(() => document.documentElement.dataset.printedPhotos || '')).not.toBe('');
-        const browserPhotos = await page.evaluate(() => JSON.parse(document.documentElement.dataset.printedPhotos!)) as { src: string; width: number }[];
+        const printFramePhotos = async () => {
+          for (const frame of page.frames()) {
+            if (frame === page.mainFrame()) continue;
+            const photos = await frame.evaluate(() => Array.from(document.querySelectorAll('img')).map(image => ({ src: (image as HTMLImageElement).src, width: (image as HTMLImageElement).naturalWidth }))).catch(() => []);
+            if (photos.length) return photos;
+          }
+          return [];
+        };
+        await expect.poll(async () => (await printFramePhotos()).length).toBe(10);
+        const browserPhotos = await printFramePhotos();
         expect(browserPhotos).toHaveLength(10);
         expect(browserPhotos.every(image => image.src.startsWith('data:image/jpeg;base64,') && image.width > 0)).toBe(true);
+        await expect(receipt.getByRole('img', { name: 'ID SCAN', exact: true }).first()).toHaveAttribute('src', '/api/uploads/id');
         await expect(receipt.getByRole('button', { name: 'Print Both Copies', exact: true })).toBeEnabled();
       }
       await expect(receipt.getByRole('img', { name: 'ID SCAN', exact: true }).first()).toHaveAttribute('src', '/api/uploads/id');
