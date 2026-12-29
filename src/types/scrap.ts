@@ -636,6 +636,8 @@ export interface YardSettings {
   rolePageAccess?: Partial<Record<UserRole, string[]>>;
   /** Print a yard office copy with every weight ticket. The saved ticket is kept either way. Defaults on. */
   printWeightTicketYardCopy?: boolean;
+  /** Normalized crop used when receipts zoom H-Shed scale photos. Saved uploads stay full-frame. */
+  scaleReceiptCrop?: { x: number; y: number; width: number; height: number };
 }
 
 export type ShipmentStatus = 'STAGED' | 'IN_TRANSIT' | 'DELIVERED' | 'SETTLED' | 'DISCREPANCY' | 'VOIDED';

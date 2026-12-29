@@ -34,6 +34,7 @@ export default defineHandler(async (event) => {
       "Content-Disposition": `inline; filename="${safeFileName}"`,
       "Cache-Control": "private, max-age=31536000, immutable",
       "X-Content-Type-Options": "nosniff",
+      "X-Upload-Filename": safeFileName,
     },
   });
 });
