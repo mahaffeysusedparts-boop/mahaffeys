@@ -32,7 +32,9 @@ class CameraPipeline:
         self.frame_reader = frame_reader
         self.tracker = IouTracker(max_distance=float(counter.get("trackerMaxDistance", 0.12)))
         self.line_counter = LineCounter(counter)
-        self.guard = CrossingGuard()
+        self.guard = CrossingGuard(radius=float(counter.get("duplicateRadius", 0.045)))
+        recent = store.recent_crossings(counter["id"])
+        self.reconnect_guard_until = time.monotonic() + self.guard.window_seconds if recent else 0.0
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
@@ -55,6 +57,7 @@ class CameraPipeline:
             self.shared = shared
             self.line_counter = LineCounter(counter)
             self.tracker.max_distance = float(counter.get("trackerMaxDistance", 0.12))
+            self.guard.radius = float(counter.get("duplicateRadius", 0.045))
 
     def snapshot(self) -> dict:
         date = business_date(self.shared["timezone"])
@@ -122,6 +125,7 @@ class CameraPipeline:
                 self.reconnects += 1
                 self.tracker.reset()
                 self.warmup_left = 10
+                self.reconnect_guard_until = time.monotonic() + self.guard.window_seconds
                 date = business_date(shared["timezone"])
                 if is_open(shared["hours"], shared["timezone"]):
                     self.store.open_gap(counter["id"], date, reason)
@@ -140,14 +144,19 @@ class CameraPipeline:
             return
         events = self.line_counter.update(tracks)
         recent = self.store.recent_crossings(self.counter_config["id"])
+        guarding = time.monotonic() < self.reconnect_guard_until
         for event in events:
-            if self.guard.is_duplicate(recent, event["direction"], event["foot"]):
-                continue
+            if guarding:
+                matched = self.guard.consume_duplicate(recent, event["direction"], event["foot"])
+                if matched is not None:
+                    self.store.consume_crossing(self.counter_config["id"], matched)
+                    continue
             self.store.add_count(self.counter_config["id"], date, event["direction"])
             remembered = {
                 "direction": event["direction"],
                 "foot": event["foot"],
                 "at": datetime.now(timezone.utc).isoformat(),
+                "consumed": False,
             }
             self.store.remember_crossing(self.counter_config["id"], remembered)
             recent.append(remembered)

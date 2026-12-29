@@ -66,6 +66,15 @@ class CountStore:
         with self._lock:
             return json.loads(json.dumps(self._data.get("recent", {}).get(counter_id, [])))
 
+    def consume_crossing(self, counter_id: str, event: dict) -> None:
+        with self._lock:
+            recent = self._data.setdefault("recent", {}).setdefault(counter_id, [])
+            for item in recent:
+                if item.get("at") == event.get("at") and item.get("foot") == event.get("foot") and item.get("direction") == event.get("direction"):
+                    item["consumed"] = True
+                    break
+            self._save()
+
     def _ensure_day(self, counter_id: str, date: str) -> dict:
         counters = self._data.setdefault("days", {}).setdefault(counter_id, {})
         if date not in counters:

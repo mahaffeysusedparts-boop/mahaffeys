@@ -25,6 +25,7 @@
       "hysteresis": 0.025,
       "minTravel": 0.06,
       "minSideFrames": 3,
+      "duplicateRadius": 0.045,
       "line": { "x1": 0.68, "y1": 0.64, "x2": 0.74, "y2": 0.78 },
       "zone": [
         [0.52, 0.50],
@@ -60,6 +61,7 @@
       "minTravel": 0.028,
       "minSideFrames": 3,
       "trackerMaxDistance": 0.03,
+      "duplicateRadius": 0.018,
       "fullResolution": true,
       "detectCrop": { "x1": 0.38, "y1": 0.18, "x2": 0.68, "y2": 0.46 },
       "line": { "x1": 0.445, "y1": 0.298, "x2": 0.595, "y2": 0.292 },

@@ -25,6 +25,7 @@ export interface PeopleCounterDefinition {
   hysteresis: number;
   minTravel: number;
   minSideFrames: number;
+  duplicateRadius?: number;
   trackerMaxDistance?: number;
   fullResolution?: boolean;
   detectCrop?: PeopleCounterLine;
@@ -85,6 +86,7 @@ export const PEOPLE_COUNTER_DEFAULTS: PeopleCounterConfig = {
       hysteresis: 0.025,
       minTravel: 0.06,
       minSideFrames: 3,
+      duplicateRadius: 0.045,
       line: { x1: 0.68, y1: 0.64, x2: 0.74, y2: 0.78 },
       zone: [[0.52, 0.50], [0.67, 0.46], [0.78, 0.56], [0.785, 0.74], [0.75, 0.81], [0.63, 0.83], [0.52, 0.70]],
       exclusions: [[[0, 0.45], [0.42, 0.42], [0.48, 0.7], [0.62, 0.78], [0.62, 1], [0, 1]]],
@@ -103,6 +105,7 @@ export const PEOPLE_COUNTER_DEFAULTS: PeopleCounterConfig = {
       minTravel: 0.028,
       minSideFrames: 3,
       trackerMaxDistance: 0.03,
+      duplicateRadius: 0.018,
       fullResolution: true,
       detectCrop: { x1: 0.38, y1: 0.18, x2: 0.68, y2: 0.46 },
       line: { x1: 0.445, y1: 0.298, x2: 0.595, y2: 0.292 },

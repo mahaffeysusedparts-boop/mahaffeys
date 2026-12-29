@@ -74,7 +74,7 @@ def _merge_counter(default: dict, incoming: dict) -> dict:
     merged = deepcopy(default)
     if not incoming:
         return merged
-    for key in ("minBoxHeight", "minBoxWidth", "hysteresis", "minTravel", "trackerMaxDistance"):
+    for key in ("minBoxHeight", "minBoxWidth", "hysteresis", "minTravel", "trackerMaxDistance", "duplicateRadius"):
         if isinstance(incoming.get(key), (int, float)):
             merged[key] = float(incoming[key])
     if isinstance(incoming.get("fullResolution"), bool):

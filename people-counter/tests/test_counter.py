@@ -104,12 +104,58 @@ def test_reconnect_does_not_count_a_person_already_across_the_line():
 
 
 def test_duplicate_guard_matches_recent_crossing_after_reconnect():
-    guard = CrossingGuard()
-    recent = [{"direction": "forward", "foot": [0.76, 0.72], "at": "2026-12-28T15:00:00+00:00"}]
+    guard = CrossingGuard(radius=LOBBY["duplicateRadius"])
+    recent = [{"direction": "forward", "foot": [0.76, 0.72], "at": "2026-12-28T15:00:00+00:00", "consumed": False}]
     from datetime import datetime, timezone
     now = datetime(2026, 12, 28, 15, 0, 6, tzinfo=timezone.utc)
     assert guard.is_duplicate(recent, "forward", [0.765, 0.72], now)
+    assert recent[0]["consumed"] is True
+    assert not guard.is_duplicate(recent, "forward", [0.766, 0.721], now)
+    recent = [{"direction": "forward", "foot": [0.76, 0.72], "at": "2026-12-28T15:00:00+00:00", "consumed": False}]
     assert not guard.is_duplicate(recent, "reverse", [0.765, 0.72], now)
+
+
+def _shift_path(path, dx):
+    return [(x + dx, y) for x, y in path]
+
+
+def _walk_group(counter, paths, height=0.18, width=0.08):
+    tracker = IouTracker(max_distance=float(counter.get("trackerMaxDistance", 0.12)))
+    line = LineCounter(counter)
+    events = []
+    frames = max(len(path) for path in paths)
+    for index in range(frames):
+        detections = []
+        for path in paths:
+            x, y = path[min(index, len(path) - 1)]
+            detections.append((_box(x, y, height=height, width=width), 0.9))
+        events.extend(line.update(tracker.update(detections)))
+    return events
+
+
+def test_lobby_counts_two_and_three_people_crossing_together():
+    pair = [_lobby_doorway_path(), _shift_path(_lobby_doorway_path(), 0.03)]
+    trio = pair + [_shift_path(_lobby_doorway_path(), -0.03)]
+    assert [event["direction"] for event in _walk_group(LOBBY, pair)].count("forward") == 2
+    assert [event["direction"] for event in _walk_group(LOBBY, trio)].count("forward") == 3
+
+
+def test_scale_counts_two_and_three_people_crossing_together():
+    pair = [_scale_deck_path(), _shift_path(_scale_deck_path(), 0.03)]
+    trio = pair + [_shift_path(_scale_deck_path(), -0.03)]
+    assert [event["direction"] for event in _walk_group(SCALE, pair, height=0.045, width=0.016)].count("forward") == 2
+    assert [event["direction"] for event in _walk_group(SCALE, trio, height=0.045, width=0.016)].count("forward") == 3
+
+
+def test_people_following_a_few_seconds_apart_are_counted_separately():
+    first = _lobby_doorway_path()
+    second = [(0.58, 0.60)] * 18 + _lobby_doorway_path()
+    events = _walk_group(LOBBY, [first, second])
+    assert [event["direction"] for event in events].count("forward") == 2
+    scale_first = _scale_deck_path()
+    scale_second = [(0.52, 0.24)] * 18 + _scale_deck_path()
+    scale_events = _walk_group(SCALE, [scale_first, scale_second], height=0.045, width=0.016)
+    assert [event["direction"] for event in scale_events].count("forward") == 2
 
 
 def test_business_hours_and_sunday_closed():

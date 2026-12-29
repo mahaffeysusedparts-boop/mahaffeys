@@ -13,7 +13,7 @@ It counts people only. It does not identify anyone, store video, or use face rec
 - **Lobby (`i-lobby`)**: people walking toward the junkyard door, plus a separate return count. The default line sits on the customer floor just in front of that doorway, from `(0.68, 0.64)` to `(0.74, 0.78)`, so feet can cross it before they disappear at the threshold.
 - **Scale (`h-shed`)**: people walking along the truck-scale deck, counted separately as **Toward camera** and **Away from camera**. The default line crosses the deck from `(0.445, 0.298)` to `(0.595, 0.292)`. The zone covers the deck and a short stretch of ramp at each end. People on that deck are only about 4–5% of frame height, so the scale counter reads the full-resolution stream and detects on a crop around the deck.
 
-Staff behind the lobby counter, loitering, and line jitter are ignored. Vehicles are ignored. A camera that is down does not stop the other counter. Weigh photos still grab `h-shed` through go2rtc snapshots while the counter reads the live stream.
+Staff behind the lobby counter, loitering, and line jitter are ignored. Vehicles are ignored. People walking together or a few seconds apart are counted separately. A remembered crossing is reused only to suppress the same person being counted again right after a stream reconnect. A camera that is down does not stop the other counter. Weigh photos still grab `h-shed` through go2rtc snapshots while the counter reads the live stream.
 
 ## Turn it on
 
