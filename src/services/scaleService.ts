@@ -1,5 +1,7 @@
 import { ScaleConfig, ScaleRegistryEntry, ScaleStatus, ScaleWeightEvent, WeightUnit, YardSettings } from '@/types/scrap';
 import { applyScaleOffsets, fromPounds, toPounds } from '@/utils/scaleOffsets';
+import { apiRequest } from './apiClient';
+import type { ScaleZeroMap, ScaleZeroRecord } from '@/utils/scaleZeros';
 import { diagnosticLogger } from './diagnosticLogger';
 import { captureShedPhoto } from './scaleEvidenceCapture';
 import { storageService } from './storageService';
@@ -56,8 +58,10 @@ class ScaleService {
   private zeroOffsetLbs = 0;
   private tareLbs = 0;
   private displayUnit: WeightUnit = 'LBS';
-  private tareByScale = new Map<string, number>();
-  private zeroByScale = new Map<string, number>();
+  private tareTicketId: string | null = null;
+  private openTicketId: string | null = null;
+  private zeroByScale = new Map<string, ScaleZeroRecord>();
+  private lastZeroPollAt = 0;
   private journals = new Map<string, { baseline: number | null; candidate: { grossLbs: number; seenAt: number } | null }>();
   private readonly JOURNAL_CANDIDATE_TTL_MS = 30000;
   private pollsInFlight = new Set<string>();
@@ -195,11 +199,6 @@ class ScaleService {
   }
 
   public setCurrentScale(id: string | null) {
-    if (this.currentScaleId) {
-      this.tareByScale.set(this.currentScaleId, this.tareLbs);
-      this.zeroByScale.set(this.currentScaleId, this.zeroOffsetLbs);
-    }
-
     this.currentScaleId = id ?? null;
     const scale = this.scales.find((s) => s.id === this.currentScaleId);
     if (scale) {
@@ -208,8 +207,7 @@ class ScaleService {
       this.status.mode = 'SERVER';
     }
 
-    this.tareLbs = scale ? (this.tareByScale.get(scale.id) ?? 0) : 0;
-    this.zeroOffsetLbs = scale ? (this.zeroByScale.get(scale.id) ?? 0) : 0;
+    this.zeroOffsetLbs = scale ? (this.zeroByScale.get(scale.id)?.offsetLbs ?? 0) : 0;
 
     this.noiseFilterWindow = [];
     this.status.connected = false;
@@ -234,6 +232,7 @@ class ScaleService {
       this.status.connected = false;
       this.status.isStable = false;
       this.tareLbs = 0;
+      this.tareTicketId = null;
       this.zeroOffsetLbs = 0;
       this.noiseFilterWindow = [];
       this.publishDisplay();
@@ -320,13 +319,13 @@ class ScaleService {
 
   public deleteScale(id: string): void {
     this.scales = this.scales.filter((s) => s.id !== id);
-    this.tareByScale.delete(id);
     this.zeroByScale.delete(id);
     this.journals.delete(id);
     if (this.currentScaleId === id) {
       this.currentScaleId = null;
       this.status.mode = 'SERVER';
       this.tareLbs = 0;
+      this.tareTicketId = null;
       this.zeroOffsetLbs = 0;
       this.publishDisplay();
     }
@@ -350,19 +349,40 @@ class ScaleService {
     if (!this.pollTimer) this.restartPollTimer();
   }
 
-  public setZero() {
-    this.zeroOffsetLbs = this.rawLbs;
+  public bindOpenTicket(ticketId: string | null) {
+    if (this.openTicketId === ticketId) return;
+    this.openTicketId = ticketId;
+    this.clearTare();
+  }
+
+  public async setZero() {
+    const scaleId = this.currentScaleId;
+    if (!scaleId) throw new Error('Select a scale before zeroing');
+    const record = await apiRequest<ScaleZeroRecord>('/api/scale/zero', {
+      method: 'POST',
+      body: JSON.stringify({ scaleId, offsetLbs: this.rawLbs }),
+    });
+    this.zeroByScale.set(scaleId, record);
+    this.zeroOffsetLbs = record.offsetLbs;
     this.publishDisplay();
+    return record;
   }
 
   public setTare() {
     this.tareLbs = this.rawLbs - this.zeroOffsetLbs;
+    this.tareTicketId = this.openTicketId;
     this.publishDisplay();
   }
 
   public clearTare() {
     this.tareLbs = 0;
+    this.tareTicketId = null;
     this.publishDisplay();
+  }
+
+  /** Truck in/out and weight-only tickets use the zeroed gross reading, never a leftover live tare. */
+  public grossCaptureLbs(): number {
+    return this.getStatus().grossWeight;
   }
 
   public setUnit(unit: WeightUnit) {
@@ -415,6 +435,27 @@ class ScaleService {
     if (pollOthers) this.lastOtherScalePollAt = Date.now();
     const targets = pollOthers ? scales : [current];
     await Promise.all(targets.map((scale) => this.pollOne(scale)));
+    if (Date.now() - this.lastZeroPollAt >= 2000) {
+      this.lastZeroPollAt = Date.now();
+      await this.pollZeros();
+    }
+  }
+
+  private async pollZeros() {
+    try {
+      const result = await apiRequest<{ zeros: ScaleZeroMap }>('/api/scale/zeros');
+      this.zeroByScale = new Map(Object.entries(result.zeros ?? {}));
+      const current = this.currentScaleId ? this.zeroByScale.get(this.currentScaleId) : undefined;
+      const nextOffset = current?.offsetLbs ?? 0;
+      if (nextOffset !== this.zeroOffsetLbs) {
+        this.zeroOffsetLbs = nextOffset;
+        this.publishDisplay();
+      } else {
+        this.publishDisplay();
+      }
+    } catch {
+      // Keep the last known shared zero if this poll fails.
+    }
   }
 
   private async pollOne(scale: ScaleConfig | null) {
@@ -594,6 +635,10 @@ class ScaleService {
     this.status.netWeight = fromPounds(netPounds, this.displayUnit);
     this.status.weight = this.status.netWeight;
     this.status.isZero = Math.abs(grossPounds) <= 0.2;
+    const zero = this.currentScaleId ? this.zeroByScale.get(this.currentScaleId) : undefined;
+    this.status.zeroSetBy = zero?.setBy;
+    this.status.zeroSetAt = zero?.setAt;
+    this.status.tareTicketId = this.tareLbs > 0 ? this.tareTicketId : null;
     this.notify();
   }
 
@@ -690,7 +735,10 @@ class ScaleService {
       && previous.stale === status.stale
       && previous.unit === status.unit
       && previous.isZero === status.isZero
-      && previous.errorMessage === status.errorMessage) {
+      && previous.errorMessage === status.errorMessage
+      && previous.zeroSetBy === status.zeroSetBy
+      && previous.zeroSetAt === status.zeroSetAt
+      && previous.tareTicketId === status.tareTicketId) {
       return;
     }
     this.lastNotified = status;

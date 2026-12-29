@@ -157,11 +157,11 @@ export default function DashboardPage() {
   }, 0);
   const yesterdayPayout = payoutOn(baselineKey);
   const yesterdayWeight = baselineTickets.reduce((total, t) => total + ticketWeight(t), 0);
-  const yesterdayCars = tickets.filter(t => t.ticketType === 'CAR_SALVAGE' && onYardDay(t.createdAt, baselineKey)).length;
+  const yesterdayCars = tickets.filter(t => t.ticketType === 'CAR_SALVAGE' && t.status !== 'VOIDED' && onYardDay(t.createdAt, baselineKey)).length;
 
   // Cars brought in includes intake still awaiting completion.
   const carsBroughtInToday = tickets.filter(
-    (t) => t.ticketType === "CAR_SALVAGE" && onYardDay(t.createdAt, todayKey),
+    (t) => t.ticketType === "CAR_SALVAGE" && t.status !== "VOIDED" && onYardDay(t.createdAt, todayKey),
   );
 
   // Calculate Key KPIs
@@ -181,8 +181,9 @@ export default function DashboardPage() {
   const currentCashBalance = cashLogs.length > 0 ? cashLogs[0].balanceAfter : 0;
 
   const handleZeroScale = () => {
-    scaleService.setZero();
-    toast.success("Scale indicator zeroed!");
+    void scaleService.setZero()
+      .then((record) => toast.success(`Scale zeroed by ${record.setBy}`))
+      .catch((error) => toast.error(error instanceof Error ? error.message : "Could not save the scale zero"));
   };
 
   const currentScale = scales.find((s) => s.id === currentScaleId) ?? null;

@@ -72,6 +72,9 @@ export interface ScaleStatus {
   lastReadingAt?: string;
   portName?: string;
   errorMessage?: string;
+  zeroSetBy?: string;
+  zeroSetAt?: string;
+  tareTicketId?: string | null;
 }
 
 export interface MetalGrade {

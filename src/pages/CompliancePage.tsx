@@ -11,6 +11,8 @@ import {
   getNmvtisStatus,
   isNmvtisReportCurrent,
   shouldShowNmvtisWarning,
+  selectNmvtisExportTickets,
+  isLawEnforcementEligible,
 } from "@/utils/complianceUtils";
 import { buildEvidencePackage, downloadEvidencePackage, EVIDENCE_MAX_TICKETS } from "@/utils/evidencePackage";
 import {
@@ -69,6 +71,7 @@ import {
   AlertOctagon,
 } from "lucide-react";
 import { toast } from "sonner";
+import { yardDate } from "@/utils/yardDates";
 
 export const CompliancePage: React.FC = () => {
   const { user } = useAuth();
@@ -117,13 +120,14 @@ export const CompliancePage: React.FC = () => {
 
   // Readiness summary — computed from actual intake type, not a fixed KPI
   const readinessSummary = useMemo(() => {
-    const summary = { complete: 0, incomplete: 0, invalidData: 0, pendingExport: 0 };
+    const summary = { complete: 0, incomplete: 0, invalidData: 0, pendingExport: 0, confirmed: 0 };
     vehicleTickets.forEach((t) => {
       const r = calculateReadiness(t);
       if (r.status === 'COMPLETE') summary.complete++;
       else if (r.status === 'INCOMPLETE') summary.incomplete++;
       else if (r.status === 'INVALID_DATA') summary.invalidData++;
       else if (r.status === 'PENDING_EXPORT') summary.pendingExport++;
+      else if (r.status === 'CONFIRMED') summary.confirmed++;
     });
     return summary;
   }, [vehicleTickets]);
@@ -153,10 +157,10 @@ export const CompliancePage: React.FC = () => {
     });
   }, [vehicleTickets, statusFilter, searchTerm]);
 
-  const pendingCount = readinessSummary.complete + readinessSummary.incomplete + readinessSummary.invalidData;
-  const pendingVehicleTickets = vehicleTickets.filter(
-    (t) => !calculateReadiness(t).isExported
-  );
+  const pendingSelection = selectNmvtisExportTickets(vehicleTickets);
+  const pendingVehicleTickets = pendingSelection.eligible;
+  const skippedPendingTickets = pendingSelection.skipped;
+  const pendingCount = pendingVehicleTickets.length;
 
   const nmvtisStatus = getNmvtisStatus(logs, yardSettings);
   const nmvtisBannerActive = shouldShowNmvtisWarning(nmvtisStatus, pendingCount);
@@ -224,24 +228,25 @@ export const CompliancePage: React.FC = () => {
   // ── Export workflow: preview → download (Exported) → confirm (Submission confirmed) ──
 
   const getExportTargets = () => {
-    if (selectedTicketIds.length > 0) {
-      return vehicleTickets.filter((t) => selectedTicketIds.includes(t.id));
-    }
-    // Export from the filtered view — only Ready records
-    return filteredTickets.filter((t) => getReportStatus(t) === ReportLifecycleStatus.READY);
+    const pool = selectedTicketIds.length > 0
+      ? vehicleTickets.filter((t) => selectedTicketIds.includes(t.id))
+      : filteredTickets.filter((t) => getReportStatus(t) === ReportLifecycleStatus.READY);
+    return selectNmvtisExportTickets(pool);
   };
 
   const handleOpenExportPreview = () => {
     const targets = getExportTargets();
-    if (targets.length === 0) {
-      toast.error("No vehicle salvage records available to export");
+    if (targets.eligible.length === 0) {
+      toast.error("No complete vehicle salvage records available to export", {
+        description: targets.skipped.length ? `${targets.skipped.length} selected or visible car(s) were skipped.` : undefined,
+      });
       return;
     }
     setPreviewOpen(true);
   };
 
   const handleExportNMVTISBatch = () => {
-    const targets = getExportTargets();
+    const { eligible: targets, skipped } = getExportTargets();
     if (targets.length === 0) return;
 
     const validation = validateExportBatch(targets);
@@ -253,8 +258,11 @@ export const CompliancePage: React.FC = () => {
     }
 
     setIsExporting(true);
-    const csvContent = generateNMVTISCsv(targets, yardSettings.nmvtisReportingId || yardSettings.licenseNumber);
-    const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+    const csvContent = generateNMVTISCsv(targets, yardSettings.nmvtisReportingId || yardSettings.licenseNumber, storageService.getCustomers());
+    if (skipped.length > 0) {
+      toast.info(`Skipped ${skipped.length} incomplete or voided car(s)`);
+    }
+    const dateStr = yardDate(new Date()).replace(/-/g, "");
     const batchId = `NMVTIS-BATCH-${dateStr}-${Math.floor(100 + Math.random() * 900)}`;
     const filename = `${batchId}.csv`;
 
@@ -284,8 +292,8 @@ export const CompliancePage: React.FC = () => {
   };
 
   const handleExportPoliceLog = () => {
-    const csvContent = generateLawEnforcementLogCsv(tickets, yardSettings.yardName);
-    const dateStr = new Date().toISOString().slice(0, 10);
+    const csvContent = generateLawEnforcementLogCsv(tickets.filter(isLawEnforcementEligible), yardSettings.yardName);
+    const dateStr = yardDate(new Date());
     const filename = `Police_Scrap_Metal_Log_${dateStr}.csv`;
     downloadFile(csvContent, filename, "text/csv;charset=utf-8;");
     toast.success("State Law Enforcement Anti-Theft Log Exported!");
@@ -295,20 +303,12 @@ export const CompliancePage: React.FC = () => {
   // and downloads the NMVTIS CSV in a single action.
   const handleReportAllPending = () => {
     if (pendingVehicleTickets.length === 0) {
-      toast.info("No vehicles are pending NMVTIS reporting");
+      toast.info(skippedPendingTickets.length ? "No complete vehicles are ready for NMVTIS reporting" : "No vehicles are pending NMVTIS reporting");
       return;
     }
 
-    const validation = validateExportBatch(pendingVehicleTickets);
-    if (!validation.canExport) {
-      toast.error("Export blocked — resolve data issues first", {
-        description: `${validation.blockedRows.length} record(s) have invalid data or missing evidence.`,
-      });
-      return;
-    }
-
-    const csvContent = generateNMVTISCsv(pendingVehicleTickets, yardSettings.nmvtisReportingId || yardSettings.licenseNumber);
-    const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+    const csvContent = generateNMVTISCsv(pendingVehicleTickets, yardSettings.nmvtisReportingId || yardSettings.licenseNumber, storageService.getCustomers());
+    const dateStr = yardDate(new Date()).replace(/-/g, "");
     const batchId = `NMVTIS-BATCH-${dateStr}-${Math.floor(100 + Math.random() * 900)}`;
     downloadFile(csvContent, `${batchId}.csv`, "text/csv;charset=utf-8;");
 
@@ -362,9 +362,9 @@ export const CompliancePage: React.FC = () => {
 
   // Evidence ZIP: works with the multi-select, or the whole filtered view.
   const handlePackageEvidence = async (scopeTickets?: Ticket[]) => {
-    const targets = scopeTickets ?? (selectedTicketIds.length > 0
+    const targets = (scopeTickets ?? (selectedTicketIds.length > 0
       ? vehicleTickets.filter((t) => selectedTicketIds.includes(t.id))
-      : filteredTickets);
+      : filteredTickets)).filter(isLawEnforcementEligible);
 
     if (targets.length === 0) {
       toast.error("No vehicle records selected to package");
@@ -385,6 +385,7 @@ export const CompliancePage: React.FC = () => {
       const result = await buildEvidencePackage(targets, {
         settings: yardSettings,
         operatorName,
+        sellers: storageService.getCustomers(),
         onProgress: (done, total) => {
           if (total > 0 && done % 5 === 0) {
             toast.loading("Building evidence package…", {
@@ -409,8 +410,8 @@ export const CompliancePage: React.FC = () => {
   // ── Export preview validation ──
   const exportPreview = useMemo(() => {
     const targets = getExportTargets();
-    if (targets.length === 0) return null;
-    return validateExportBatch(targets);
+    if (targets.eligible.length === 0 && targets.skipped.length === 0) return null;
+    return { ...validateExportBatch(targets.eligible), skipped: targets.skipped };
   }, [selectedTicketIds, filteredTickets, tickets]);
 
   return (
@@ -666,6 +667,8 @@ export const CompliancePage: React.FC = () => {
                             ? 'bg-rose-950 text-rose-400 border-rose-500/40'
                             : readiness.status === 'PENDING_EXPORT'
                             ? 'bg-sky-950 text-sky-400 border-sky-500/40'
+                            : readiness.status === 'CONFIRMED'
+                            ? 'bg-emerald-950 text-emerald-400 border-emerald-500/40'
                             : 'bg-amber-950 text-amber-400 border-amber-500/40';
 
                         const lifecycleColor =
@@ -733,7 +736,7 @@ export const CompliancePage: React.FC = () => {
 
                             <TableCell className="font-sans">
                               <Badge className={`text-[10px] ${readinessColor}`}>
-                                {readiness.status === 'COMPLETE' ? 'Ready' : readiness.status === 'INVALID_DATA' ? 'Invalid Data' : readiness.status === 'PENDING_EXPORT' ? 'Exported' : 'Incomplete'}
+                                {readiness.status === 'COMPLETE' ? 'Ready' : readiness.status === 'INVALID_DATA' ? 'Invalid Data' : readiness.status === 'PENDING_EXPORT' ? 'Exported' : readiness.status === 'CONFIRMED' ? 'Confirmed' : 'Incomplete'}
                               </Badge>
                               {readiness.missingItems.length > 0 && (
                                 <div className="mt-1 text-[9px] text-slate-500">
@@ -910,6 +913,21 @@ export const CompliancePage: React.FC = () => {
                           <span className="text-amber-300">{row.ticketId}</span>
                           {row.vin && <span className="text-slate-500"> · VIN: {row.vin}</span>}
                           <div className="text-slate-400 mt-0.5">{row.warnings.join('; ')}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {exportPreview.skipped.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-bold text-amber-300">Skipped incomplete or voided cars ({exportPreview.skipped.length})</p>
+                    <div className="max-h-32 overflow-y-auto rounded-xl border border-amber-500/30 bg-amber-950/20 p-3 space-y-1">
+                      {exportPreview.skipped.map((row) => (
+                        <div key={row.ticket.id} className="text-[11px] font-mono">
+                          <span className="text-amber-300">{row.ticket.id}</span>
+                          <span className="text-slate-500"> · {row.ticket.carRecord?.vin || 'NO VIN'}</span>
+                          <div className="text-slate-400 mt-0.5">{row.reason}</div>
                         </div>
                       ))}
                     </div>
@@ -1151,8 +1169,9 @@ export const CompliancePage: React.FC = () => {
                 <SendHorizonal className="w-5 h-5 text-blue-400" /> Export all pending vehicles to NMVTIS CSV?
               </AlertDialogTitle>
               <AlertDialogDescription className="text-xs text-slate-400">
-                This downloads a CSV for <strong className="text-white">{pendingVehicleTickets.length}</strong> pending
+                This downloads a CSV for <strong className="text-white">{pendingVehicleTickets.length}</strong> complete
                 vehicle ticket{pendingVehicleTickets.length === 1 ? "" : "s"} and records them as <strong className="text-amber-300">Exported</strong>.
+                Incomplete and voided cars are listed separately and are not written into the file.
                 Downloading does <strong className="text-white">not</strong> confirm submission to NMVTIS — use the
                 batch log to confirm after the external submission is verified.
               </AlertDialogDescription>
@@ -1169,6 +1188,18 @@ export const CompliancePage: React.FC = () => {
                 <p className="text-slate-500 pt-1">…and {pendingVehicleTickets.length - 50} more</p>
               )}
             </div>
+
+            {skippedPendingTickets.length > 0 && (
+              <div className="max-h-32 overflow-y-auto rounded-xl border border-amber-500/30 bg-amber-950/20 p-3 space-y-1 font-mono text-[11px]">
+                <p className="text-amber-200 font-sans font-bold">Skipped ({skippedPendingTickets.length})</p>
+                {skippedPendingTickets.slice(0, 50).map((row) => (
+                  <div key={row.ticket.id} className="flex justify-between gap-3">
+                    <span className="text-amber-300">{row.ticket.carRecord?.vin || 'NO VIN'}</span>
+                    <span className="text-slate-400 truncate">{row.reason}</span>
+                  </div>
+                ))}
+              </div>
+            )}
 
             <AlertDialogFooter>
               <AlertDialogCancel className="text-slate-400 text-xs">Cancel</AlertDialogCancel>

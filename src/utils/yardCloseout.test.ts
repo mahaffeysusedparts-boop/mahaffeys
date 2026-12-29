@@ -83,6 +83,19 @@ it('maps Copart CSV aliases, keeps unknown columns, and upserts by lot number', 
   expect(patch.fields.towCostOverride).toBeUndefined();
 });
 
+it('imports Copart rows when Reserve is Yes and the dollars are in Reserve Amount', () => {
+  const csv = [
+    'Lot #,VIN,Description,Sale Date,Location,Item Status,Runs,Reserve,Reserve Amount,High Bid,Sale Price,Seller Fees,Tow',
+    '101,1HGCM82633A004352,2014 Ford F-150,3/14/2026,SC-Columbia,Sold,2,Yes,1200,1500,2000,180,',
+    '102,1HGCM82633A004353,2012 Honda Accord,3/14/2026,SC-Columbia,Sold,1,No,,800,900,90,',
+  ].join('\n');
+  const parsed = parseLotCsv(csv);
+  expect(parsed.skipped).toEqual([]);
+  expect(parsed.patches.map((patch) => patch.lotNumber)).toEqual(['101', '102']);
+  expect(parsed.patches[0].fields.reserve).toBe(1200);
+  expect(parsed.patches[1].fields.reserve).toBeUndefined();
+});
+
 it('accepts JSON lots and matches the yard car by VIN', () => {
   const parsed = parseLotJson([{ lotNumber: '9', vin: '1hgcm82633a004352', salePrice: 800, status: 'Sold', saleDate: '2026-03-14', copartCharges: 0 }]);
   expect(parsed.patches[0].fields.copartCharges).toBe(0);

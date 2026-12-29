@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import { Ticket, ComplianceCaptures, YardSettings } from '@/types/scrap';
-import { generateNMVTISCsv, generateLawEnforcementLogCsv } from './complianceUtils';
+import { generateNMVTISCsv, generateLawEnforcementLogCsv, isLawEnforcementEligible, isNmvtisEligibleCar, type NmvtisSellerLookup } from './complianceUtils';
 
 /**
  * Evidence package builder — bundles compliance photos + NMVTIS / LE CSVs +
@@ -103,6 +103,7 @@ export interface EvidencePackageResult {
 export interface EvidencePackageOptions {
   settings: YardSettings;
   operatorName?: string;
+  sellers?: NmvtisSellerLookup[];
   onProgress?: (done: number, total: number) => void;
 }
 
@@ -111,6 +112,7 @@ export interface EvidencePackageOptions {
  * STOREd (already-compressed JPEGs), text files are DEFLATEd.
  */
 export async function buildEvidencePackage(tickets: Ticket[], options: EvidencePackageOptions): Promise<EvidencePackageResult> {
+  tickets = tickets.filter((ticket) => ticket.ticketType === 'CAR_SALVAGE' ? isNmvtisEligibleCar(ticket) : isLawEnforcementEligible(ticket));
   if (tickets.length === 0) throw new Error('No tickets selected for the evidence package');
   if (tickets.length > EVIDENCE_MAX_TICKETS) {
     throw new Error(
@@ -176,7 +178,7 @@ export async function buildEvidencePackage(tickets: Ticket[], options: EvidenceP
   });
 
   // NMVTIS + law-enforcement CSV rows for the included tickets.
-  const nmvtisCsv = generateNMVTISCsv(tickets, settings.nmvtisReportingId || settings.licenseNumber);
+  const nmvtisCsv = generateNMVTISCsv(tickets, settings.nmvtisReportingId || settings.licenseNumber, options.sellers);
   const leCsv = generateLawEnforcementLogCsv(tickets, settings.yardName);
   zip.file('nmvtis.csv', nmvtisCsv, { compression: 'DEFLATE' });
   zip.file('le_log.csv', leCsv, { compression: 'DEFLATE' });
