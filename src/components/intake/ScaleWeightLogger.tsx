@@ -217,6 +217,10 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
   }, !!activeTicket && (!!manualWeight || !!singleManualWeight || !!singleManualTare || singleTareMode !== 'NONE' || selectedMetalId !== (metals[0]?.id ?? '') || !!deductionPercent || !!deductionReason || !!paymentInput.reference || !!paymentInput.permitReference || !!paymentInput.documentationReference || notes !== (activeTicket.notes?.startsWith('Seller info') ? '' : activeTicket.notes ?? '')));
 
   useEffect(() => {
+    scaleService.bindOpenTicket(activeTicketId);
+  }, [activeTicketId]);
+
+  useEffect(() => {
     const stopLive = scaleService.requestLivePolling();
     const unsub = scaleService.subscribe((s) => {
       setScale(s);
@@ -439,6 +443,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
       setNotes('');
       setManualWeight('');
       setDeductionPercent(0);
+      scaleService.clearTare();
     }
     refreshQueue();
   };
@@ -1006,6 +1011,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
       toast.success(`Ticket #${completed.id} PAID — actual ${completed.payoutMethod.toLowerCase()} payment recorded.`);
       await draft.clear();
       await acknowledgeIntakeOperation(completed.id);
+      scaleService.clearTare();
       setActiveTicket(null); onActiveTicketChange(null); setNotes(''); onTicketCreated(completed);
       void serverQueue.refetch();
     } catch (error) {
@@ -1272,6 +1278,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
                 if (activeIdentity.current !== id) return;
                 if (confirmed.yardBinNotice?.length) setBinNotices(confirmed.yardBinNotice);
                 if (confirmed.buying?.stage === 'PAID') {
+                  scaleService.clearTare();
                   await draft.clear(); setActiveTicket(null); onActiveTicketChange(null); onTicketCreated(confirmed);
                 } else {
                   setActiveTicket(confirmed); setRemoteConflict(false); setReviewConfirmed(false);
@@ -1492,6 +1499,15 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
                         {!scale.connected ? 'OFFLINE' : scale.isStable ? 'STABLE' : 'MOTION'}
                       </Badge>
                     </div>
+                    {scale.tareWeight > 0 && (
+                      <div className="relative z-10 mt-2 rounded-lg border border-amber-500/40 bg-amber-950/40 px-3 py-2 text-xs font-bold text-amber-200">
+                        Tare is active: {fmtLbs(scale.tareWeight)} LBS
+                        {weighingMode === 'VEHICLE_IN_OUT' ? ' · truck in/out still uses the zeroed gross weight' : ' · this tare stays on the open ticket only'}
+                      </div>
+                    )}
+                    {scale.zeroSetBy && (
+                      <p className="relative z-10 mt-1 text-[10px] text-slate-500">Zero set by {scale.zeroSetBy}{scale.zeroSetAt ? ` · ${new Date(scale.zeroSetAt).toLocaleString()}` : ''}</p>
+                    )}
                     <div className="relative z-10 my-2 flex items-baseline justify-center gap-2 font-mono">
                       <span className="text-5xl font-extrabold text-emerald-400 drop-shadow-[0_0_20px_rgba(16,185,129,0.35)] sm:text-6xl">
                         {fmtLbs(currentLbs)}
@@ -1502,7 +1518,7 @@ export const ScaleWeightLogger: React.FC<ScaleWeightLoggerProps> = ({
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => { scaleService.setZero(); toast.success('Scale zeroed'); }}
+                        onClick={() => { void scaleService.setZero().then((record) => toast.success(`Scale zeroed by ${record.setBy}`)).catch((error) => toast.error(error instanceof Error ? error.message : 'Could not save the scale zero')); }}
                         className="h-9 border-slate-700 bg-slate-800/80 text-xs font-semibold text-slate-200 hover:bg-slate-700"
                       >
                         <RotateCcw className="mr-1 h-3.5 w-3.5 text-slate-400" /> ZERO

@@ -34,6 +34,7 @@ export const legacyFinancialFields = ['ticketType','createdAt','customerId','cus
 // Protected records omitted by an evicted/stale cache are retained, not deleted.
 export async function protectFinancialState(client: PoolClient, key: string, incoming: unknown, actorRole: string, actorName: string, actorId?: string) {
   if (key === 'mahaffeys_end_of_day' || key === 'mahaffeys_copart_lots' || key === 'mahaffeys_copart_settings') throw createError({statusCode:403,statusMessage:'End of day and Copart records must use their own endpoints'});
+  if (key === 'mahaffeys_scale_zeros') throw createError({statusCode:403,statusMessage:'Scale zero must use the scale zero endpoint'});
   if (key.startsWith('mahaffeys_bin_') || key.startsWith('bin_inspection') || key.startsWith('bin_deduction')) throw createError({statusCode:403,statusMessage:'Bin records must use dedicated versioned endpoints'});
   if (key === 'mahaffeys_payment_safeguards' || key.startsWith('mahaffeys_payment_safeguards_revision_')) throw createError({statusCode:403,statusMessage:'Payment safeguards must use the revisioned administrator safeguards endpoint'});
   if (key === 'mahaffeys_pull_yard_vehicles') {

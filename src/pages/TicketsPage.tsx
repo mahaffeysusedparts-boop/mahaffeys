@@ -99,7 +99,7 @@ export default function TicketsPage() {
     if (tickets.length === 0) return;
     const headers = ['Ticket ID', 'Type', 'Date', 'Customer', 'Plate / VIN', 'Compliance Score', 'Payout Method', 'Final Payout ($)', 'Status', 'Voided By', 'Void Reason'];
     const rows = tickets.map((t) => {
-      const stats = calculateComplianceScore(t.complianceCaptures);
+      const stats = calculateComplianceScore(t.complianceCaptures, t.ticketType);
       return [
         t.id,
         t.ticketType,
@@ -253,7 +253,7 @@ export default function TicketsPage() {
                 <TableBody>
                   {filteredTickets.map((t) => {
                     const caps = t.complianceCaptures || t.carRecord?.complianceCaptures;
-                    const stats = calculateComplianceScore(caps);
+                    const stats = calculateComplianceScore(caps, t.ticketType);
 
                     return (
                       <TableRow
@@ -293,7 +293,7 @@ export default function TicketsPage() {
 
                         <TableCell className="font-semibold text-white">
                           {displayPersonName(t.customerName)}
-                          <span className="block text-[10px] text-slate-400 font-mono">{t.customerIdNumber || 'ID Verified'}</span>
+                          <span className="block text-[10px] text-slate-400 font-mono">{t.customerIdNumber || 'ID not recorded'}</span>
                         </TableCell>
 
                         <TableCell className="text-slate-300">
@@ -522,13 +522,19 @@ export default function TicketsPage() {
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                {[
+                {(inspectionTicket.ticketType === 'CAR_SALVAGE' ? [
+                  { label: "Seller Face", url: inspectionTicket.complianceCaptures?.personPhotoUrl || inspectionTicket.carRecord?.complianceCaptures?.personPhotoUrl },
+                  { label: "Vehicle", url: inspectionTicket.complianceCaptures?.vehiclePhotoUrl || inspectionTicket.carRecord?.complianceCaptures?.vehiclePhotoUrl },
+                  { label: "License Plate", url: inspectionTicket.complianceCaptures?.licensePlatePhotoUrl || inspectionTicket.carRecord?.complianceCaptures?.licensePlatePhotoUrl },
+                  { label: "Cargo Load", url: inspectionTicket.complianceCaptures?.loadPhotoUrl || inspectionTicket.carRecord?.complianceCaptures?.loadPhotoUrl },
+                  { label: "DL Scan", url: inspectionTicket.complianceCaptures?.idPhotoUrl || inspectionTicket.carRecord?.complianceCaptures?.idPhotoUrl },
+                ] : [
                   { label: "DL Scan", url: inspectionTicket.complianceCaptures?.idPhotoUrl },
                   { label: "Seller Face", url: inspectionTicket.complianceCaptures?.personPhotoUrl },
                   { label: "Vehicle", url: inspectionTicket.complianceCaptures?.vehiclePhotoUrl },
                   { label: "License Plate", url: inspectionTicket.complianceCaptures?.licensePlatePhotoUrl },
                   { label: "Cargo Load", url: inspectionTicket.complianceCaptures?.loadPhotoUrl },
-                ].map((item, idx) => (
+                ]).map((item, idx) => (
                   <div key={idx} className="bg-slate-900 p-2 rounded-lg border border-slate-800 text-center">
                     <div className="aspect-video bg-slate-950 rounded overflow-hidden mb-1 flex items-center justify-center">
                       {item.url ? (

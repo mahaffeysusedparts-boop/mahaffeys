@@ -1,6 +1,10 @@
-import { Ticket, ComplianceCaptures, NMVTISReportLog, YardSettings, IntakeType } from "@/types/scrap";
+import { Ticket, ComplianceCaptures, NMVTISReportLog, YardSettings, IntakeType, Customer } from "@/types/scrap";
+import { paidTicket } from "@/utils/paidTickets";
+import { yardDate, yardDateTime } from "@/utils/yardDates";
 
 export type { Ticket, NMVTISReportLog, NMVTISReportStatus } from "@/types/scrap";
+
+export type NmvtisSellerLookup = Pick<Customer, "id" | "idType" | "idState" | "address">;
 
 export interface DLScanResult {
   fullName: string;
@@ -150,8 +154,77 @@ export function validateVin(vin?: string): { isValid: boolean; reason?: string }
   return { isValid: true };
 }
 
+export function isVoidedTicket(ticket: Ticket): boolean {
+  return ticket.status === "VOIDED" || ticket.buying?.stage === "VOIDED";
+}
+
+export function isDraftTicket(ticket: Ticket): boolean {
+  return ticket.status === "DRAFT" || ticket.buying?.stage === "DRAFT";
+}
+
+/** Complete, non-voided junk-car records. Pending is allowed because car intake saves as Pending. */
+export function isNmvtisEligibleCar(ticket: Ticket): boolean {
+  if (ticket.ticketType !== "CAR_SALVAGE" || !ticket.carRecord) return false;
+  if (isVoidedTicket(ticket) || isDraftTicket(ticket)) return false;
+  const caps = ticket.complianceCaptures || ticket.carRecord.complianceCaptures;
+  const missing = CAR_SALVAGE_REQUIREMENTS.some((item) => !(caps && caps[item.key]));
+  return !missing && validateVin(ticket.carRecord.vin).isValid;
+}
+
+export function nmvtisSkipReason(ticket: Ticket): string | null {
+  if (ticket.ticketType !== "CAR_SALVAGE" || !ticket.carRecord) return "Not a junk-car ticket";
+  if (isVoidedTicket(ticket)) return "Voided";
+  if (isDraftTicket(ticket)) return "Draft";
+  if (!validateVin(ticket.carRecord.vin).isValid) return "Invalid VIN";
+  const readiness = calculateReadiness(ticket);
+  if (readiness.missingItems.length > 0) return `Missing ${readiness.missingItems.join(", ")}`;
+  return null;
+}
+
+/**
+ * Law-enforcement rows: no voided tickets, no drafts.
+ * Scrap is included only after payment. Cars use the same complete-record rule as NMVTIS,
+ * including Pending car tickets, because car intake is saved as Pending.
+ */
+export function isLawEnforcementEligible(ticket: Ticket): boolean {
+  if (isVoidedTicket(ticket) || isDraftTicket(ticket)) return false;
+  if (ticket.ticketType === "CAR_SALVAGE") return isNmvtisEligibleCar(ticket);
+  if (ticket.ticketType === "SCRAP_METAL") {
+    const paid = paidTicket(ticket);
+    return !!paid && !paid.voided;
+  }
+  return false;
+}
+
+export function selectNmvtisExportTickets(tickets: Ticket[]): { eligible: Ticket[]; skipped: Array<{ ticket: Ticket; reason: string }> } {
+  const eligible: Ticket[] = [];
+  const skipped: Array<{ ticket: Ticket; reason: string }> = [];
+  for (const ticket of tickets) {
+    if (ticket.ticketType !== "CAR_SALVAGE" || !ticket.carRecord) continue;
+    if (getReportFlags(ticket).isExported) continue;
+    const reason = nmvtisSkipReason(ticket);
+    if (reason) skipped.push({ ticket, reason });
+    else eligible.push(ticket);
+  }
+  return { eligible, skipped };
+}
+
+function sellerFields(ticket: Ticket, sellers: NmvtisSellerLookup[] = []) {
+  const seller = ticket.customerId ? sellers.find((row) => row.id === ticket.customerId) : undefined;
+  return {
+    idType: ticket.buying?.sellerIdentity?.idType || seller?.idType || "",
+    idState: ticket.buying?.sellerIdentity?.idState || seller?.idState || "",
+    address: ticket.customerAddress || ticket.carRecord?.customerAddress || seller?.address || "",
+    idNumber: ticket.customerIdNumber || ticket.buying?.sellerIdentity?.idNumber || "",
+  };
+}
+
 // NMVTIS CSV Exporter
-export function generateNMVTISCsv(tickets: Ticket[], reportingEntityId: string = "SCRAP-GA-2025-901A"): string {
+export function generateNMVTISCsv(
+  tickets: Ticket[],
+  reportingEntityId: string = "SCRAP-GA-2025-901A",
+  sellers: NmvtisSellerLookup[] = [],
+): string {
   const headers = [
     "ReportingEntityID",
     "ReportDate",
@@ -177,13 +250,14 @@ export function generateNMVTISCsv(tickets: Ticket[], reportingEntityId: string =
   ];
 
   const rows = tickets
-    .filter((t) => t.ticketType === 'CAR_SALVAGE' && t.carRecord)
+    .filter((t) => t.ticketType === 'CAR_SALVAGE' && t.carRecord && !isVoidedTicket(t) && !isDraftTicket(t))
     .map((t) => {
       const c = t.carRecord!;
-      const caps = t.complianceCaptures;
+      const caps = t.complianceCaptures || c.complianceCaptures;
       const photoCount = caps
         ? [caps.personPhotoUrl, caps.idPhotoUrl, caps.vehiclePhotoUrl, caps.licensePlatePhotoUrl, caps.loadPhotoUrl].filter(Boolean).length
         : 0;
+      const seller = sellerFields(t, sellers);
       
       const escapeCsv = (val: string | number | undefined | boolean) => {
         if (val === undefined || val === null) return '""';
@@ -191,17 +265,17 @@ export function generateNMVTISCsv(tickets: Ticket[], reportingEntityId: string =
         return `"${str}"`;
       };
 
-      const dateOnly = t.createdAt ? t.createdAt.split('T')[0] : new Date().toISOString().split('T')[0];
+      const dateOnly = t.createdAt ? yardDate(t.createdAt) : yardDate(new Date());
 
       // Derive the title/plate state from the license plate when it carries a
       // state prefix (e.g. "GA 123ABC"). Otherwise leave blank — never invent a
-      // jurisdiction. DispositionCode, SellerIDType, SellerIDState, and
-      // SellerAddress are only emitted when the source data actually exists.
+      // jurisdiction. Seller ID type, state, and address are emitted only when
+      // the ticket, car record, payment identity, or customer file actually has them.
       const plateState = t.vehicleLicensePlate?.trim().match(/^([A-Z]{2})\s+\S+/)?.[1] || '';
 
       return [
         escapeCsv(reportingEntityId),
-        escapeCsv(new Date().toISOString().split('T')[0]),
+        escapeCsv(yardDate(new Date())),
         escapeCsv(t.id),
         escapeCsv(dateOnly),
         escapeCsv(c.vin),
@@ -213,10 +287,10 @@ export function generateNMVTISCsv(tickets: Ticket[], reportingEntityId: string =
         escapeCsv(plateState),
         escapeCsv(""),
         escapeCsv(t.customerName),
-        escapeCsv(t.customerIdNumber || ""),
-        escapeCsv(""),
-        escapeCsv(""),
-        escapeCsv(""),
+        escapeCsv(seller.idNumber),
+        escapeCsv(seller.idType),
+        escapeCsv(seller.idState),
+        escapeCsv(seller.address),
         escapeCsv(t.vehicleLicensePlate || ""),
         escapeCsv(plateState),
         escapeCsv(t.finalPayout.toFixed(2)),
@@ -245,7 +319,7 @@ export function generateLawEnforcementLogCsv(tickets: Ticket[], yardName: string
     "PhotosAttached"
   ];
 
-  const rows = tickets.map((t) => {
+  const rows = tickets.filter(isLawEnforcementEligible).map((t) => {
     const caps = t.complianceCaptures;
     const photoCount = caps
       ? [caps.personPhotoUrl, caps.idPhotoUrl, caps.vehiclePhotoUrl, caps.licensePlatePhotoUrl, caps.loadPhotoUrl].filter(Boolean).length
@@ -270,7 +344,7 @@ export function generateLawEnforcementLogCsv(tickets: Ticket[], yardName: string
 
     return [
       escapeCsv(yardName),
-      escapeCsv(new Date(t.createdAt).toLocaleString()),
+      escapeCsv(yardDateTime(t.createdAt)),
       escapeCsv(t.id),
       escapeCsv(t.ticketType),
       escapeCsv(t.customerName),
@@ -390,7 +464,7 @@ export function shouldShowNmvtisWarning(status: NmvtisStatus, pendingVehicles: n
  * - INVALID_DATA: VIN or other critical data is invalid/missing
  * - PENDING_EXPORT: already exported (CSV downloaded) but not yet confirmed
  */
-export type ReadinessStatus = 'COMPLETE' | 'INCOMPLETE' | 'INVALID_DATA' | 'PENDING_EXPORT';
+export type ReadinessStatus = 'COMPLETE' | 'INCOMPLETE' | 'INVALID_DATA' | 'PENDING_EXPORT' | 'CONFIRMED';
 
 export interface ReadinessResult {
   status: ReadinessStatus;
@@ -494,7 +568,7 @@ export function calculateReadiness(ticket: Ticket): ReadinessResult {
   if (isVoided) {
     status = 'INCOMPLETE';
   } else if (flags.isConfirmed) {
-    status = 'PENDING_EXPORT';
+    status = 'CONFIRMED';
   } else if (flags.isExported) {
     status = 'PENDING_EXPORT';
   } else if (ticket.ticketType === 'CAR_SALVAGE' && ticket.carRecord) {

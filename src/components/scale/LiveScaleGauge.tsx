@@ -38,8 +38,9 @@ export const LiveScaleGauge: React.FC<LiveScaleGaugeProps> = ({
   }, []);
 
   const handleZero = () => {
-    scaleService.setZero();
-    toast.success('Scale zeroed');
+    void scaleService.setZero()
+      .then((record) => toast.success(`Scale zeroed by ${record.setBy}`))
+      .catch((error) => toast.error(error instanceof Error ? error.message : 'Could not save the scale zero'));
   };
 
   const handleTare = () => {
@@ -122,7 +123,7 @@ export const LiveScaleGauge: React.FC<LiveScaleGaugeProps> = ({
           <div className="w-full flex justify-between items-center text-[10px] sm:text-[11px] font-mono text-slate-400 mb-1 z-10">
             <span>GROSS: {scale.grossWeight.toLocaleString()} {scale.unit}</span>
             {scale.tareWeight > 0 && (
-              <span className="text-amber-400 font-bold">TARE: {scale.tareWeight.toLocaleString()} {scale.unit}</span>
+              <span className="text-amber-400 font-bold">TARE ACTIVE: {scale.tareWeight.toLocaleString()} {scale.unit}</span>
             )}
             <span>NET WEIGHT</span>
           </div>

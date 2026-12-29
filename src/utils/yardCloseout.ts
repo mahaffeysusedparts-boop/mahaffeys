@@ -482,7 +482,7 @@ export function splitVehicleDescription(description: string): { year: number; ma
   return { year, make: parts[0], model: parts.slice(1).join(' ') };
 }
 
-const COLUMN_FIELDS: Record<string, keyof LotFields | 'lotNumber' | 'description'> = {
+const COLUMN_FIELDS: Record<string, keyof LotFields | 'lotNumber' | 'description' | 'reserveAmount'> = {
   lotnumber: 'lotNumber', lotno: 'lotNumber', lotnum: 'lotNumber', lot: 'lotNumber', sellerlotnumber: 'lotNumber', lotid: 'lotNumber',
   vin: 'vin', vinnumber: 'vin', vehicleidentificationnumber: 'vin', fullvin: 'vin',
   year: 'year', modelyear: 'year', vehicleyear: 'year', yr: 'year',
@@ -496,6 +496,7 @@ const COLUMN_FIELDS: Record<string, keyof LotFields | 'lotNumber' | 'description
   status: 'status', lotstatus: 'status', itemstatus: 'status', salestatus: 'status', itemstatusdesc: 'status',
   runcount: 'runCount', runs: 'runCount', timesrun: 'runCount', numberofruns: 'runCount', saleruns: 'runCount', runtimes: 'runCount',
   reserve: 'reserve', reserveprice: 'reserve', minimumbid: 'reserve', minbid: 'reserve', reservebid: 'reserve',
+  reserveamount: 'reserveAmount', reserveamt: 'reserveAmount',
   highbid: 'highBid', currentbid: 'highBid', highbidamount: 'highBid', currenthighbid: 'highBid', highestbid: 'highBid',
   saleprice: 'salePrice', soldprice: 'salePrice', hammerprice: 'salePrice', finalbid: 'salePrice', saleamount: 'salePrice',
   winningbid: 'salePrice', soldamount: 'salePrice', finalprice: 'salePrice', salepriceamount: 'salePrice',
@@ -620,6 +621,8 @@ export function lotPatchFromRecord(record: Record<string, unknown>, row: number)
   const extras: Record<string, string> = {};
   let lotNumber = '';
   let description = '';
+  let reserveFlag: string | null = null;
+  let reserveAmountRaw: string | null = null;
   for (const [original, value] of Object.entries(record)) {
     const raw = asText(value).trim();
     if (!raw) continue;
@@ -630,10 +633,26 @@ export function lotPatchFromRecord(record: Record<string, unknown>, row: number)
     }
     if (mapped === 'lotNumber') lotNumber = raw.replace(/\s+/g, '').slice(0, 40);
     else if (mapped === 'description') description = raw;
-    else {
+    else if (mapped === 'reserve') {
+      if (/^(yes|y|true|no|n|false)$/i.test(raw)) reserveFlag = raw;
+      else {
+        const error = applyMappedValue(fields, 'reserve', raw);
+        if (error) return { patch: null, error: `Row ${row}: ${error}` };
+      }
+    } else if (mapped === 'reserveAmount') {
+      reserveAmountRaw = raw;
+    } else {
       const error = applyMappedValue(fields, mapped, raw);
       if (error) return { patch: null, error: `Row ${row}: ${error}` };
     }
+  }
+  if (reserveFlag && /^(yes|y|true)$/i.test(reserveFlag)) {
+    if (!reserveAmountRaw) return { patch: null, error: `Row ${row}: Reserve is Yes but Reserve Amount is missing` };
+    const error = applyMappedValue(fields, 'reserve', reserveAmountRaw);
+    if (error) return { patch: null, error: `Row ${row}: ${error}` };
+  } else if (reserveAmountRaw && fields.reserve == null) {
+    const error = applyMappedValue(fields, 'reserve', reserveAmountRaw);
+    if (error) return { patch: null, error: `Row ${row}: ${error}` };
   }
   if (!/^[A-Za-z0-9-]{1,40}$/.test(lotNumber)) return { patch: null, error: `Row ${row}: a lot number is required` };
   if (description && (fields.year == null || !fields.make || !fields.model)) {

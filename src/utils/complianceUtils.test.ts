@@ -10,6 +10,10 @@ import {
   getReportStatusLabel,
   getCurrentOperatorName,
   generateNMVTISCsv,
+  generateLawEnforcementLogCsv,
+  isLawEnforcementEligible,
+  isNmvtisEligibleCar,
+  selectNmvtisExportTickets,
 } from './complianceUtils';
 import { Ticket, NMVTISReportLog, YardSettings, CarIntakeRecord, ComplianceCaptures } from '@/types/scrap';
 
@@ -264,7 +268,7 @@ describe('calculateReadiness', () => {
     expect(result.isConfirmed).toBe(false);
   });
 
-  it('returns PENDING_EXPORT for a ticket that is submission-confirmed', () => {
+  it('returns CONFIRMED for a ticket that is submission-confirmed', () => {
     const ticket = carTicket({
       complianceCaptures: {
         ...fullCaptures,
@@ -276,7 +280,7 @@ describe('calculateReadiness', () => {
       },
     });
     const result = calculateReadiness(ticket);
-    expect(result.status).toBe('PENDING_EXPORT');
+    expect(result.status).toBe('CONFIRMED');
     expect(result.isConfirmed).toBe(true);
   });
 
@@ -515,6 +519,38 @@ describe('generateNMVTISCsv (safe — no fabricated jurisdiction/seller data)', 
     expect(fields[16]).toBe('""');
   });
 
+  it('files intake and report dates on the Lancaster calendar day', () => {
+    const ticket = carTicket({
+      createdAt: '2026-12-17T00:30:00.000Z',
+      complianceCaptures: { ...fullCaptures },
+    });
+    const csv = generateNMVTISCsv([ticket], 'ENTITY-1');
+    const fields = csv.split('\n')[1].split(',');
+    expect(fields[3]).toBe('"2026-12-16"');
+  });
+
+  it('writes stored seller address and ID type/state without inventing blanks', () => {
+    const ticket = carTicket({
+      customerId: 'cust-1',
+      customerAddress: '10 Yard Rd',
+      carRecord: carRecord({ customerAddress: '10 Yard Rd' }),
+      complianceCaptures: { ...fullCaptures },
+    });
+    const csv = generateNMVTISCsv([ticket], 'ENTITY-1', [{ id: 'cust-1', idType: 'Driver License', idState: 'SC', address: '10 Yard Rd' }]);
+    expect(csv).toContain('"Driver License"');
+    expect(csv).toContain('"SC"');
+    expect(csv).toContain('"10 Yard Rd"');
+  });
+
+  it('omits voided cars from the NMVTIS file', () => {
+    const csv = generateNMVTISCsv([
+      carTicket({ id: 'T-1', complianceCaptures: { ...fullCaptures } }),
+      carTicket({ id: 'T-VOID', status: 'VOIDED', complianceCaptures: { ...fullCaptures } }),
+    ], 'ENTITY-1');
+    expect(csv).toContain('"T-1"');
+    expect(csv).not.toContain('"T-VOID"');
+  });
+
   it('leaves SellerIDNumber blank when customerIdNumber is absent', () => {
     const ticket = carTicket({
       customerIdNumber: undefined,
@@ -548,5 +584,37 @@ describe('generateNMVTISCsv (safe — no fabricated jurisdiction/seller data)', 
     const rows = csv.split('\n');
     // header + 1 data row (scrap ticket filtered out)
     expect(rows).toHaveLength(2);
+  });
+});
+
+describe('NMVTIS and law-enforcement eligibility', () => {
+  it('treats a complete Pending car as eligible and skips voided or incomplete cars', () => {
+    const pending = carTicket({ id: 'P-1', status: 'PENDING', complianceCaptures: { ...fullCaptures } });
+    const voided = carTicket({ id: 'V-1', status: 'VOIDED', complianceCaptures: { ...fullCaptures } });
+    const incomplete = carTicket({ id: 'I-1', status: 'PENDING', complianceCaptures: { vehiclePhotoUrl: 'v' } });
+    expect(isNmvtisEligibleCar(pending)).toBe(true);
+    const selected = selectNmvtisExportTickets([pending, voided, incomplete]);
+    expect(selected.eligible.map((ticket) => ticket.id)).toEqual(['P-1']);
+    expect(selected.skipped.map((row) => row.ticket.id).sort()).toEqual(['I-1', 'V-1']);
+  });
+
+  it('keeps paid scrap and complete pending cars on the police log, and drops drafts, unpaid scrap, and voided tickets', () => {
+    const pendingCar = carTicket({ id: 'CAR-P', status: 'PENDING', complianceCaptures: { ...fullCaptures } });
+    const paidScrap = scrapTicket({
+      id: 'SCRAP-PAID',
+      status: 'COMPLETED',
+      buying: { version: 1, revision: 1, stage: 'PAID', payment: { id: 'pay-1', method: 'Cash', amount: 50, paidAt: '2026-01-15T15:00:00Z', paidBy: 'Op' } },
+    });
+    const unpaidScrap = scrapTicket({ id: 'SCRAP-OPEN', status: 'PENDING', buying: { version: 1, revision: 1, stage: 'FINALIZED' } });
+    const draft = scrapTicket({ id: 'SCRAP-DRAFT', status: 'DRAFT', buying: { version: 1, revision: 1, stage: 'DRAFT' } });
+    const voided = carTicket({ id: 'CAR-VOID', status: 'VOIDED', complianceCaptures: { ...fullCaptures } });
+    expect(isLawEnforcementEligible(pendingCar)).toBe(true);
+    expect(isLawEnforcementEligible(paidScrap)).toBe(true);
+    const csv = generateLawEnforcementLogCsv([pendingCar, paidScrap, unpaidScrap, draft, voided], 'Yard');
+    expect(csv).toContain('"CAR-P"');
+    expect(csv).toContain('"SCRAP-PAID"');
+    expect(csv).not.toContain('"SCRAP-OPEN"');
+    expect(csv).not.toContain('"SCRAP-DRAFT"');
+    expect(csv).not.toContain('"CAR-VOID"');
   });
 });

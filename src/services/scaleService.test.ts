@@ -5,8 +5,13 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.resetModules(); 
 describe('scale provider failure audit', () => {
   it('a frozen poll cannot leave the old stable reading connected beyond the existing watchdog interval', async () => {
     vi.useFakeTimers();
-    const request = vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ connected: true, weight: 1200, unit: 'LBS', isStable: true, isZero: false }) })
-      .mockImplementation((_url: string, options: RequestInit) => new Promise((_resolve, reject) => options.signal?.addEventListener('abort', () => reject(new Error('Frozen poll aborted')))));
+    const request = vi.fn().mockImplementation((url: string, options: RequestInit) => {
+      if (String(url).includes('/api/scale/zeros')) return Promise.resolve({ ok: true, json: async () => ({ zeros: {} }) });
+      if (request.mock.calls.filter((call) => String(call[0]).includes('/api/scale/status')).length <= 1) {
+        return Promise.resolve({ ok: true, json: async () => ({ connected: true, weight: 1200, unit: 'LBS', isStable: true, isZero: false }) });
+      }
+      return new Promise((_resolve, reject) => options.signal?.addEventListener('abort', () => reject(new Error('Frozen poll aborted'))));
+    });
     vi.stubGlobal('fetch', request);
     const { scaleService } = await import('./scaleService');
     await vi.advanceTimersByTimeAsync(0);
@@ -23,7 +28,10 @@ describe('scale provider failure audit', () => {
       removeEventListener: () => {},
     });
     vi.stubGlobal('document', { visibilityState: 'visible', addEventListener: () => {} });
-    const request = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ connected: true, weight: 0, unit: 'LBS', isStable: true, isZero: true }) });
+    const request = vi.fn().mockImplementation((url: string) => Promise.resolve({
+      ok: true,
+      json: async () => String(url).includes('/api/scale/zeros') ? { zeros: {} } : { connected: true, weight: 0, unit: 'LBS', isStable: true, isZero: true },
+    }));
     vi.stubGlobal('fetch', request);
     const { scaleService } = await import('./scaleService');
     const stopLive = scaleService.requestLivePolling();
