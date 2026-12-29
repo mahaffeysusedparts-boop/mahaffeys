@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { CheckPrintModal } from '@/components/receipts/CheckPrintModal';
 import { NetworkPrintButton } from '@/components/settings/NetworkPrintButton';
 import { BinReviewEvidence } from '@/components/intake/BinInspectionSummary';
+import { ReceiptScalePhoto } from '@/components/receipts/ReceiptScalePhoto';
 import { splitWeightText } from '@/utils/splitWeigh';
 import {
   Dialog,
@@ -272,7 +273,11 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ ticket, open, onOpen
                 <div key={idx} className="bg-white p-0.5 border border-slate-300 rounded">
                   <div className="aspect-square bg-slate-200 rounded overflow-hidden flex items-center justify-center">
                     {item.url ? (
-                      <img src={item.url} alt={item.label} className={`w-full h-full ${item.label === 'ID SCAN' ? 'object-contain bg-white' : 'object-cover'}`} />
+                      item.label === 'VEHICLE' || item.label === 'CARGO LOAD' ? (
+                        <ReceiptScalePhoto url={item.url} label={item.label} className="w-full h-full object-cover" />
+                      ) : (
+                        <img src={item.url} alt={item.label} className={`w-full h-full ${item.label === 'ID SCAN' ? 'object-contain bg-white' : 'object-cover'}`} />
+                      )
                     ) : (
                       <span className="text-[7px] text-slate-500">N/A</span>
                     )}

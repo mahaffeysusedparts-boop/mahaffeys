@@ -1,3 +1,14 @@
+import {
+  isScaleReceiptPhotoLabel,
+  parseScaleReceiptCrop,
+  scaleReceiptCropCacheKey,
+  scaleReceiptCropFromSettings,
+  shouldZoomScaleReceiptPhoto,
+  uploadFileNameFromHeaders,
+  type ScaleReceiptCrop,
+} from '@/utils/scaleReceiptCrop';
+import { cropScaleReceiptImage, currentScaleReceiptCrop } from '@/utils/scaleReceiptPhoto';
+
 const RECEIPT_CARD_SELECTOR = '.printable-receipt-card';
 const RECEIPT_PRINT_HEIGHT_PX = 10 * 96;
 const PRINT_IMAGE_MAX_DIMENSION = 480;
@@ -16,28 +27,50 @@ export function collectPrintStyles(): string {
   return styles.join('\n');
 }
 
-async function embedImage(source: string): Promise<string> {
+function printSourceForImage(image: HTMLImageElement): string {
+  return image.dataset.printSrc || image.currentSrc || image.src;
+}
+
+function cropForPrintImage(image: HTMLImageElement, fileName: string | null): ScaleReceiptCrop | null {
+  const marked = parseScaleReceiptCrop(image.dataset.receiptCrop);
+  if (!isScaleReceiptPhotoLabel(image.alt)) return null;
+  if (!marked && !shouldZoomScaleReceiptPhoto(image.alt, fileName)) return null;
+  try {
+    return currentScaleReceiptCrop();
+  } catch {
+    return marked ?? scaleReceiptCropFromSettings(null);
+  }
+}
+
+async function embedPrintImage(image: HTMLImageElement, source: string): Promise<string> {
+  // Filename is only known after download. Crop H-Shed scale photos here so
+  // browser print and CUPS both receive the zoomed receipt image.
   const url = new URL(source, window.location.href);
   const response = await fetch(url.href, {
     credentials: url.origin === window.location.origin ? 'include' : 'omit',
     signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) throw new Error('Photo download failed');
+  const fileName = uploadFileNameFromHeaders(response.headers);
+  const crop = cropForPrintImage(image, fileName);
   const blob = await response.blob();
   const objectUrl = URL.createObjectURL(blob);
   try {
-    const image = new Image();
-    image.src = objectUrl;
-    await image.decode();
-    const scale = Math.min(1, PRINT_IMAGE_MAX_DIMENSION / Math.max(image.naturalWidth, image.naturalHeight));
+    const decoded = new Image();
+    decoded.src = objectUrl;
+    await decoded.decode();
+    if (crop) {
+      return cropScaleReceiptImage(decoded, crop, PRINT_IMAGE_MAX_DIMENSION, PRINT_IMAGE_QUALITY, decoded.naturalWidth, decoded.naturalHeight);
+    }
+    const scale = Math.min(1, PRINT_IMAGE_MAX_DIMENSION / Math.max(decoded.naturalWidth, decoded.naturalHeight));
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    canvas.width = Math.max(1, Math.round(decoded.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(decoded.naturalHeight * scale));
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Photo preparation is unavailable');
     context.fillStyle = '#ffffff';
     context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    context.drawImage(decoded, 0, 0, canvas.width, canvas.height);
     return canvas.toDataURL('image/jpeg', PRINT_IMAGE_QUALITY);
   } finally {
     URL.revokeObjectURL(objectUrl);
@@ -111,10 +144,11 @@ export async function preparePrintDocument(root: HTMLElement): Promise<string> {
   const images = Array.from(copy.querySelectorAll('img'));
   await Promise.all(images.map(async (image, index) => {
     const original = originals[index];
-    const source = original.currentSrc || original.src;
+    const source = printSourceForImage(original);
+    const cacheKey = `${scaleReceiptCropCacheKey(source, parseScaleReceiptCrop(original.dataset.receiptCrop))}|${original.alt}`;
     try {
-      if (!embedded.has(source)) embedded.set(source, embedImage(source));
-      image.src = await embedded.get(source)!;
+      if (!embedded.has(cacheKey)) embedded.set(cacheKey, embedPrintImage(original, source));
+      image.src = await embedded.get(cacheKey)!;
       image.removeAttribute('srcset');
       image.removeAttribute('sizes');
       image.loading = 'eager';

@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { AlertCircle, CheckCircle2, RefreshCw, Server, Scale } from 'lucide-react';
 import { ScaleEvidenceCameraSettings } from './ScaleEvidenceCameraSettings';
+import { ScaleReceiptCropSettings } from './ScaleReceiptCropSettings';
 
 interface ScaleConfigModalProps {
   open: boolean;
@@ -83,6 +84,7 @@ export const ScaleConfigModal: React.FC<ScaleConfigModalProps> = ({ open, onOpen
             An administrator can select or automatically detect /dev/ttyS4 through /dev/ttyS7 and /dev/tty16 from the Server Admin page. The selected connection is shared with every workstation.
           </p>
           {open && <ScaleEvidenceCameraSettings />}
+          {open && <ScaleReceiptCropSettings />}
         </div>
 
         <DialogFooter className="gap-2 border-t border-slate-800 pt-3 sm:gap-2">
