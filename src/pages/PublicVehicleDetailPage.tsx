@@ -24,6 +24,7 @@ import { VehiclePartsPanel } from '@/components/inventory/VehiclePartsPanel';
 import { VehiclePhotoSlot } from '@/components/inventory/VehiclePhotoSlot';
 import { Navbar } from '@/components/layout/Navbar';
 import { showStaffInventoryNav } from '@/utils/navConfig';
+import { PublicInventoryAnalytics } from '@/components/inventory/PublicInventoryAnalytics';
 
 
 export default function PublicVehicleDetailPage() {
@@ -94,6 +95,7 @@ export default function PublicVehicleDetailPage() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
+      <PublicInventoryAnalytics pathname={`/inventory/vehicle/${vin}`} vehicle={vehicle} />
       {staffNav ? <Navbar /> : (
       <header className="sticky top-0 z-40 border-b border-slate-800 bg-slate-950/95 backdrop-blur">
         <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">

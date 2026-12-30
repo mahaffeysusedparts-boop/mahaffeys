@@ -103,6 +103,10 @@ services:
       XAI_API_KEY: ${XAI_API_KEY:-}
       # Shared secret for the Sell Your Junk Car Wix form webhook. Empty rejects every call.
       CAR_LEADS_WEBHOOK_SECRET: ${CAR_LEADS_WEBHOOK_SECRET:-}
+      # GA4 Measurement Protocol. Leave either value empty to disable sending.
+      GA_MEASUREMENT_ID: ${GA_MEASUREMENT_ID:-}
+      GA_API_SECRET: ${GA_API_SECRET:-}
+      GA_CLIENT_ID: ${GA_CLIENT_ID:-}
       WIX_LEADS_WEBHOOK_SECRET: ${WIX_LEADS_WEBHOOK_SECRET:-}
       TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
       TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}

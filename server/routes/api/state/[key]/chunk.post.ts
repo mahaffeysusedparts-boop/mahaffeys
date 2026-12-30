@@ -5,6 +5,7 @@ import { withTransaction } from "../../../../utils/db";
 import { protectFinancialState } from '../../../../utils/financialState';
 import { METAL_PRICE_LAYOUT_KEY } from '../../../../../src/utils/metalPriceLayout';
 import { stateWriteDenial } from '../../../../../src/utils/stateAccess';
+import { queueTicketListDiff } from '../../../../utils/gaAnalytics';
 
 const ALLOWED_KEYS = new Set([
   "mahaffeys_metals", METAL_PRICE_LAYOUT_KEY, "mahaffeys_car_rates", "mahaffeys_customers", "mahaffeys_tickets",
@@ -59,7 +60,8 @@ export default defineHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: "Invalid upload chunk" });
   }
 
-  return withTransaction(async (client) => {
+  let previousTickets: unknown = [];
+  const result = await withTransaction(async (client) => {
     await client.query("DELETE FROM state_upload_chunks WHERE created_at < NOW() - INTERVAL '24 hours'");
 
     const existing = await client.query<UploadRow>(
@@ -99,6 +101,9 @@ export default defineHandler(async (event) => {
     }
 
     const now = new Date();
+    if (key === "mahaffeys_tickets") {
+      previousTickets = (await client.query("SELECT value FROM app_state WHERE key=$1", [key])).rows[0]?.value ?? [];
+    }
     value = await protectFinancialState(client,key,value,user.role,user.fullName,user.id);
     await client.query(`
       INSERT INTO app_state (key, value, updated_at, updated_by) VALUES ($1, $2::jsonb, $3, $4)
@@ -106,6 +111,12 @@ export default defineHandler(async (event) => {
     `, [key, JSON.stringify(value), now, user.id]);
     await client.query("DELETE FROM state_upload_chunks WHERE upload_id = $1", [body.uploadId]);
 
-    return { ok: true, complete: true, updatedAt: now.toISOString(), ...(key === 'mahaffeys_pull_yard_vehicles' ? { value } : {}) };
+    return { ok: true as const, complete: true as const, updatedAt: now.toISOString(), saved: value, ...(key === 'mahaffeys_pull_yard_vehicles' ? { value } : {}) };
   });
+  if (key === "mahaffeys_tickets" && result.complete && "saved" in result) queueTicketListDiff(previousTickets, result.saved);
+  if ("saved" in result) {
+    const { saved: _saved, ...response } = result;
+    return response;
+  }
+  return result;
 });

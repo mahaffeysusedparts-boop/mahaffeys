@@ -6,6 +6,7 @@ import { withTransaction } from "../../../utils/db";
 import { protectFinancialState } from '../../../utils/financialState';
 import { METAL_PRICE_LAYOUT_KEY } from '../../../../src/utils/metalPriceLayout';
 import { stateWriteDenial } from '../../../../src/utils/stateAccess';
+import { queueTicketListDiff } from '../../../utils/gaAnalytics';
 
 const ALLOWED_KEYS = new Set([
   "mahaffeys_metals", METAL_PRICE_LAYOUT_KEY, "mahaffeys_car_rates", "mahaffeys_customers", "mahaffeys_tickets",
@@ -28,7 +29,11 @@ export default defineHandler(async (event) => {
   if (!("value" in body)) throw createError({ statusCode: 400, statusMessage: "A value is required" });
   const now = new Date();
   const serialized = JSON.stringify(body.value);
+  let previousTickets: unknown = [];
   const committed = await withTransaction(async (client) => {
+    if (key === "mahaffeys_tickets") {
+      previousTickets = (await client.query("SELECT value FROM app_state WHERE key=$1", [key])).rows[0]?.value ?? [];
+    }
     const value = await protectFinancialState(client,key,body.value,user.role,user.fullName,user.id);
     await client.query(`
       INSERT INTO app_state (key, value, updated_at, updated_by) VALUES ($1, $2::jsonb, $3, $4)
@@ -36,6 +41,7 @@ export default defineHandler(async (event) => {
     `, [key, JSON.stringify(value), now, user.id]);
     return value;
   });
+  if (key === "mahaffeys_tickets") queueTicketListDiff(previousTickets, committed);
   await recordAudit(auditFor(user, {
     action: "state.write",
     entity: "app_state",

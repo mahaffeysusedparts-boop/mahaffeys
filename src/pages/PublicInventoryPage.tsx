@@ -57,6 +57,7 @@ import { PartStatusBadge } from '@/components/inventory/VehiclePartsPanel';
 import { Navbar } from '@/components/layout/Navbar';
 import { useAuth } from '@/context/AuthContext';
 import { showStaffInventoryNav } from '@/utils/navConfig';
+import { PublicInventoryAnalytics } from '@/components/inventory/PublicInventoryAnalytics';
 
 const PartsInterchangeModal = lazy(() =>
   import("@/components/inventory/PartsInterchangeModal").then((module) => ({
@@ -324,6 +325,7 @@ export default function PublicInventoryPage() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
+      <PublicInventoryAnalytics pathname="/inventory" />
       {staffNav ? <Navbar /> : (
       <header className="sticky top-0 z-40 border-b border-slate-800 bg-slate-950/95 backdrop-blur">
         <div className="mx-auto flex min-h-16 w-full max-w-7xl items-center justify-between gap-2 px-4 py-2 sm:px-6 lg:px-8">
