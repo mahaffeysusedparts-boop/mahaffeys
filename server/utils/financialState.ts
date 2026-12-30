@@ -125,6 +125,21 @@ export async function protectFinancialState(client: PoolClient, key: string, inc
       if (!['COMPLETED','VOIDED'].includes(next.status) || (old.status==='VOIDED' && next.status!=='VOIDED')) conflict('Historical terminal tickets cannot become open/unpaid through sync or restore');
       if (legacyFinancialFields.some((field)=>stableFinancialJSON(old[field])!==stableFinancialJSON(next[field])) || (old.checkNumber && old.checkNumber!==next.checkNumber)) conflict('Historical financial meaning cannot be replaced by generic state writes');
       if (old.status!==next.status && !manager) throw createError({statusCode:403,statusMessage:'A manager must void a historical completed ticket'});
+      if (old.status !== 'VOIDED' && next.status !== 'VOIDED') {
+        const index = rows.findIndex((row)=>row.id===old.id);
+        if (index !== -1) rows[index] = old;
+      }
+    }
+    for (const old of previous.filter((row)=>!known.has(String(row.id)) && row.ticketType==='CAR_SALVAGE' && row.status!=='VOIDED' && row.status!=='COMPLETED')) {
+      const index = rows.findIndex((row)=>row.id===old.id);
+      if (index === -1) { rows.push(old); continue; }
+      const next = rows[index];
+      if (next.status === 'VOIDED') {
+        if (!manager && actorRole !== 'scale_operator') throw createError({statusCode:403,statusMessage:'Only yard staff can void a saved car ticket'});
+        rows[index] = { ...old, status: 'VOIDED', voidedAt: next.voidedAt, voidedBy: next.voidedBy, voidReason: next.voidReason };
+        continue;
+      }
+      rows[index] = old;
     }
     return [...rows,...canonical.rows.map((row)=>row.document)];
   }

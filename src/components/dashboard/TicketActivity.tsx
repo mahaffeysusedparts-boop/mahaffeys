@@ -50,7 +50,7 @@ export function TicketActivity({ tickets, now, canOpenTickets }: { tickets: Tick
                 </div>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold">{ticket.customerName}</p>
-                  <p className="mt-1 text-xs text-slate-400">#{ticket.id} · {new Date(ticket.createdAt).toLocaleDateString()} {new Date(ticket.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
+                  <p className="mt-1 text-xs text-slate-400">#{ticket.id} · {new Date(ticket.createdAt).toLocaleDateString()} {new Date(ticket.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}{ticket.adminEdited ? ' · Edited by admin' : ''}</p>
                 </div>
               </div>
               <div className="shrink-0 text-right">

@@ -129,6 +129,11 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ ticket, open, onOpen
               <ShieldCheck className="w-3 h-3 text-emerald-700 inline" /> {ticket.buying ? ticket.buying.payment ? ticket.status === 'VOIDED' ? 'ORIGINAL PAYMENT NOT REVERSED' : 'PAID IN FULL' : 'PAYMENT NOT RECORDED' : 'LEGACY COMPLIANCE RECORD'}
             </span>
           </div>
+          {ticket.adminEdited && <div className="rounded border border-amber-700 bg-amber-50 p-2 text-left text-[11px] text-amber-950">
+            <p className="font-bold">EDITED BY ADMIN</p>
+            {ticket.adminEditHistory?.at(-1) && <p>Last correction by {ticket.adminEditHistory.at(-1)!.by} on {new Date(ticket.adminEditHistory.at(-1)!.at).toLocaleString()}: {ticket.adminEditHistory.at(-1)!.reason}</p>}
+            {ticket.payoutSettlement && ticket.payoutSettlement.status !== 'BALANCED' && <p>Original amount paid ${ticket.payoutSettlement.originalPaid.toFixed(2)}. Corrected total ${ticket.payoutSettlement.correctedPayout.toFixed(2)}. {ticket.payoutSettlement.status === 'OWED_TO_SELLER' ? `Yard still owes seller $${ticket.payoutSettlement.difference.toFixed(2)}.` : ticket.payoutSettlement.status === 'OVERPAID_BY_YARD' ? `Yard overpaid by $${Math.abs(ticket.payoutSettlement.difference).toFixed(2)}.` : 'The difference was settled.'}</p>}
+          </div>}
           {ticket.status === 'VOIDED' && <div className="rounded border border-red-700 bg-red-50 p-2 text-left text-[11px] text-red-950">
             <p className="font-bold">Voided by {ticket.voidedBy || 'Unknown operator'}{ticket.voidedAt ? ` · ${new Date(ticket.voidedAt).toLocaleString()}` : ''}</p>
             <p>Reason: {ticket.voidReason || 'Not recorded'}</p>
@@ -366,7 +371,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ ticket, open, onOpen
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[720px] bg-slate-950 text-slate-100 border-slate-800 max-h-[90vh] overflow-y-auto printable-receipt-container">
+      <DialogContent className="w-[calc(100vw-1.5rem)] sm:max-w-[760px] bg-slate-950 text-slate-100 border-slate-800 max-h-[90vh] overflow-x-auto overflow-y-auto printable-receipt-container">
         <DialogHeader className="border-b border-slate-800 pb-3 print:hidden">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
