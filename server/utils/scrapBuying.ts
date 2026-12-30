@@ -23,6 +23,7 @@ import { evaluateBuyingPaymentRules } from '../../src/utils/buyingPaymentRules';
 import { canRecordBuyingPayment } from '../../src/utils/buyingAuthorization';
 import type { PaymentEligibility, BuyingPolicy } from '../../src/types/buyingPayments';
 import type { PoolClient } from 'pg';
+import { queueScaleTicketPaid, queueTicketVoided } from './gaAnalytics';
 
 const fail = (message: string, code = 409): never => { throw createError({ statusCode: code, statusMessage: message }); };
 const canonical = (value: unknown): string => {
@@ -549,5 +550,7 @@ export async function executeBuyingCommand(command: z.infer<typeof buyingCommand
     : command.action === 'VOID' ? 'purchase.voided'
     : ['PAY', 'FINALIZE_AND_PAY'].includes(command.action) ? 'purchase.paid' : null;
   if (changed && action) await recordAudit(auditFor(user, { action, entity: 'purchase', entityId: committed.id }));
+  if (changed && ['PAY', 'FINALIZE_AND_PAY'].includes(command.action)) queueScaleTicketPaid(committed);
+  if (changed && command.action === 'VOID') queueTicketVoided(committed);
   return committed;
 }

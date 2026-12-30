@@ -3,6 +3,7 @@ import type { H3Event } from "nitro/h3";
 import { recordAudit } from "./audit";
 import { insertLead, type LeadWrite } from "./leads";
 import { parseWixLeadPayload, readConfiguredWebhookSecret, webhookSecretsMatch } from "./wixLeadPayload";
+import { queueCarLead } from "./gaAnalytics";
 
 export async function handleCarLeadsWebhook(event: H3Event) {
   await assertBodySize(event, 256 * 1024);
@@ -42,6 +43,7 @@ export async function handleCarLeadsWebhook(event: H3Event) {
       entityId: lead.id,
       detail: { yearMakeModel: lead.yearMakeModel, source: lead.source, sellerName: lead.sellerName },
     });
+    queueCarLead(lead);
   }
   return { ok: true, duplicate, lead };
 }

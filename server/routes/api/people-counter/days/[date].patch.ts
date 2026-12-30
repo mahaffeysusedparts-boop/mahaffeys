@@ -4,6 +4,7 @@ import { requireUser } from '../../../../utils/auth';
 import { correctDay, listDays } from '../../../../utils/peopleCounter';
 import { isManagerRole, isPeopleCounterId } from '../../../../../src/utils/peopleCounter';
 import { auditFor, recordAudit } from '../../../../utils/audit';
+import { queuePeopleCounterCorrection } from '../../../../utils/gaAnalytics';
 
 export default defineHandler(async (event) => {
   const user = await requireUser(event);
@@ -19,5 +20,6 @@ export default defineHandler(async (event) => {
   }
   await correctDay(body.counterId, date, { forward, reverse, note: typeof body.note === 'string' ? body.note : '' }, user);
   await recordAudit(auditFor(user, { action: 'people-counter.correct', entity: 'people_counter', entityId: `${body.counterId}:${date}`, detail: { forward, reverse } }));
+  queuePeopleCounterCorrection(date);
   return { date, days: await listDays(date, date) };
 });

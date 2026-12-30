@@ -22,6 +22,7 @@ import { IntakeRequirementsSettings } from '@/components/settings/IntakeRequirem
 import { CounterSignupQr } from '@/components/customers/CounterSignupQr';
 import { PaymentSafeguardsSettings } from '@/components/settings/PaymentSafeguardsSettings';
 import { BinDeductionSettings } from '@/components/settings/BinDeductionSettings';
+import { GoogleAnalyticsSettings } from '@/components/settings/GoogleAnalyticsSettings';
 import {
   PAGE_KEYS,
   PAGE_LABELS,
@@ -398,6 +399,7 @@ server {
         <IntakeRequirementsSettings />
         {authService.getCurrentUser()?.role === 'admin' && <PaymentSafeguardsSettings />}
         {authService.getCurrentUser()?.role === 'admin' && <BinDeductionSettings />}
+        {authService.getCurrentUser()?.role === 'admin' && <GoogleAnalyticsSettings />}
         
         {/* Hidden File Input for Importing Backup */}
         <input

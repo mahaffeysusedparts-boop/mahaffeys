@@ -15,6 +15,7 @@ vi.mock('./intakeCreation', async () => {
   const { z } = await import('zod');
   return { intakeSellerProfileSchema: z.object({}), persistIntakeSeller: vi.fn() };
 });
+vi.mock('./gaAnalytics', () => ({ queueScaleTicketPaid: vi.fn(), queueTicketVoided: vi.fn() }));
 import { executeBuyingCommand } from './scrapBuying';
 
 const actor = { id: 'admin', fullName: 'Void Administrator', username: 'admin', role: 'admin', status: 'approved' } as PublicUser;
