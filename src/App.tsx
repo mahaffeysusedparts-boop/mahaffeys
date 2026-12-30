@@ -16,6 +16,9 @@ import "./print.css";
 const DashboardPage = lazy(() => import("./pages/DashboardPage"));
 const IntakePage = lazy(() => import("./pages/IntakePage"));
 const BinInspectionPage = lazy(() => import("./pages/BinInspectionPage"));
+const MaterialBinsPage = lazy(() => import("./pages/MaterialBinsPage"));
+const MaterialBinPage = lazy(() => import("./pages/MaterialBinPage"));
+const MaterialBinPrintPage = lazy(() => import("./pages/MaterialBinPrintPage"));
 const PublicInventoryPage = lazy(() => import("./pages/PublicInventoryPage"));
 const PublicVehicleDetailPage = lazy(() => import("./pages/PublicVehicleDetailPage"));
 function RetiredVehiclesRedirect() {
@@ -59,7 +62,7 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 const queryClient = new QueryClient();
 
 /** Wraps a page in the error boundary + role-aware protected route. */
-function guarded(page: React.ReactNode, pageKey: Parameters<typeof ProtectedRoute>[0]["page"], requireAdmin = false) {
+function guarded(page: React.ReactNode, pageKey?: Parameters<typeof ProtectedRoute>[0]["page"], requireAdmin = false) {
   return (
     <AppErrorBoundary>
       <ProtectedRoute page={pageKey} requireAdmin={requireAdmin}>
@@ -100,6 +103,9 @@ const App = () => (
               <Route path="/dashboard" element={guarded(<DashboardPage />, "dashboard")} />
               <Route path="/intake" element={guarded(<IntakePage />, "intake")} />
               <Route path="/bin-inspection" element={guarded(<BinInspectionPage />, "bin-inspection")} />
+              <Route path="/bins" element={guarded(<MaterialBinsPage />, "bins")} />
+              <Route path="/bins/print" element={guarded(<MaterialBinPrintPage />, "bins")} />
+              <Route path="/bins/:code" element={guarded(<MaterialBinPage />)} />
               <Route path="/pull-a-part" element={guarded(<PullAPartPage />, "pull-a-part")} />
               <Route path="/yard-vehicles/:id" element={guarded(<VehicleRecordPage />, "pull-a-part")} />
               <Route path="/compliance" element={guarded(<CompliancePage />, "compliance")} />

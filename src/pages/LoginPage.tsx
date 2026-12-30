@@ -19,7 +19,8 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname || "/";
+  const fromState = (location.state as { from?: { pathname?: string; search?: string } } | null)?.from;
+  const from = `${fromState?.pathname || "/"}${fromState?.search || ""}`;
 
   React.useEffect(() => {
     if (isLoading) return;

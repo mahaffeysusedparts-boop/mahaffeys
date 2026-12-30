@@ -12,9 +12,10 @@ describe('pricing view access', () => {
     const saved = ['dashboard', 'yard-map'];
     const pages = effectivePageAccess('yard_employee', { yard_employee: saved });
     expect(saved).toEqual(['dashboard', 'yard-map']);
-    expect(pages).toEqual(['dashboard', 'yard-map', 'pricing']);
+    expect(pages).toEqual(['dashboard', 'yard-map', 'pricing', 'bins']);
     expect(pages).not.toContain('pull-a-part');
     expect(hasPageAccess('scale_operator', 'pricing', { scale_operator: ['dashboard', 'tickets'] })).toBe(true);
+    expect(hasPageAccess('scale_operator', 'bins', { scale_operator: ['dashboard', 'tickets'] })).toBe(true);
     expect(hasPageAccess('scale_operator', 'intake', { scale_operator: ['dashboard', 'tickets'] })).toBe(false);
   });
 

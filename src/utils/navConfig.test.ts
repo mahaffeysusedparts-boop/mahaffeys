@@ -27,7 +27,7 @@ describe('staff navigation structure', () => {
     const groups = moreGroupsFor(visibleNavItems('admin', true));
     expect(groups.map((group) => group.label)).toEqual(['Scale desk', 'Yard', 'Office']);
     expect(groups[0].items.map((item) => item.label)).toEqual(['Bin Inspection', 'Weight Tickets', 'Pricing']);
-    expect(groups[1].items.map((item) => item.label)).toEqual(['Yard Map', 'Containers', 'Operations', 'IP Cameras']);
+    expect(groups[1].items.map((item) => item.label)).toEqual(['Material Bins', 'Yard Map', 'Containers', 'Operations', 'IP Cameras']);
     expect(groups[2].items.map((item) => item.shortLabel)).toEqual([
       'Compliance', 'Mill Shipments', 'Copart', 'Analytics', 'Team Ops', 'Fleet & Tools', 'Learn',
     ]);

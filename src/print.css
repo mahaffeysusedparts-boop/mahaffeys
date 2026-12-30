@@ -147,6 +147,37 @@
     color-scheme: light !important;
   }
 
+  /* One material-bin label per upright letter page. Low ink: black on white. */
+  @page bin-label-page {
+    size: letter portrait;
+    margin: 0.45in;
+  }
+
+  .bin-label-print-page,
+  .bin-label-print-page * {
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+  }
+
+  .bin-label-sheet {
+    page: bin-label-page;
+    width: 7.6in !important;
+    min-height: 10in !important;
+    margin: 0 auto !important;
+    padding: 0.2in 0.15in !important;
+    border: 0 !important;
+    break-after: page;
+    page-break-after: always;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .bin-label-sheet:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
   /* ── Vehicle sticker (4×6) ─────────────────────────────────────────── */
   .vehicle-sticker-dialog {
     position: static !important;
@@ -198,4 +229,58 @@
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
+}
+
+/* Screen preview of a printed bin label. */
+.bin-label-sheet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  width: min(100%, 7.6in);
+  min-height: 10in;
+  margin: 0 auto 1.5rem;
+  padding: 0.45in 0.4in;
+  background: #ffffff;
+  color: #000000;
+  text-align: center;
+  border: 1px solid #d4d4d4;
+}
+.bin-label-kicker {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.bin-label-material {
+  margin: 0.35in 0 0.12in;
+  font-size: 64px;
+  font-weight: 900;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+}
+.bin-label-name {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+}
+.bin-label-location {
+  margin: 0.08in 0 0;
+  font-size: 16px;
+}
+.bin-label-qr {
+  margin: 0.35in 0 0.2in;
+  padding: 0.12in;
+  background: #ffffff;
+}
+.bin-label-scan {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+.bin-label-url {
+  margin: 0.08in 0 0;
+  font-size: 11px;
+  word-break: break-all;
 }
