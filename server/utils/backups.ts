@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import type { PoolClient } from "pg";
 import { withTransaction } from "./db";
 import { canonicalBackupTables, weightTicketBackupTables, yardBinWeightBackupTables } from './buyingPriceSchema';
+import { materialBinBackupTables } from './materialBinSchema';
 import { supplementalBackupTables } from './workforceSchema';
 import { lockFinancialState } from './financialState';
 import { isLocalPreview, localPreviewDirectory } from './databaseMode';
@@ -24,6 +25,7 @@ const backupTables = [...new Set<string>([
   ...canonicalBackupTables,
   ...weightTicketBackupTables,
   ...yardBinWeightBackupTables,
+  ...materialBinBackupTables,
   ...supplementalBackupTables.map((entry) => entry.table),
 ])];
 

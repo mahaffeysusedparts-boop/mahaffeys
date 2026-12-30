@@ -9,7 +9,7 @@ import { UserRole } from '@/types/scrap';
  */
 
 export const PAGE_KEYS = [
-  'dashboard', 'operations', 'operations-review', 'intake', 'bin-inspection', 'scale-log', 'tickets', 'cash-drawer', 'customers', 'leads', 'cameras',
+  'dashboard', 'operations', 'operations-review', 'intake', 'bin-inspection', 'bins', 'scale-log', 'tickets', 'cash-drawer', 'customers', 'leads', 'cameras',
   'yard-map', 'pull-a-part', 'containers', 'public-inventory', 'compliance', 'pricing', 'shipments', 'copart',
   'reports', 'team', 'learn', 'system-status', 'users', 'server-admin', 'settings', 'fleet',
 ] as const;
@@ -22,6 +22,7 @@ export const PAGE_LABELS: Record<PageKey, string> = {
   'operations-review': 'Operations Review',
   intake: 'Intake (Scale)',
   'bin-inspection': 'Bin Inspection',
+  bins: 'Material Bins',
   'scale-log': 'Scale Log',
   tickets: 'Tickets',
   'cash-drawer': 'Cash Drawer',
@@ -50,15 +51,16 @@ export const PAGE_LABELS: Record<PageKey, string> = {
 export const ROLE_PAGE_ACCESS: Record<UserRole, PageKey[]> = {
   admin: [...PAGE_KEYS],
   yard_manager: [...PAGE_KEYS],
-  scale_operator: ['dashboard', 'intake', 'bin-inspection', 'scale-log', 'tickets', 'cash-drawer', 'customers', 'leads', 'cameras', 'pricing', 'learn'],
-  yard_employee: ['dashboard', 'bin-inspection', 'yard-map', 'pull-a-part', 'containers', 'public-inventory', 'fleet', 'pricing', 'learn'],
+  scale_operator: ['dashboard', 'intake', 'bin-inspection', 'bins', 'scale-log', 'tickets', 'cash-drawer', 'customers', 'leads', 'cameras', 'pricing', 'learn'],
+  yard_employee: ['dashboard', 'bin-inspection', 'bins', 'yard-map', 'pull-a-part', 'containers', 'public-inventory', 'fleet', 'pricing', 'learn'],
 };
 
 /**
  * Pages every employee can open even when Settings has a custom list for their role.
- * Pricing view is one of these so a saved list is not rewritten and is not missing the new page.
+ * Pricing view and material bins stay open so a saved list is not rewritten and is not missing the new page.
+ * Scanning a bin QR still works for any signed-in staff even if the overview is later turned off.
  */
-const ALWAYS_VIEWABLE: readonly PageKey[] = ['pricing'];
+const ALWAYS_VIEWABLE: readonly PageKey[] = ['pricing', 'bins'];
 
 /** Route path → page key (used by the Navbar to hide links a role cannot open). */
 export const PATH_TO_PAGE_KEY: Record<string, PageKey> = {
@@ -67,6 +69,8 @@ export const PATH_TO_PAGE_KEY: Record<string, PageKey> = {
   '/operations': 'operations',
   '/intake': 'intake',
   '/bin-inspection': 'bin-inspection',
+  '/bins': 'bins',
+  '/bins/print': 'bins',
   '/scale-log': 'scale-log',
   '/tickets': 'tickets',
   '/weight-tickets': 'tickets',

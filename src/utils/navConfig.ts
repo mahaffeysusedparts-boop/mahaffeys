@@ -22,6 +22,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Bin Inspection', shortLabel: 'Bin Inspection', path: '/bin-inspection', group: 'scale-desk' },
   { label: 'Weight Tickets', shortLabel: 'Weight Tickets', path: '/weight-tickets', group: 'scale-desk' },
   { label: 'Pricing', shortLabel: 'Pricing', path: '/pricing', group: 'scale-desk' },
+  { label: 'Material Bins', shortLabel: 'Bins', path: '/bins', group: 'yard' },
   { label: 'Yard Map', shortLabel: 'Yard Map', path: '/yard-map', group: 'yard' },
   { label: 'Containers', shortLabel: 'Containers', path: '/containers', group: 'yard' },
   { label: 'Operations', shortLabel: 'Operations', path: '/operations', group: 'yard' },
@@ -42,7 +43,7 @@ export const PHONE_PRIMARY_PATHS = ['/', '/intake', '/tickets', '/customers'] as
 
 export const MORE_GROUPS: Array<{ id: Exclude<NavGroupId, 'daily' | 'settings'>; label: string; paths: string[] }> = [
   { id: 'scale-desk', label: 'Scale desk', paths: ['/bin-inspection', '/weight-tickets', '/pricing'] },
-  { id: 'yard', label: 'Yard', paths: ['/yard-map', '/containers', '/operations', '/cameras'] },
+  { id: 'yard', label: 'Yard', paths: ['/bins', '/yard-map', '/containers', '/operations', '/cameras'] },
   { id: 'office', label: 'Office', paths: ['/compliance', '/shipments', '/copart', '/analytics', '/team', '/fleet', '/learn'] },
 ];
 
@@ -112,6 +113,7 @@ export function navItemActive(path: string, pathname: string): boolean {
   if (path === '/pull-a-part') return pathname === '/pull-a-part' || pathname.startsWith('/yard-vehicles/');
   if (path === '/inventory') return pathname === '/inventory' || pathname.startsWith('/inventory/');
   if (path === '/team') return pathname === '/team' || pathname.startsWith('/team/');
+  if (path === '/bins') return pathname === '/bins' || pathname.startsWith('/bins/');
   return pathname === path;
 }
 
