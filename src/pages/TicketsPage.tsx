@@ -5,9 +5,13 @@ import { Navbar } from '@/components/layout/Navbar';
 import { ReceiptModal } from '@/components/receipts/ReceiptModal';
 import { CheckPrintModal } from '@/components/receipts/CheckPrintModal';
 import { VoidTicketDialog } from '@/components/tickets/VoidTicketDialog';
+import { AdminEditTicketDialog } from '@/components/tickets/AdminEditTicketDialog';
+import { TicketEditHistory } from '@/components/tickets/TicketEditHistory';
 import { calculateComplianceScore } from '@/utils/complianceUtils';
 import { paidTicket } from '@/utils/paidTickets';
 import { displayPersonName } from '@/utils/displayName';
+import { isAdminEditableSellerTicket, payoutDifferenceLabel } from '@/utils/ticketAmend';
+import { useAuth } from '@/context/AuthContext';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -41,6 +45,7 @@ import { toast } from 'sonner';
 import { useLinkedSearch } from '@/hooks/useLinkedSearch';
 
 export default function TicketsPage() {
+  const { isAdmin } = useAuth();
   const [tickets, setTickets] = useState<Ticket[]>(storageService.getTickets());
   const [search, setSearch] = useLinkedSearch();
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'CAR_SALVAGE' | 'SCRAP_METAL'>('ALL');
@@ -51,6 +56,7 @@ export default function TicketsPage() {
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [checkTicket, setCheckTicket] = useState<Ticket | null>(null);
   const [checkOpen, setCheckOpen] = useState(false);
+  const [editTicket, setEditTicket] = useState<Ticket | null>(null);
 
   // Edit Receipt Number Modal
   const [editReceiptTicket, setEditReceiptTicket] = useState<Ticket | null>(null);
@@ -195,7 +201,7 @@ export default function TicketsPage() {
 
             <Tabs
               value={typeFilter}
-              onValueChange={(val) => setTypeFilter(val as any)}
+              onValueChange={(val) => setTypeFilter(val as 'ALL' | 'CAR_SALVAGE' | 'SCRAP_METAL')}
               className="w-full sm:w-auto"
             >
               <TabsList className="bg-slate-950 border border-slate-800 text-xs">
@@ -228,7 +234,7 @@ export default function TicketsPage() {
         </Card>
 
         <Card className="bg-slate-900 border-slate-800 text-white shadow-xl overflow-hidden">
-          <CardContent className="p-0">
+          <CardContent className="overflow-x-auto p-0">
             {filteredTickets.length === 0 ? (
               <div className="p-12 text-center text-slate-500 text-sm">
                 No intake tickets found matching your filter criteria.
@@ -262,8 +268,18 @@ export default function TicketsPage() {
                       >
                         
                         <TableCell className="font-mono font-bold text-amber-400">
-                          <div className="flex items-center gap-1">
-                            <span>#{t.id}</span>
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span className="whitespace-nowrap">#{t.id}</span>
+                            {t.adminEdited && <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[9px] font-black uppercase text-slate-950">Edited by admin</span>}
+                            {isAdmin && isAdminEditableSellerTicket(t) && (
+                              <button
+                                type="button"
+                                onClick={() => setEditTicket(t)}
+                                className="rounded-lg bg-amber-500 px-2 py-1 text-[10px] font-black uppercase text-slate-950 lg:hidden"
+                              >
+                                Edit
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => handleOpenEditReceipt(t)}
@@ -333,6 +349,7 @@ export default function TicketsPage() {
 
                         <TableCell className="text-right font-mono font-extrabold text-emerald-400 text-sm">
                           ${t.finalPayout.toFixed(2)}
+                          {payoutDifferenceLabel(t.payoutSettlement) && <span className="mt-1 block text-[10px] font-semibold text-amber-300">{payoutDifferenceLabel(t.payoutSettlement)}</span>}
                         </TableCell>
 
                         <TableCell className="text-center">
@@ -363,7 +380,8 @@ export default function TicketsPage() {
                           )}
                         </TableCell>
 
-                        <TableCell className="text-right space-x-1">
+                        <TableCell className="text-right">
+                          <div className="flex flex-wrap justify-end gap-1">
                           <Button
                             variant="ghost"
                             size="sm"
@@ -382,6 +400,18 @@ export default function TicketsPage() {
                           >
                             <Eye className="w-3.5 h-3.5" />
                           </Button>
+
+                          {isAdmin && isAdminEditableSellerTicket(t) && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setEditTicket(t)}
+                              className="h-11 min-w-11 px-2 text-amber-300 hover:text-amber-200 hover:bg-slate-800 text-xs"
+                              title="Edit finalized ticket"
+                            >
+                              <Edit3 className="w-3.5 h-3.5 mr-1" /> Edit
+                            </Button>
+                          )}
 
                           <Button
                             variant="ghost"
@@ -419,6 +449,7 @@ export default function TicketsPage() {
                               <Ban className="w-3.5 h-3.5" />
                             </Button>
                           )}
+                          </div>
                         </TableCell>
 
                       </TableRow>
@@ -442,6 +473,13 @@ export default function TicketsPage() {
         ticket={checkTicket}
         open={checkOpen}
         onOpenChange={setCheckOpen}
+      />
+
+      <AdminEditTicketDialog
+        ticket={editTicket}
+        open={editTicket !== null}
+        onOpenChange={(open) => { if (!open) setEditTicket(null); }}
+        onSaved={() => refreshData()}
       />
 
       {/* VOID TRANSACTION — any stage, supervisor-gated for paid tickets */}
@@ -498,7 +536,7 @@ export default function TicketsPage() {
       {/* INSPECTION MODAL */}
       {inspectionTicket && (
         <Dialog open={!!inspectionTicket} onOpenChange={() => setInspectionTicket(null)}>
-          <DialogContent className="max-w-2xl bg-slate-950 text-slate-100 border-slate-800 p-6">
+          <DialogContent className="max-h-[90vh] w-[calc(100vw-1.5rem)] max-w-2xl overflow-x-hidden overflow-y-auto bg-slate-950 text-slate-100 border-slate-800 p-6">
             <DialogHeader className="border-b border-slate-800 pb-3">
               <DialogTitle className="text-lg font-bold text-white flex items-center gap-2">
                 <ShieldCheck className="w-5 h-5 text-blue-400" />
@@ -520,6 +558,12 @@ export default function TicketsPage() {
                 {(inspectionTicket.buying?.payment?.checkReference ?? inspectionTicket.checkNumber) && <div>Check Number: <strong className="text-emerald-200">{inspectionTicket.buying?.payment?.checkReference ?? inspectionTicket.checkNumber}</strong></div>}
                 {inspectionTicket.buying?.payment?.safeguardReview && <div className="col-span-2">Payment safeguards: <strong className="text-amber-200">{inspectionTicket.buying.payment.safeguardReview.enabled ? 'ON' : 'OFF · administrator override'} · revision {inspectionTicket.buying.payment.safeguardReview.revision}</strong>{!inspectionTicket.buying.payment.safeguardReview.enabled && <p className="mt-1 text-slate-200">{inspectionTicket.buying.payment.safeguardReview.updatedBy}: {inspectionTicket.buying.payment.safeguardReview.reason}</p>}</div>}
               </div>
+              {isAdmin && isAdminEditableSellerTicket(inspectionTicket) && (
+                <Button className="min-h-11 w-full rounded-xl bg-amber-500 font-bold text-slate-950 hover:bg-amber-400" onClick={() => { setEditTicket(inspectionTicket); setInspectionTicket(null); }}>
+                  Edit finalized ticket
+                </Button>
+              )}
+              {isAdmin && <TicketEditHistory ticket={inspectionTicket} />}
 
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 {(inspectionTicket.ticketType === 'CAR_SALVAGE' ? [

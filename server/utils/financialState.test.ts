@@ -28,6 +28,19 @@ describe('historical financial server safeguards', () => {
     expect(await protectFinancialState(clientWithHistory(), 'mahaffeys_tickets', [historical], 'admin', 'Administrator')).toEqual([historical]);
   });
 
+  it('rejects generic rewrites of saved car tickets and finalized seller tickets', async () => {
+    const car = { id: 'CAR-1', ticketType: 'CAR_SALVAGE', status: 'PENDING', finalPayout: 250, customerName: 'Kim' };
+    const client = { query: vi.fn(async (sql: string) => {
+      if (sql.includes('FROM scrap_buying_tickets')) return { rows: [] };
+      if (sql.includes('SELECT value FROM app_state')) return { rows: [{ value: [car] }] };
+      return { rows: [] };
+    }) } as unknown as PoolClient;
+    expect(await protectFinancialState(client, 'mahaffeys_tickets', [{ ...car, finalPayout: 10, customerName: 'Changed' }], 'scale_operator', 'Scale'))
+      .toEqual([car]);
+    expect(await protectFinancialState(clientWithHistory(), 'mahaffeys_tickets', [{ ...historical, notes: 'changed' }], 'admin', 'Administrator'))
+      .toEqual([historical]);
+  });
+
   it('saves scrap price grouping for an administrator and refuses everyone else', async () => {
     const client = { query: vi.fn(async () => ({ rows: [] })) } as unknown as PoolClient;
     const layout = { version: 1 as const, groups: [{ id: 'copper', name: 'Copper', sortOrder: 0 }], placements: [{ metalId: 'bare', groupId: 'copper', sortOrder: 0 }] };

@@ -140,7 +140,7 @@ export async function restoreServerBackup(fileName: string,userId: string) {
       }
     }
     const inconsistent = await client.query(`SELECT p.ticket_id FROM scrap_buying_payments p JOIN scrap_buying_tickets t ON t.ticket_id=p.ticket_id
-      WHERE t.stage<>'PAID' OR t.document->'buying'->'payment'->>'id' IS DISTINCT FROM p.id::text OR (t.document->>'finalPayout')::numeric<>p.amount`);
+      WHERE t.stage<>'PAID' OR t.document->'buying'->'payment'->>'id' IS DISTINCT FROM p.id::text OR COALESCE((t.document->'buying'->'payment'->>'amount')::numeric, (t.document->>'finalPayout')::numeric)<>p.amount`);
     if (inconsistent.rows.length) reject('Snapshot payment/ticket evidence is inconsistent; nothing was restored');
     for (const [key,value] of Object.entries(backup.state)) {
       if (!key.startsWith('mahaffeys_')) reject('Unexpected snapshot state key');

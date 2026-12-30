@@ -500,6 +500,43 @@ export interface Ticket {
 
   /** Shown on the weigh-in screen for this save. Not stored on the ticket. */
   yardBinNotice?: string[];
+
+  /** True after an administrator corrected this ticket after it was finalized or paid. */
+  adminEdited?: boolean;
+  /** Append-only administrator corrections. Original payment evidence stays on the ticket. */
+  adminEditHistory?: TicketAdminEdit[];
+  /**
+   * Difference between the corrected purchase total and the amount actually paid.
+   * The original payout is never silently rewritten.
+   */
+  payoutSettlement?: TicketPayoutSettlement;
+}
+
+export interface TicketFieldChange {
+  field: string;
+  before: unknown;
+  after: unknown;
+}
+
+export interface TicketAdminEdit {
+  id: string;
+  at: string;
+  by: string;
+  byId: string;
+  reason: string;
+  revision: number;
+  changes: TicketFieldChange[];
+}
+
+export interface TicketPayoutSettlement {
+  originalPaid: number;
+  correctedPayout: number;
+  /** Positive: yard still owes the seller. Negative: yard overpaid. */
+  difference: number;
+  status: 'BALANCED' | 'OWED_TO_SELLER' | 'OVERPAID_BY_YARD' | 'SETTLED';
+  settledAt?: string;
+  settledBy?: string;
+  settledAmount?: number;
 }
 
 export interface WeightTransaction {
