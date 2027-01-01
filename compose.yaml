@@ -85,6 +85,8 @@ services:
       # Both empty until go2rtc is actually running. See the commented service below.
       NITRO_GO2RTC_URL: ${NITRO_GO2RTC_URL:-}
       NITRO_GO2RTC_STREAMS: ${NITRO_GO2RTC_STREAMS:-}
+      # Shelly LAN switches for the office TV. Empty until the device list is set.
+      SHELLY_DEVICES: ${SHELLY_DEVICES:-}
       # People counter stays off until the people-counter profile is started.
       NITRO_PEOPLE_COUNTER_ENABLED: ${NITRO_PEOPLE_COUNTER_ENABLED:-false}
       NITRO_PEOPLE_COUNTER_URL: ${NITRO_PEOPLE_COUNTER_URL:-}
