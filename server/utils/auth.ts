@@ -35,6 +35,7 @@ export interface UserRow {
 
 const SESSION_COOKIE = "mahaffeys_session";
 const SESSION_LIFETIME_SECONDS = 60 * 60 * 24 * 14;
+const SESSION_REFRESH_AFTER_SECONDS = 60 * 60 * 12;
 const asIso = (value: Date | string) => value instanceof Date ? value.toISOString() : value;
 
 export function toPublicUser(row: UserRow): PublicUser {
@@ -92,6 +93,30 @@ export async function clearSession(event: H3Event) {
   const token = getCookie(event, SESSION_COOKIE);
   if (token) await query("DELETE FROM sessions WHERE token_hash = $1", [tokenHash(token)]);
   deleteCookie(event, SESSION_COOKIE, { path: "/" });
+}
+
+/** Keep a kiosk signed in without writing the session row on every TV poll. */
+export async function refreshSessionIfNeeded(event: H3Event) {
+  const token = getCookie(event, SESSION_COOKIE);
+  if (!token) return;
+  const hash = tokenHash(token);
+  const result = await query<{ expires_at: Date | string }>(
+    "SELECT expires_at FROM sessions WHERE token_hash = $1 AND expires_at > NOW()",
+    [hash],
+  );
+  const expiresAt = result.rows[0]?.expires_at;
+  if (!expiresAt) return;
+  const remainingMs = new Date(expiresAt).getTime() - Date.now();
+  if (remainingMs > (SESSION_LIFETIME_SECONDS - SESSION_REFRESH_AFTER_SECONDS) * 1000) return;
+  const nextExpiry = new Date(Date.now() + SESSION_LIFETIME_SECONDS * 1000);
+  await query("UPDATE sessions SET expires_at = $1 WHERE token_hash = $2", [nextExpiry, hash]);
+  setCookie(event, SESSION_COOKIE, token, {
+    httpOnly: true,
+    secure: process.env.NITRO_COOKIE_SECURE === "true",
+    sameSite: "strict",
+    path: "/",
+    maxAge: SESSION_LIFETIME_SECONDS,
+  });
 }
 
 export async function getSessionUser(event: H3Event): Promise<PublicUser | null> {

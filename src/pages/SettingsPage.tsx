@@ -894,8 +894,8 @@ server {
                 const allPages = PAGE_KEYS.filter((key) => {
                   if (role === 'admin') return true;
                   if (role === 'yard_manager') return true;
-                  if (role === 'scale_operator') return ['dashboard', 'intake', 'bin-inspection', 'bins', 'scale-log', 'tickets', 'cash-drawer', 'customers', 'leads', 'cameras', 'learn', 'pricing'].includes(key);
-                  if (role === 'yard_employee') return ['dashboard', 'bin-inspection', 'bins', 'yard-map', 'pull-a-part', 'containers', 'public-inventory', 'leads', 'learn', 'pricing'].includes(key);
+                  if (role === 'scale_operator') return ['dashboard', 'office-tv', 'intake', 'bin-inspection', 'bins', 'scale-log', 'tickets', 'cash-drawer', 'customers', 'leads', 'cameras', 'learn', 'pricing'].includes(key);
+                  if (role === 'yard_employee') return ['dashboard', 'office-tv', 'bin-inspection', 'bins', 'yard-map', 'pull-a-part', 'containers', 'public-inventory', 'leads', 'learn', 'pricing'].includes(key);
                   return false;
                 });
                 const selectedCount = allPages.filter((page) => page === 'pricing' || current.includes(page)).length;

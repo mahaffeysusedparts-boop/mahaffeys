@@ -60,6 +60,7 @@ import {
   ChevronRight,
   ChevronDown,
   LayoutDashboard,
+  Monitor,
   LogOut,
   Bell,
   Shield,
@@ -75,6 +76,7 @@ import {
 
 const NAV_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   '/': LayoutDashboard,
+  '/tv': Monitor,
   '/intake': Scale,
   '/customers': Users,
   '/tickets': Receipt,

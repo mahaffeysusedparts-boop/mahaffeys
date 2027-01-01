@@ -23,6 +23,10 @@ export default function LoginPage() {
   const from = `${fromState?.pathname || "/"}${fromState?.search || ""}`;
 
   React.useEffect(() => {
+    if (from.startsWith("/tv")) sessionStorage.setItem("office-tv-kiosk", "1");
+  }, [from]);
+
+  React.useEffect(() => {
     if (isLoading) return;
     if (!hasAdminInSystem && location.pathname !== "/setup") {
       navigate("/setup", { replace: true });

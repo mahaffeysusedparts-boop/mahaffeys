@@ -3,7 +3,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Routes, Route, Navigate, useSearchParams } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useSearchParams, useLocation } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import { ProtectedRoute } from "./components/auth/ProtectedRoute";
 import { LoadingSpinner } from "./components/layout/LoadingSpinner";
@@ -14,6 +14,7 @@ import { MobileQuickActions } from "./components/layout/MobileQuickActions";
 import "./print.css";
 
 const DashboardPage = lazy(() => import("./pages/DashboardPage"));
+const OfficeTvPage = lazy(() => import("./pages/OfficeTvPage"));
 const IntakePage = lazy(() => import("./pages/IntakePage"));
 const BinInspectionPage = lazy(() => import("./pages/BinInspectionPage"));
 const MaterialBinsPage = lazy(() => import("./pages/MaterialBinsPage"));
@@ -61,6 +62,23 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient();
 
+function StaffChrome() {
+  const location = useLocation();
+  if (location.pathname === "/tv") return null;
+  return (
+    <>
+      <LocalPreviewBanner />
+      <OfflineBanner />
+    </>
+  );
+}
+
+function StaffQuickActions() {
+  const location = useLocation();
+  if (location.pathname === "/tv") return null;
+  return <MobileQuickActions />;
+}
+
 /** Wraps a page in the error boundary + role-aware protected route. */
 function guarded(page: React.ReactNode, pageKey?: Parameters<typeof ProtectedRoute>[0]["page"], requireAdmin = false) {
   return (
@@ -78,9 +96,8 @@ const App = () => (
       <TooltipProvider>
         <Toaster />
         <Sonner position="top-right" />
-        <LocalPreviewBanner />
-        <OfflineBanner />
         <BrowserRouter>
+          <StaffChrome />
           <Suspense fallback={<LoadingSpinner />}>
             <Routes>
               {/* PUBLIC AUTH ROUTES */}
@@ -101,6 +118,7 @@ const App = () => (
               {/* PROTECTED WORKSTATION ROUTES - Wrapped with Error Boundary */}
               <Route path="/" element={guarded(<DashboardPage />, "dashboard")} />
               <Route path="/dashboard" element={guarded(<DashboardPage />, "dashboard")} />
+              <Route path="/tv" element={guarded(<OfficeTvPage />, "office-tv")} />
               <Route path="/intake" element={guarded(<IntakePage />, "intake")} />
               <Route path="/bin-inspection" element={guarded(<BinInspectionPage />, "bin-inspection")} />
               <Route path="/bins" element={guarded(<MaterialBinsPage />, "bins")} />
@@ -139,7 +157,7 @@ const App = () => (
               <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>
-          <MobileQuickActions />
+          <StaffQuickActions />
         </BrowserRouter>
       </TooltipProvider>
     </AuthProvider>

@@ -28,6 +28,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
   }
 
   if (!isAuthenticated) {
+    if (location.pathname === "/tv") sessionStorage.setItem("office-tv-kiosk", "1");
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
