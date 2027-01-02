@@ -29,6 +29,12 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+/** Office TV only needs the signed-in session and the summary endpoint, not the full ticket cache. */
+function officeTvKiosk() {
+  if (typeof window === "undefined") return false;
+  return window.location.pathname === "/tv" || sessionStorage.getItem("office-tv-kiosk") === "1";
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserAccount | null>(null);
   const [hasAdminInSystem, setHasAdminInSystem] = useState(false);
@@ -55,7 +61,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const initialize = async () => {
       try {
         const status = await authService.initialize();
-        if (status.user?.status === "approved") {
+        if (status.user?.status === "approved" && !officeTvKiosk()) {
           const updatedAt = await sharedStorage.hydrate();
           syncService.noteHydrated(updatedAt);
           syncService.start();
@@ -75,7 +81,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const finishLogin = async (loggedInUser: { status: string }) => {
-    if (loggedInUser.status === "approved") {
+    if (loggedInUser.status === "approved" && !officeTvKiosk()) {
       const updatedAt = await sharedStorage.hydrate();
       syncService.noteHydrated(updatedAt);
       syncService.start();

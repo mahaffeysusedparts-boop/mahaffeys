@@ -13,6 +13,7 @@ export interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard', shortLabel: 'Dashboard', path: '/', group: 'daily' },
+  { label: 'Office TV', shortLabel: 'Office TV', path: '/tv', group: 'office' },
   { label: 'Scrap Metal Scale', shortLabel: 'Scale', path: '/intake', group: 'daily' },
   { label: 'Customers', shortLabel: 'Customers', path: '/customers', group: 'daily' },
   { label: 'Ticket Ledger', shortLabel: 'Tickets', path: '/tickets', group: 'daily' },
@@ -44,7 +45,7 @@ export const PHONE_PRIMARY_PATHS = ['/', '/intake', '/tickets', '/customers'] as
 export const MORE_GROUPS: Array<{ id: Exclude<NavGroupId, 'daily' | 'settings'>; label: string; paths: string[] }> = [
   { id: 'scale-desk', label: 'Scale desk', paths: ['/bin-inspection', '/weight-tickets', '/pricing'] },
   { id: 'yard', label: 'Yard', paths: ['/bins', '/yard-map', '/containers', '/operations', '/cameras'] },
-  { id: 'office', label: 'Office', paths: ['/compliance', '/shipments', '/copart', '/analytics', '/team', '/fleet', '/learn'] },
+  { id: 'office', label: 'Office', paths: ['/tv', '/compliance', '/shipments', '/copart', '/analytics', '/team', '/fleet', '/learn'] },
 ];
 
 export const DRAWER_GROUPS: Array<{ id: NavGroupId; label: string }> = [

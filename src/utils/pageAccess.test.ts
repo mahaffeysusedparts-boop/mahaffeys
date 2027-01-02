@@ -22,6 +22,8 @@ describe('pricing view access', () => {
   it('uses the built-in list, including pricing, when nothing custom is saved', () => {
     expect(effectivePageAccess('scale_operator')).toContain('intake');
     expect(effectivePageAccess('yard_employee')).toContain('pricing');
+    expect(effectivePageAccess('yard_employee')).toContain('office-tv');
+    expect(effectivePageAccess('scale_operator')).toContain('office-tv');
     expect(effectivePageAccess('yard_manager', { yard_manager: [] })).toContain('pricing');
   });
 
