@@ -14,5 +14,6 @@ describe('known seller matching', () => {
     const profile = { address: '100 Yard Rd', idNumber: 'D1234567', idState: 'SC', idType: 'Driver License', idPhotoUrl: '/api/uploads/id' };
     expect(sellerEditorChanged(ticket, profile, { phone: '8645550101', address: '100 Yard Rd', idNumber: 'D1234567', idState: 'SC', idType: 'Driver License', plate: 'ABC123', idPhotoUrl: '/api/uploads/id' })).toBe(false);
     expect(sellerEditorChanged(ticket, profile, { phone: '8645550101', address: '200 New Rd', idNumber: 'D1234567', idState: 'SC', idType: 'Driver License', plate: 'ABC123', idPhotoUrl: '/api/uploads/id' })).toBe(true);
+    expect(sellerEditorChanged(ticket, profile, { phone: '8645550101', address: '100 Yard Rd', idNumber: 'D1234567', idState: 'SC', idType: 'Driver License', plate: 'ABC123', idPhotoUrl: '/api/uploads/id', scrapPermitPhotoUrl: '/api/uploads/permit' })).toBe(true);
   });
 });

@@ -36,6 +36,7 @@ import { compressLicenseImage, optimizeImageDataUrl, uploadDataUrl } from "@/ser
 import { LicensePhotoReader } from './LicensePhotoReader';
 import type { DLScanResult } from '@/utils/complianceUtils';
 import { isPdfLicenseFile, scanLicenseFile } from '@/services/licenseScanService';
+import { capturePermitImage } from '@/services/permitCapture';
 import { publishLicensePhotoScan, startLicensePhotoScan, subscribeLicensePhotoScan } from '@/services/licenseScanSession';
 import { toast } from "sonner";
 
@@ -286,16 +287,10 @@ export const ComplianceCaptureModal: React.FC<ComplianceCaptureModalProps> = ({
         });
         return;
       }
-      if (target === 'scrapPermitPhotoUrl' && isPdfLicenseFile(file)) {
-        toast.success('Scrap permit PDF uploaded.');
-        void scanLicenseFile(file).then(scanned => {
-          if (!scanned.previewDataUrl) throw new Error('The permit PDF could not be converted to an image.');
-          setCaptures((prev) => ({ ...prev, scrapPermitPhotoUrl: scanned.previewDataUrl }));
-        }).catch(error => {
-          toast.error('Could not process this permit', {
-            description: error instanceof Error ? error.message : 'Choose a different image and try again.',
-          });
-        });
+      if (target === 'scrapPermitPhotoUrl') {
+        const permitImage = await capturePermitImage(file);
+        setCaptures((prev) => ({ ...prev, scrapPermitPhotoUrl: permitImage }));
+        toast.success(isPdfLicenseFile(file) ? 'Scrap permit PDF saved as an image.' : 'Scrap permit saved with this intake.');
         return;
       }
       const optimizedImage = isDocumentPhoto(target) ? await compressLicenseImage(file) : await optimizeImageDataUrl(file);

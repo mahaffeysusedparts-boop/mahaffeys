@@ -50,7 +50,7 @@ export const ScaleSellerEditor = forwardRef<ScaleSellerEditorHandle, {
     plate: { value: plate, restore: value => { setPlate(value); setDirty(true); } }, captures: { value: captures, restore: value => { setCaptures(value); setDirty(true); } },
   }, dirty);
   const baselineReady = !profile.isLoading;
-  const currentFields = { phone, address, idNumber, idState, idType, plate, idPhotoUrl: captures.idPhotoUrl };
+  const currentFields = { phone, address, idNumber, idState, idType, plate, idPhotoUrl: captures.idPhotoUrl, scrapPermitPhotoUrl: captures.scrapPermitPhotoUrl };
   const fieldsRef = useRef(currentFields);
   fieldsRef.current = currentFields;
   const refreshDirty = (next = fieldsRef.current) => {
@@ -107,6 +107,7 @@ export const ScaleSellerEditor = forwardRef<ScaleSellerEditorHandle, {
           idState: fieldsRef.current.idState.trim() || fill.idState,
           idType: fieldsRef.current.idType || fill.idType,
           idPhotoUrl: captures.idPhotoUrl || fill.idPhotoUrl || undefined,
+          scrapPermitPhotoUrl: captures.scrapPermitPhotoUrl || fill.scrapPermitPhotoUrl || undefined,
         });
       });
     }
@@ -176,6 +177,7 @@ export const ScaleSellerEditor = forwardRef<ScaleSellerEditorHandle, {
             idType: customer.idType,
             plate: customer.vehicleLicensePlate || plate,
             idPhotoUrl: customer.idPhotoUrl || captures.idPhotoUrl,
+            scrapPermitPhotoUrl: customer.scrapPermitPhotoUrl || captures.scrapPermitPhotoUrl,
           };
           setPhone(next.phone);
           setAddress(next.address);
@@ -201,7 +203,7 @@ export const ScaleSellerEditor = forwardRef<ScaleSellerEditorHandle, {
     {dirty && <p className="text-xs text-amber-200">Seller edits are being kept with this load. Payment waits until that finishes.</p>}
     {captures.idReadWarning && <p role="alert" className="text-xs text-amber-200">{captures.idReadWarning}</p>}
     {error && <p role="alert" className="text-sm text-amber-200">{error}</p>}
-    <ComplianceCaptureModal isOpen={photosOpen} onClose={() => setPhotosOpen(false)} initialCaptures={captures} intakeType="SCRAP_METAL" onSaveCaptures={value => { setCaptures(value); markEdited({ idPhotoUrl: value.idPhotoUrl }); setDirty(true); }}
+    <ComplianceCaptureModal isOpen={photosOpen} onClose={() => setPhotosOpen(false)} initialCaptures={captures} intakeType="SCRAP_METAL" onSaveCaptures={value => { setCaptures(value); markEdited({ idPhotoUrl: value.idPhotoUrl, scrapPermitPhotoUrl: value.scrapPermitPhotoUrl }); }}
       licenseFields={{ fullName: ticket.customerName, idNumber, idState, idType: idType || 'Driver License', address }}
       onLicenseRead={(fields, options) => applyLicenseFields(fields, options?.overwrite === true)}/>
   </section>;

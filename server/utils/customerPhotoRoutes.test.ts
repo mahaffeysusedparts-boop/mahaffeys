@@ -24,7 +24,7 @@ const input = { fullName: 'ID Seller', idNumber: 'ID-123', idType: 'Driver Licen
 beforeEach(() => {
   vi.clearAllMocks();
   requireUser.mockResolvedValue({ id: 'operator', role: 'scale_operator' });
-  query.mockResolvedValue({ rows: [{ id: 'photo-seller', full_name: 'ID Seller', id_photo_url: '/api/uploads/saved-id', captured_plates: [], created_at: '2026-01-01', total_payouts: 0, total_weight_lbs: 0 }] });
+  query.mockResolvedValue({ rows: [{ id: 'photo-seller', full_name: 'ID Seller', id_photo_url: '/api/uploads/saved-id', scrap_permit_photo_url: '/api/uploads/saved-permit', captured_plates: [], created_at: '2026-01-01', total_payouts: 0, total_weight_lbs: 0 }] });
 });
 
 describe('seller profile ID photo persistence', () => {
@@ -49,9 +49,24 @@ describe('seller profile ID photo persistence', () => {
     expect(query.mock.calls[0][1][4]).toBe('');
   });
 
+  it('keeps the stored scrap permit when the update omits a replacement', async () => {
+    readBody.mockResolvedValue(input);
+    await update({});
+    expect(query.mock.calls[0][0]).toContain('scrap_permit_photo_url = CASE WHEN $17::boolean THEN NULLIF($18, \'\') ELSE scrap_permit_photo_url END');
+    expect(query.mock.calls[0][1][16]).toBe(false);
+  });
+
+  it.each(['/api/uploads/new-permit', ''])('applies an explicitly supplied scrap permit value %s', async scrapPermitPhotoUrl => {
+    readBody.mockResolvedValue({ ...input, scrapPermitPhotoUrl });
+    await update({});
+    expect(query.mock.calls[0][1][17]).toBe(scrapPermitPhotoUrl);
+    expect(query.mock.calls[0][1][16]).toBe(true);
+  });
+
   it('retrieves the exact profile only for an authenticated operator', async () => {
-    const result = await get({});
+    const result = await get({}) as { idPhotoUrl?: string; scrapPermitPhotoUrl?: string };
     expect(result.idPhotoUrl).toBe('/api/uploads/saved-id');
+    expect(result.scrapPermitPhotoUrl).toBe('/api/uploads/saved-permit');
     expect(String(query.mock.calls[0][0])).toContain('FROM customers WHERE id = $1');
     expect(query.mock.calls[0][1]).toEqual(['photo-seller']);
     query.mockClear();
