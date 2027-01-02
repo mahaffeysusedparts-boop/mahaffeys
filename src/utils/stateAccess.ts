@@ -27,13 +27,17 @@ const YARD_KEYS = new Set([
   "mahaffeys_removed_inventory_vehicles",
   "mahaffeys_core_returns",
   "mahaffeys_container_drops",
-  "mahaffeys_equipment",
-  "mahaffeys_maintenance_logs",
   "mahaffeys_tools",
   "mahaffeys_tool_checkouts",
   "mahaffeys_timeclock",
   "mahaffeys_checklists",
   "mahaffeys_tasks",
+]);
+
+/** Machine records, schedules, and maintenance history are written only by an administrator or a dedicated fleet endpoint. */
+export const FLEET_STATE_KEYS = new Set([
+  "mahaffeys_equipment",
+  "mahaffeys_maintenance_logs",
 ]);
 
 /** Scrap, parts-adjacent buy rates, converter codes, and their arrangement. Administrators only. */
@@ -65,6 +69,9 @@ export const MANAGER_STATE_KEYS = new Set([
 export function stateWriteDenial(role: string, key: string): string | null {
   if (PRICE_STATE_KEYS.has(key)) {
     return canEditPrices(role) ? null : "Only an administrator can change prices.";
+  }
+  if (FLEET_STATE_KEYS.has(key)) {
+    return role === "admin" ? null : "Only an administrator can change machine records and service schedules.";
   }
   if (MANAGER_ROLES.has(role)) return null;
   if (role === "scale_operator" && SCALE_KEYS.has(key)) return null;

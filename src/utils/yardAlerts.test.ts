@@ -24,6 +24,7 @@ describe("daily yard alerts", () => {
     expect(summary.overdueMachines).toEqual(["Track hoe"]);
     expect(copy?.title).toBe("Yard items overdue");
     expect(copy?.body).toContain("Dale Forklift");
+    expect(copy?.body).toContain("Track hoe");
     expect(copy?.url).toBe("/team");
   });
 

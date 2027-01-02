@@ -144,6 +144,35 @@ CREATE TABLE IF NOT EXISTS workforce_alert_markers (
   sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   summary TEXT NOT NULL DEFAULT ''
 );
+
+CREATE TABLE IF NOT EXISTS equipment_hour_readings (
+  id TEXT PRIMARY KEY,
+  equipment_id TEXT NOT NULL,
+  reading NUMERIC NOT NULL,
+  recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  recorded_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  recorded_by_name TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL CHECK (source IN ('quick_entry', 'pre_start', 'service', 'admin_correction', 'meter_replacement')),
+  reason TEXT NOT NULL DEFAULT '',
+  previous_reading NUMERIC,
+  voided BOOLEAN NOT NULL DEFAULT FALSE,
+  void_reason TEXT NOT NULL DEFAULT '',
+  voided_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  voided_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS equipment_hour_readings_equipment_idx ON equipment_hour_readings (equipment_id, recorded_at DESC);
+
+CREATE TABLE IF NOT EXISTS equipment_service_photos (
+  id TEXT PRIMARY KEY,
+  maintenance_log_id TEXT NOT NULL,
+  equipment_id TEXT NOT NULL,
+  file_name TEXT NOT NULL,
+  content_type TEXT NOT NULL,
+  byte_size INTEGER NOT NULL,
+  content BYTEA NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS equipment_service_photos_log_idx ON equipment_service_photos (maintenance_log_id);
 `;
 
 /** Restore order respects foreign keys. Users come first so links survive a restore. */
@@ -163,6 +192,8 @@ export const supplementalBackupTables: Array<{ table: string; key: string }> = [
   { table: "employee_emergency_contacts", key: "id" },
   { table: "employee_documents", key: "id" },
   { table: "workforce_alert_markers", key: "yard_date" },
+  { table: "equipment_hour_readings", key: "id" },
+  { table: "equipment_service_photos", key: "id" },
   { table: "end_of_day_entries", key: "business_date" },
   { table: "copart_lots", key: "lot_number" },
   { table: "copart_settings", key: "singleton" },
@@ -186,4 +217,5 @@ export async function ensureWorkforceTables(database: SqlClient) {
   await database.query(
     `INSERT INTO training_templates (id, name, kind) VALUES ('new-hire', 'New hire checklist', 'new_hire') ON CONFLICT (id) DO NOTHING`,
   );
+  await database.query("ALTER TABLE machine_checks ADD COLUMN IF NOT EXISTS greased BOOLEAN");
 }

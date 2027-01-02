@@ -242,6 +242,8 @@ async function initializeSchema() {
   await database.query(notificationSchema);
   await ensureLearnTables(database);
   await ensureWorkforceTables(database);
+  const { ensureFleetSeed } = await import("./fleetHours");
+  await ensureFleetSeed(database);
   await database.query(pinSchemaSql);
   const { seedStarterBinPresets } = await import('./binInspections');
   await seedStarterBinPresets(database);

@@ -204,7 +204,7 @@ export function EquipmentForm({ open, onOpenChange, editingItem, onSaved }: Equi
               <Input
                 type="number"
                 value={formData.meterReading || 0}
-                onChange={(e) => handleChange("meterReading", parseInt(e.target.value) || 0)}
+                onChange={(e) => handleChange("meterReading", Number(e.target.value) || 0)}
               />
             </div>
             <div className="grid gap-2">
@@ -250,14 +250,21 @@ export function EquipmentForm({ open, onOpenChange, editingItem, onSaved }: Equi
             <Label>Service items</Label>
             <div className="space-y-2">
               {(formData.serviceItems ?? []).map((service) => (
-                <div key={service.id} className="grid grid-cols-4 gap-2">
-                  <Input value={service.name} onChange={(event) => updateService(service.id, { name: event.target.value })} />
-                  <Input type="number" min={0} placeholder="Hours" value={service.intervalHours ?? ""} onChange={(event) => updateService(service.id, { intervalHours: event.target.value === "" ? undefined : Number(event.target.value) })} />
-                  <Input type="number" min={0} placeholder="Days" value={service.intervalDays ?? ""} onChange={(event) => updateService(service.id, { intervalDays: event.target.value === "" ? undefined : Number(event.target.value) })} />
-                  <Button type="button" variant="outline" onClick={() => setFormData((prev) => ({ ...prev, serviceItems: (prev.serviceItems ?? []).filter((item) => item.id !== service.id) }))}>Remove</Button>
+                <div key={service.id} className="grid gap-2 rounded-lg border p-2">
+                  <div className="grid grid-cols-4 gap-2">
+                    <Input value={service.name} onChange={(event) => updateService(service.id, { name: event.target.value })} />
+                    <Input type="number" min={0} placeholder="Hours" value={service.intervalHours ?? ""} onChange={(event) => updateService(service.id, { intervalHours: event.target.value === "" ? undefined : Number(event.target.value) })} />
+                    <Input type="number" min={0} placeholder="Days" value={service.intervalDays ?? ""} onChange={(event) => updateService(service.id, { intervalDays: event.target.value === "" ? undefined : Number(event.target.value) })} />
+                    <Button type="button" variant="outline" onClick={() => setFormData((prev) => ({ ...prev, serviceItems: (prev.serviceItems ?? []).filter((item) => item.id !== service.id) }))}>Remove</Button>
+                  </div>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={service.enabled !== false} onChange={(event) => updateService(service.id, { enabled: event.target.checked })} />
+                    Enabled
+                  </label>
+                  <Input placeholder="Manual or source link" value={service.sourceUrl ?? ""} onChange={(event) => updateService(service.id, { sourceUrl: event.target.value })} />
                 </div>
               ))}
-              <Button type="button" variant="outline" onClick={() => setFormData((prev) => ({ ...prev, serviceItems: [...(prev.serviceItems ?? []), { id: `svc-${Date.now()}`, name: "Service", lastServiceHours: prev.meterReading ?? 0, lastServiceDate: yardDate(new Date()) }] }))}>Add service item</Button>
+              <Button type="button" variant="outline" onClick={() => setFormData((prev) => ({ ...prev, serviceItems: [...(prev.serviceItems ?? []), { id: `svc-${Date.now()}`, name: "Service", enabled: true, lastServiceUnknown: true }] }))}>Add service item</Button>
             </div>
           </div>
           <div className="grid gap-2">

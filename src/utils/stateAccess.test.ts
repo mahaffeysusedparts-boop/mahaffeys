@@ -19,8 +19,11 @@ describe("shared state role check", () => {
     expect(stateWriteDenial("scale_operator", "mahaffeys_tickets")).toBeNull();
     expect(stateWriteDenial("scale_operator", "mahaffeys_scale_events")).toBeNull();
     expect(stateWriteDenial("scale_operator", "mahaffeys_scale_journal_epoch")).toBeNull();
-    expect(stateWriteDenial("scale_operator", "mahaffeys_equipment")).toMatch(/cannot change/);
-    expect(stateWriteDenial("yard_employee", "mahaffeys_equipment")).toBeNull();
+    expect(stateWriteDenial("scale_operator", "mahaffeys_equipment")).toMatch(/administrator/);
+    expect(stateWriteDenial("yard_employee", "mahaffeys_equipment")).toMatch(/administrator/);
+    expect(stateWriteDenial("yard_manager", "mahaffeys_equipment")).toMatch(/administrator/);
+    expect(stateWriteDenial("yard_manager", "mahaffeys_maintenance_logs")).toMatch(/administrator/);
+    expect(stateWriteDenial("admin", "mahaffeys_equipment")).toBeNull();
     expect(stateWriteDenial("yard_employee", "mahaffeys_timeclock")).toBeNull();
     expect(stateWriteDenial("yard_employee", "mahaffeys_tasks")).toBeNull();
     expect(stateWriteDenial("guest", "mahaffeys_tasks")).toMatch(/cannot change/);

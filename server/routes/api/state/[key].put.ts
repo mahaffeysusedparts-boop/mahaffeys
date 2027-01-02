@@ -6,6 +6,8 @@ import { withTransaction } from "../../../utils/db";
 import { protectFinancialState } from '../../../utils/financialState';
 import { METAL_PRICE_LAYOUT_KEY } from '../../../../src/utils/metalPriceLayout';
 import { stateWriteDenial } from '../../../../src/utils/stateAccess';
+import { applyStarterSchedules } from '../../../../src/utils/starterSchedules';
+import type { EquipmentItem } from '../../../../src/types/scrap';
 import { queueTicketListDiff } from '../../../utils/gaAnalytics';
 
 const ALLOWED_KEYS = new Set([
@@ -34,7 +36,8 @@ export default defineHandler(async (event) => {
     if (key === "mahaffeys_tickets") {
       previousTickets = (await client.query("SELECT value FROM app_state WHERE key=$1", [key])).rows[0]?.value ?? [];
     }
-    const value = await protectFinancialState(client,key,body.value,user.role,user.fullName,user.id);
+    let value = await protectFinancialState(client,key,body.value,user.role,user.fullName,user.id);
+    if (key === "mahaffeys_equipment" && Array.isArray(value)) value = applyStarterSchedules(value as EquipmentItem[]).equipment;
     await client.query(`
       INSERT INTO app_state (key, value, updated_at, updated_by) VALUES ($1, $2::jsonb, $3, $4)
       ON CONFLICT(key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by

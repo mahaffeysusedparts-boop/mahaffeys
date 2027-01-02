@@ -1,4 +1,5 @@
 import type { EquipmentItem } from "@/types/scrap";
+import { listDueServices } from "@/utils/fleetDue";
 import { machineAttention } from "@/utils/serviceSchedule";
 
 export interface AlertCert {
@@ -13,6 +14,7 @@ export interface YardAlertSummary {
   dueSoonCerts: AlertCert[];
   overdueMachines: string[];
   dueSoonMachines: string[];
+  dueServices: string[];
 }
 
 export function summarizeYardAlerts(certs: AlertCert[], equipment: EquipmentItem[], today: string): YardAlertSummary {
@@ -26,7 +28,8 @@ export function summarizeYardAlerts(certs: AlertCert[], equipment: EquipmentItem
     if (attention.window === "overdue") overdueMachines.push(item.name);
     else if (attention.window === "due_soon") dueSoonMachines.push(item.name);
   }
-  return { overdueCerts, dueSoonCerts, overdueMachines, dueSoonMachines };
+  const dueServices = listDueServices(equipment, today).map((row) => row.label);
+  return { overdueCerts, dueSoonCerts, overdueMachines, dueSoonMachines, dueServices };
 }
 
 export function yardAlertCopy(summary: YardAlertSummary): { title: string; body: string; url: string } | null {
@@ -37,7 +40,7 @@ export function yardAlertCopy(summary: YardAlertSummary): { title: string; body:
   if (summary.dueSoonMachines.length) parts.push(`${summary.dueSoonMachines.length} machine service due soon`);
   if (!parts.length) return null;
   const names = [...summary.overdueCerts, ...summary.dueSoonCerts].slice(0, 3).map((cert) => `${cert.employeeName} ${cert.typeName}`);
-  const machines = [...summary.overdueMachines, ...summary.dueSoonMachines].slice(0, 3);
+  const machines = summary.dueServices.length ? summary.dueServices.slice(0, 3) : [...summary.overdueMachines, ...summary.dueSoonMachines].slice(0, 3);
   const detail = [...names, ...machines].join(", ");
   const certs = summary.overdueCerts.length + summary.dueSoonCerts.length > 0;
   return {
