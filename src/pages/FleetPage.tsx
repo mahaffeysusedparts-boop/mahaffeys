@@ -28,7 +28,8 @@ export function FleetPage() {
   const [refreshKey, setRefreshKey] = useState(0);
 
   const tools = storageService.getTools();
-  const overdueEquipment = getOverdueEquipment(7);
+  const dueEquipment = getOverdueEquipment(7);
+  const overdueEquipment = dueEquipment.filter((info) => info.isOverdue);
   const overdueCheckouts = getOverdueCheckouts();
   const failedChecks = equipment.filter((item) => item.failedPreUseCheck);
 
@@ -66,7 +67,7 @@ export function FleetPage() {
           <AlertCircle className="h-4 w-4" />
           <AlertTitle>Service Overdue</AlertTitle>
           <AlertDescription>
-            {overdueEquipment.length} piece{overdueEquipment.length === 1 ? "" : "s"} of equipment are overdue for service.
+            {overdueEquipment.length === 1 ? "1 piece of equipment is overdue for service." : `${overdueEquipment.length} pieces of equipment are overdue for service.`}
           </AlertDescription>
         </Alert>
       )}
@@ -98,7 +99,7 @@ export function FleetPage() {
         </TabsList>
 
         <TabsContent value="equipment" className="space-y-4">
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button variant="outline" onClick={() => setReportOpen(true)}>Report incident</Button>
             <Button onClick={() => setCheckoutOpen(true)}>
               <Hammer className="h-4 w-4 mr-2" />

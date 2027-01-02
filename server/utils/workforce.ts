@@ -3,12 +3,13 @@ import { createError } from "nitro/h3";
 import type { PoolClient } from "pg";
 import type { EquipmentItem } from "../../src/types/scrap";
 import { certWindow, expiryFromIssue, isIsoDate } from "../../src/utils/certStatus";
-import { applyMachineCheck, gradePreUseCheck, machineChecklist } from "../../src/utils/serviceSchedule";
+import { applyMachineCheck, gradePreUseCheck, machineChecklist, parseHourReading } from "../../src/utils/serviceSchedule";
+import { recordPreStartHours } from "./fleetHours";
 import { yardDate } from "../../src/utils/yardDates";
 import { auditFor, recordAudit } from "./audit";
 import type { PublicUser } from "./auth";
 import { query, withTransaction } from "./db";
-import { putState } from "./financialState";
+import { lockFinancialState, putState } from "./financialState";
 import type { WorkforceUpload } from "./workforceFiles";
 
 const fail = (statusCode: number, statusMessage: string): never => {
@@ -492,12 +493,15 @@ async function readEquipment(client: PoolClient) {
 
 export async function logMachineCheck(user: PublicUser, body: Record<string, unknown>) {
   const equipmentId = text(body.equipmentId, 80);
-  const hourReading = Number(body.hourReading);
+  const hourReading = parseHourReading(body.hourReading);
   if (!equipmentId) fail(400, "Choose a machine.");
-  if (!Number.isFinite(hourReading) || hourReading < 0 || hourReading > 1_000_000) fail(400, "Enter the hour meter.");
+  if (hourReading == null) fail(400, "Enter the hour meter.");
   const notes = text(body.notes, 2000);
+  const greased = body.greased === true;
+  const confirmJump = body.confirmJump === true;
   const submitted = Array.isArray(body.items) ? body.items as Array<{ label?: string; passed?: boolean }> : [];
   const saved = await withTransaction(async (client) => {
+    await lockFinancialState(client);
     const equipment = await readEquipment(client);
     const machine = equipment.find((item) => item.id === equipmentId);
     if (!machine) fail(404, "That machine is not on the fleet list.");
@@ -511,18 +515,18 @@ export async function logMachineCheck(user: PublicUser, body: Record<string, unk
     const day = today();
     const current = certs.rows.some((row) => !row.expires_on || (isIsoDate(String(row.expires_on)) && String(row.expires_on) >= day));
     if (!current) fail(403, "Only an operator with a current sign-off for this machine can log the pre-use check.");
-    if (hourReading < (machine.meterReading ?? 0) && !isManager(user.role)) {
-      fail(400, "That hour reading is below the meter. A manager can correct the meter on the machine.");
-    }
+    await recordPreStartHours(client, user, machine, hourReading, confirmJump);
     const graded = gradePreUseCheck(machineChecklist(machine), submitted);
     if (graded.error) fail(400, graded.error);
     const checkId = id();
     await client.query(
-      `INSERT INTO machine_checks (id, equipment_id, equipment_name, employee_id, hour_reading, items, failed, notes, checked_on, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10)`,
-      [checkId, equipmentId, machine.name, employee.id, hourReading, JSON.stringify(graded.items), graded.failed, notes, day, user.id],
+      `INSERT INTO machine_checks (id, equipment_id, equipment_name, employee_id, hour_reading, items, failed, notes, checked_on, created_by, greased)
+       VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11)`,
+      [checkId, equipmentId, machine.name, employee.id, hourReading, JSON.stringify(graded.items), graded.failed, notes, day, user.id, greased],
     );
-    const next = applyMachineCheck(equipment, equipmentId, { hourReading, failed: graded.failed, summary: graded.summary });
+    const next = applyMachineCheck(equipment, equipmentId, { hourReading, failed: graded.failed, summary: graded.summary }).map((item) => (
+      item.id === equipmentId ? { ...item, lastHourReadingAt: new Date().toISOString(), lastHourReadingBy: user.fullName } : item
+    ));
     await putState(client, "mahaffeys_equipment", next, user.id);
     return { id: checkId, failed: graded.failed, summary: graded.summary, equipment: next };
   });
@@ -532,7 +536,7 @@ export async function logMachineCheck(user: PublicUser, body: Record<string, unk
 
 export async function listMachineChecks(equipmentId: string) {
   const result = await query(`
-    SELECT c.id, c.equipment_id, c.equipment_name, c.hour_reading, c.items, c.failed, c.notes, c.checked_on, c.created_at, e.display_name
+    SELECT c.id, c.equipment_id, c.equipment_name, c.hour_reading, c.items, c.failed, c.notes, c.checked_on, c.created_at, c.greased, e.display_name
     FROM machine_checks c JOIN employees e ON e.id = c.employee_id
     WHERE ($1 = '' OR c.equipment_id = $1)
     ORDER BY c.created_at DESC LIMIT 40
@@ -548,6 +552,7 @@ export async function listMachineChecks(equipmentId: string) {
       notes: row.notes,
       checkedOn: row.checked_on,
       createdAt: row.created_at,
+      greased: row.greased === true,
       employeeName: row.display_name,
     })),
   };

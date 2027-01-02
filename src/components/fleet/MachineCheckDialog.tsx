@@ -21,12 +21,15 @@ export function MachineCheckDialog({ equipment, open, onOpenChange, onSaved }: {
   const labels = equipment ? machineChecklist(equipment) : [];
   const [passed, setPassed] = useState<Record<string, boolean>>({});
   const [hours, setHours] = useState("");
+  const [greased, setGreased] = useState(false);
   const signoffName = CERTIFICATION_TYPE_SEEDS.find((type) => type.id === equipment?.signoffTypeId)?.name;
   const allowed = Boolean(equipment?.signoffTypeId && me.data?.signoffTypeIds.includes(equipment.signoffTypeId));
   const save = useMutation({
-    mutationFn: () => workforceService.logMachineCheck({
+    mutationFn: (confirmJump: boolean) => workforceService.logMachineCheck({
       equipmentId: equipment?.id || "",
       hourReading: Number(hours),
+      greased,
+      confirmJump,
       items: labels.map((label) => ({ label, passed: passed[label] === true })),
     }),
     onSuccess: (result) => {
@@ -34,7 +37,13 @@ export function MachineCheckDialog({ equipment, open, onOpenChange, onSaved }: {
       onSaved();
       onOpenChange(false);
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error: Error) => {
+      if (error.message.startsWith("Is this right?") && window.confirm(error.message)) {
+        save.mutate(true);
+        return;
+      }
+      toast.error(error.message);
+    },
   });
 
   return (
@@ -51,7 +60,7 @@ export function MachineCheckDialog({ equipment, open, onOpenChange, onSaved }: {
           <div className="space-y-3">
             <div className="grid gap-2">
               <Label>Hour meter</Label>
-              <Input type="number" min={0} value={hours} placeholder={String(equipment?.meterReading ?? 0)} onChange={(event) => setHours(event.target.value)} />
+              <Input inputMode="decimal" min={0} value={hours} placeholder={String(equipment?.meterReading ?? 0)} onChange={(event) => setHours(event.target.value)} />
             </div>
             {labels.map((label) => (
               <label key={label} className="flex items-center gap-3 rounded-lg border p-3 text-sm">
@@ -59,12 +68,16 @@ export function MachineCheckDialog({ equipment, open, onOpenChange, onSaved }: {
                 <span>{label}</span>
               </label>
             ))}
+            <label className="flex items-center gap-3 rounded-lg border p-3 text-sm">
+              <Checkbox checked={greased} onCheckedChange={(checked) => setGreased(checked === true)} />
+              <span>Greased (optional)</span>
+            </label>
             <p className="text-xs text-muted-foreground">Leave an item unchecked if it failed. A failed item flags the machine on Fleet.</p>
           </div>
         )}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Close</Button>
-          {allowed && <Button disabled={save.isPending || hours === ""} onClick={() => save.mutate()}>Save check</Button>}
+          {allowed && <Button disabled={save.isPending || hours === ""} onClick={() => save.mutate(false)}>Save check</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

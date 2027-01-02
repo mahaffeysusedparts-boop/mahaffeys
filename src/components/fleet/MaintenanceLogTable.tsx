@@ -5,19 +5,22 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Plus, Search, Trash2 } from "lucide-react";
 import { storageService } from "@/services/storageService";
-import { MaintenanceLogForm } from "./MaintenanceLogForm";
+import { LogServiceDialog } from "./LogServiceDialog";
 import { useConfirm } from "@/hooks/useConfirm";
-import type { MaintenanceLogEntry } from "@/types/scrap";
+import { useAuth } from "@/context/AuthContext";
+import { fleetHoursService } from "@/services/fleetHoursService";
+import type { EquipmentItem, MaintenanceLogEntry } from "@/types/scrap";
 
 export function MaintenanceLogTable() {
   const [search, setSearch] = useState("");
   const [formOpen, setFormOpen] = useState(false);
-  const [editingLog, setEditingLog] = useState<MaintenanceLogEntry | null>(null);
+  const [serviceMachine, setServiceMachine] = useState<EquipmentItem | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const { isAdmin } = useAuth();
   const { confirm, ConfirmDialogComponent } = useConfirm({
-    title: "Delete Maintenance Log",
-    description: "Are you sure you want to delete this maintenance log? This action cannot be undone.",
-    confirmLabel: "Delete",
+    title: "Void Maintenance Log",
+    description: "Void this maintenance log? The history stays, and the schedule is rebuilt from the remaining entries.",
+    confirmLabel: "Void",
     cancelLabel: "Cancel",
     destructive: true,
   });
@@ -37,15 +40,18 @@ export function MaintenanceLogTable() {
     .sort((a, b) => (b.completedAt || "").localeCompare(a.completedAt || ""));
 
   const handleDelete = async (id: string) => {
+      if (!isAdmin) return;
       const ok = await confirm();
       if (!ok) return;
-      storageService.removeMaintenanceLog(id);
+      const reason = window.prompt("Reason for voiding this entry?");
+      if (!reason) return;
+      await fleetHoursService.voidService({ id, reason });
       setRefreshKey((k) => k + 1);
     };
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h3 className="text-lg font-semibold">Maintenance History</h3>
           <p className="text-sm text-muted-foreground">Track repairs, inspections, parts, costs, and downtime.</p>
@@ -60,9 +66,13 @@ export function MaintenanceLogTable() {
               className="w-64 pl-9"
             />
           </div>
-          <Button onClick={() => { setEditingLog(null); setFormOpen(true); }}>
+          <select className="h-10 rounded-md border bg-background px-2 text-sm" value={serviceMachine?.id ?? ""} onChange={(event) => setServiceMachine(equipment.find((item) => item.id === event.target.value) ?? null)}>
+            <option value="">Choose machine</option>
+            {equipment.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+          <Button disabled={!serviceMachine} onClick={() => setFormOpen(true)}>
             <Plus className="h-4 w-4 mr-2" />
-            Add Log
+            Log service
           </Button>
         </div>
       </div>
@@ -96,9 +106,9 @@ export function MaintenanceLogTable() {
                 <TableCell>{l.downtimeHours != null ? `${l.downtimeHours}h` : "—"}</TableCell>
                 <TableCell className="max-w-xs truncate">{l.notes || "—"}</TableCell>
                 <TableCell className="text-right">
-                  <Button variant="ghost" size="icon" onClick={() => handleDelete(l.id)} title="Delete" className="text-destructive hover:text-destructive">
+                  {isAdmin && !l.voided && <Button variant="ghost" size="icon" onClick={() => handleDelete(l.id)} title="Void" className="text-destructive hover:text-destructive">
                     <Trash2 className="h-4 w-4" />
-                  </Button>
+                  </Button>}
                 </TableCell>
               </TableRow>
             ))}
@@ -106,12 +116,12 @@ export function MaintenanceLogTable() {
         </Table>
       </div>
 
-      <MaintenanceLogForm
+      <LogServiceDialog
+              key={serviceMachine?.id || "service"}
               open={formOpen}
               onOpenChange={setFormOpen}
-              equipment={equipment}
-              editingLog={editingLog}
-              onSaved={() => { setRefreshKey((k) => k + 1); setFormOpen(false); setEditingLog(null); }}
+              equipment={serviceMachine}
+              onSaved={() => { setRefreshKey((k) => k + 1); setFormOpen(false); setServiceMachine(null); }}
             />
             <ConfirmDialogComponent />
           </div>

@@ -104,7 +104,7 @@ export const workforceService = {
   applyTemplate: (id: string, employeeId: string) =>
     apiRequest<{ created: number }>(`/api/workforce/training-templates/${id}/apply`, { method: "POST", body: JSON.stringify({ employeeId }) }),
   machineChecks: (equipmentId = "") => apiRequest<{ checks: Array<{ id: string; hourReading: number; failed: boolean; notes: string; checkedOn: string; employeeName: string; items: Array<{ label: string; passed: boolean }> }> }>(`/api/workforce/machine-checks${equipmentId ? `?equipmentId=${encodeURIComponent(equipmentId)}` : ""}`),
-  logMachineCheck: async (body: { equipmentId: string; hourReading: number; notes?: string; items: Array<{ label: string; passed: boolean }> }) => {
+  logMachineCheck: async (body: { equipmentId: string; hourReading: number; notes?: string; greased?: boolean; confirmJump?: boolean; items: Array<{ label: string; passed: boolean }> }) => {
     const result = await apiRequest<{ id: string; failed: boolean; summary: string; equipment: EquipmentItem[] }>("/api/workforce/machine-checks", { method: "POST", body: JSON.stringify(body) });
     const serialized = JSON.stringify(result.equipment);
     sharedStorage.setItem("mahaffeys_equipment", serialized);

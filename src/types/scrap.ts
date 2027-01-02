@@ -781,6 +781,13 @@ export interface ServiceItem {
   intervalDays?: number;
   lastServiceHours?: number;
   lastServiceDate?: string;
+  /** Disabled items stay on the schedule but do not raise due flags. */
+  enabled?: boolean;
+  /** Manual, page note, or source URL for this service. */
+  sourceUrl?: string;
+  sourceNote?: string;
+  /** True until someone records when this service was last done. */
+  lastServiceUnknown?: boolean;
 }
 
 export interface EquipmentItem {
@@ -813,6 +820,33 @@ export interface EquipmentItem {
   failedPreUseSummary?: string;
   /** Set when a failed pre-use check is what marked the machine down. */
   downReason?: 'pre_use_check';
+  /** When the hour meter was last recorded. */
+  lastHourReadingAt?: string;
+  lastHourReadingBy?: string;
+  /** Starter schedule for this machine has already been applied. */
+  scheduleSeeded?: boolean;
+}
+
+export interface MaintenancePart {
+  description: string;
+  partNumber: string;
+  qty: number;
+}
+
+export type HourReadingSource = 'quick_entry' | 'pre_start' | 'service' | 'admin_correction' | 'meter_replacement';
+
+export interface HourReading {
+  id: string;
+  equipmentId: string;
+  reading: number;
+  recordedAt: string;
+  recordedBy: string;
+  recordedByName: string;
+  source: HourReadingSource;
+  reason?: string;
+  previousReading?: number;
+  voided?: boolean;
+  voidReason?: string;
 }
 
 export interface MaintenanceLogEntry {
@@ -828,6 +862,16 @@ export interface MaintenanceLogEntry {
   vendor?: string;
   downtimeHours?: number;
   serviceItemId?: string;
+  /** Services checked off in this entry. Only these reset. */
+  serviceItemIds?: string[];
+  parts?: MaintenancePart[];
+  recordedBy?: string;
+  recordedById?: string;
+  photoIds?: string[];
+  voided?: boolean;
+  voidReason?: string;
+  voidedBy?: string;
+  voidedAt?: string;
 }
 
 export type ToolStatus = 'Available' | 'Out' | 'Missing' | 'Retired';
