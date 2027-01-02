@@ -76,6 +76,14 @@
 }
 
 @layer base {
+  :root {
+    --app-safe-area-top: env(safe-area-inset-top, 0px);
+    --app-safe-area-right: env(safe-area-inset-right, 0px);
+    --app-safe-area-bottom: env(safe-area-inset-bottom, 0px);
+    --app-safe-area-left: env(safe-area-inset-left, 0px);
+    --app-status-bar-bg: #020617;
+  }
+
   * {
     @apply border-border;
     -webkit-tap-highlight-color: transparent;
@@ -83,6 +91,7 @@
 
   html, body {
     @apply bg-background text-foreground;
+    background-color: var(--app-status-bar-bg);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     scroll-behavior: smooth;
     overscroll-behavior-y: none;
@@ -151,6 +160,65 @@
   body:has(.staff-bottom-nav) .mobile-quick-actions {
     bottom: calc(5.5rem + env(safe-area-inset-bottom));
   }
+}
+
+/* iPad/iPhone home-screen and Safari: keep page chrome below the status bar
+   and iPadOS multitasking control. Desktop and the office TV stay unchanged
+   because the inset is 0 there. */
+.app-status-bar-fill {
+  pointer-events: none;
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 35;
+  height: var(--app-safe-area-top);
+  background: var(--app-status-bar-bg);
+}
+
+.app-safe-top {
+  padding-top: var(--app-safe-area-top);
+}
+
+.app-safe-screen {
+  padding-top: calc(1rem + var(--app-safe-area-top));
+  padding-bottom: max(1rem, var(--app-safe-area-bottom));
+}
+
+.staff-chrome > :first-child {
+  padding-top: max(0.5rem, var(--app-safe-area-top));
+}
+
+.staff-chrome > .offline-banner:first-child {
+  padding-top: max(0.625rem, var(--app-safe-area-top));
+}
+
+.staff-navbar {
+  padding-top: var(--app-safe-area-top);
+}
+
+#root:has(.staff-chrome:not(:empty)) .staff-navbar {
+  padding-top: 0;
+}
+
+#root:has(.staff-navbar) {
+  --app-status-bar-bg: #0f172a;
+}
+
+#root:has([data-testid="local-preview-banner"]) {
+  --app-status-bar-bg: #022c22;
+}
+
+#root:has(.offline-banner):not(:has([data-testid="local-preview-banner"])) {
+  --app-status-bar-bg: #f59e0b;
+}
+
+#root:has(.parts-prices-public) {
+  --app-status-bar-bg: #022c22;
+}
+
+[data-sonner-toaster][data-y-position="top"] {
+  top: calc(var(--offset, 1.5rem) + var(--app-safe-area-top)) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

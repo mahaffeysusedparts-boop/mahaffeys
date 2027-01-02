@@ -572,8 +572,10 @@ export default function TicketsPage() {
                   { label: "License Plate", url: inspectionTicket.complianceCaptures?.licensePlatePhotoUrl || inspectionTicket.carRecord?.complianceCaptures?.licensePlatePhotoUrl },
                   { label: "Cargo Load", url: inspectionTicket.complianceCaptures?.loadPhotoUrl || inspectionTicket.carRecord?.complianceCaptures?.loadPhotoUrl },
                   { label: "DL Scan", url: inspectionTicket.complianceCaptures?.idPhotoUrl || inspectionTicket.carRecord?.complianceCaptures?.idPhotoUrl },
+                  { label: "Scrap Permit", url: inspectionTicket.complianceCaptures?.scrapPermitPhotoUrl || inspectionTicket.carRecord?.complianceCaptures?.scrapPermitPhotoUrl },
                 ] : [
                   { label: "DL Scan", url: inspectionTicket.complianceCaptures?.idPhotoUrl },
+                  { label: "Scrap Permit", url: inspectionTicket.complianceCaptures?.scrapPermitPhotoUrl },
                   { label: "Seller Face", url: inspectionTicket.complianceCaptures?.personPhotoUrl },
                   { label: "Vehicle", url: inspectionTicket.complianceCaptures?.vehiclePhotoUrl },
                   { label: "License Plate", url: inspectionTicket.complianceCaptures?.licensePlatePhotoUrl },

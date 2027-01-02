@@ -18,6 +18,7 @@ interface CreateCustomerBody {
   vehicleState?: unknown;
   notes?: unknown;
   idPhotoUrl?: unknown;
+  scrapPermitPhotoUrl?: unknown;
   isCommercial?: unknown;
   companyName?: unknown;
   businessAddress?: unknown;
@@ -49,12 +50,12 @@ export default defineHandler(async (event) => {
     INSERT INTO customers (
       id, full_name, phone, id_type, id_number, id_state, address,
       vehicle_license_plate, vehicle_state, notes, created_at, updated_at,
-      id_photo_url, captured_plates, is_commercial, company_name, business_address,
+      id_photo_url, scrap_permit_photo_url, captured_plates, is_commercial, company_name, business_address,
       customer_code, phone_digits
     ) VALUES (
       $1, $2, $3, $4, $5, $6, $7,
       NULLIF($8, ''), NULLIF($9, ''), NULLIF($10, ''), $11, $11,
-      NULLIF($12, ''), $13::jsonb, $14, NULLIF($15, ''), NULLIF($16, ''),
+      NULLIF($12, ''), NULLIF($19, ''), $13::jsonb, $14, NULLIF($15, ''), NULLIF($16, ''),
       $17, $18
     )
     RETURNING *
@@ -77,6 +78,7 @@ export default defineHandler(async (event) => {
     isCommercial ? businessAddress : "",
     customerCode,
     phoneDigits(phone),
+    text(body.scrapPermitPhotoUrl, 2048),
   ]);
 
   const customer = toCustomer(result.rows[0]);

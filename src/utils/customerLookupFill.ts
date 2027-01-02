@@ -23,6 +23,7 @@ export function instantCustomerFill(customer: CustomerLookupHit) {
     idState: customer.idState || '',
     idType: customer.idType,
     idPhotoUrl: customer.idPhotoUrl || '',
+    scrapPermitPhotoUrl: customer.scrapPermitPhotoUrl || '',
     vehicleLicensePlate: customer.vehicleLicensePlate || '',
     customerCode: customer.customerCode || '',
     hasAccount: Boolean(customer.hasAccount),

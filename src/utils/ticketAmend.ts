@@ -1,7 +1,7 @@
 import type { MetalGrade, ScrapTicketLine, Ticket, TicketAdminEdit, TicketFieldChange, TicketPayoutSettlement, ComplianceCaptures, CarIntakeRecord } from '@/types/scrap';
 import { validatedBreakdown, validatedItemBreakdown } from '@/utils/weighingContract';
 
-export const PHOTO_KEYS = ['personPhotoUrl', 'idPhotoUrl', 'vehiclePhotoUrl', 'doorJambVinPhotoUrl', 'licensePlatePhotoUrl', 'loadPhotoUrl', 'signatureUrl'] as const;
+export const PHOTO_KEYS = ['personPhotoUrl', 'idPhotoUrl', 'scrapPermitPhotoUrl', 'vehiclePhotoUrl', 'doorJambVinPhotoUrl', 'licensePlatePhotoUrl', 'loadPhotoUrl', 'signatureUrl'] as const;
 
 export interface TicketAmendLineInput {
   id: string;

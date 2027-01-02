@@ -108,6 +108,7 @@ async function initializeSchema() {
       total_payouts NUMERIC(14, 2) NOT NULL DEFAULT 0,
       total_weight_lbs BIGINT NOT NULL DEFAULT 0,
       id_photo_url TEXT,
+      scrap_permit_photo_url TEXT,
       captured_plates JSONB NOT NULL DEFAULT '[]'::jsonb,
       is_commercial BOOLEAN NOT NULL DEFAULT FALSE,
       company_name TEXT,

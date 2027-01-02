@@ -218,7 +218,7 @@ export default function OfficeTvPage() {
 
   if (needsSignIn) {
     return (
-      <div className="min-h-screen bg-slate-950 text-white grid place-items-center px-6">
+      <div className="app-safe-screen min-h-screen bg-slate-950 text-white grid place-items-center px-6">
         <div className="max-w-xl text-center space-y-4">
           <p className="text-sm font-mono uppercase tracking-[0.2em] text-emerald-400">Office TV</p>
           <h1 className="text-4xl font-black">Sign in to keep this board live</h1>
@@ -233,7 +233,7 @@ export default function OfficeTvPage() {
 
   return (
     <div className="min-h-[100dvh] overflow-auto bg-slate-950 text-slate-50 flex flex-col lg:h-[100dvh] lg:overflow-hidden">
-      <header className="flex items-stretch justify-between gap-3 px-3 pt-2 pb-2 border-b border-slate-800 xl:px-4">
+      <header className="sticky top-0 z-20 flex items-stretch justify-between gap-3 border-b border-slate-800 bg-slate-950 px-3 pb-2 pt-[calc(0.5rem+var(--app-safe-area-top))] xl:px-4">
         <div className="min-w-0">
           <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-emerald-400">Mahaffey's office TV</p>
           <h1 className="text-2xl xl:text-3xl font-black tracking-tight">Today at the yard</h1>

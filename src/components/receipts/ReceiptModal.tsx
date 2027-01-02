@@ -267,9 +267,10 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ ticket, open, onOpen
               <span className="text-[8px] font-bold text-emerald-800">STATE ANTI-THEFT AUDIT SEAL</span>
             </div>
             
-            <div className="grid grid-cols-5 gap-1 text-center">
+            <div className="grid grid-cols-6 gap-1 text-center">
               {[
                 { label: "ID SCAN", url: caps.idPhotoUrl },
+                { label: "SCRAP PERMIT", url: caps.scrapPermitPhotoUrl },
                 { label: "SELLER FACE", url: caps.personPhotoUrl },
                 { label: "VEHICLE", url: caps.vehiclePhotoUrl },
                 { label: "PLATE OCR", url: caps.licensePlatePhotoUrl },
@@ -281,7 +282,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ ticket, open, onOpen
                       item.label === 'VEHICLE' || item.label === 'CARGO LOAD' ? (
                         <ReceiptScalePhoto url={item.url} label={item.label} className="w-full h-full object-cover" />
                       ) : (
-                        <img src={item.url} alt={item.label} className={`w-full h-full ${item.label === 'ID SCAN' ? 'object-contain bg-white' : 'object-cover'}`} />
+                        <img src={item.url} alt={item.label} className={`w-full h-full ${item.label === 'ID SCAN' || item.label === 'SCRAP PERMIT' ? 'object-contain bg-white' : 'object-cover'}`} />
                       )
                     ) : (
                       <span className="text-[7px] text-slate-500">N/A</span>

@@ -84,7 +84,7 @@ export default function CustomerSignupPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 px-4 py-4 text-slate-100 md:py-6">
+    <div className="min-h-screen bg-slate-950 px-4 pb-4 pt-[calc(1rem+var(--app-safe-area-top))] text-slate-100 md:pb-6 md:pt-[calc(1.5rem+var(--app-safe-area-top))]">
       <div className="mx-auto w-full max-w-md space-y-3 md:max-w-lg">
         <div className="text-center">
           <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-600"><Scale className="h-5 w-5" /></div>

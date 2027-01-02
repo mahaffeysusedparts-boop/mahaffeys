@@ -37,7 +37,7 @@ export default function MaterialBinPrintPage() {
 
   return (
     <div className="bin-label-print-page min-h-screen bg-white text-black">
-      <div className="print:hidden mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-4">
+      <div className="print:hidden mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 pb-4 pt-[calc(1rem+var(--app-safe-area-top))]">
         <div>
           <h1 className="text-xl font-black">{title}</h1>
           <p className="text-sm text-slate-600">One US Letter page per bin. Black text on white, low ink.</p>

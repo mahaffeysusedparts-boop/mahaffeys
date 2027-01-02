@@ -89,6 +89,10 @@ describe('admin finalized ticket amendments', () => {
       reason: 'Add missing ID photo', revision: 4, addedCaptures: { idPhotoUrl: '/api/uploads/added-id' }, notes: 'photo added',
     }, metals, actor);
     expect(withAdded.ticket.complianceCaptures?.idPhotoUrl).toBe('/api/uploads/added-id');
+    const withPermit = applyTicketAmendment(paidScrap({ complianceCaptures: {} }), {
+      reason: 'Add optional scrap permit', revision: 4, addedCaptures: { scrapPermitPhotoUrl: '/api/uploads/permit' },
+    }, metals, actor);
+    expect(withPermit.ticket.complianceCaptures?.scrapPermitPhotoUrl).toBe('/api/uploads/permit');
     expect(isAdminEditableSellerTicket(paidScrap({ status: 'VOIDED', buying: { version: 1, revision: 5, stage: 'VOIDED' } }))).toBe(false);
     expect(() => applyTicketAmendment(paidScrap({ status: 'VOIDED', buying: { version: 1, revision: 5, stage: 'VOIDED' } }), {
       reason: 'Should stay locked', revision: 5, notes: 'nope',

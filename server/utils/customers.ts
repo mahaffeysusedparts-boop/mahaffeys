@@ -18,6 +18,7 @@ export interface CustomerRow extends QueryResultRow {
   total_payouts: string | number;
   total_weight_lbs: string | number;
   id_photo_url: string | null;
+  scrap_permit_photo_url?: string | null;
   captured_plates: unknown;
   is_commercial: boolean;
   company_name: string | null;
@@ -47,6 +48,7 @@ export function toCustomer(row: CustomerRow) {
     totalPayouts: Number(row.total_payouts),
     totalWeightLbs: Number(row.total_weight_lbs),
     idPhotoUrl: row.id_photo_url || undefined,
+    scrapPermitPhotoUrl: row.scrap_permit_photo_url || undefined,
     capturedPlates: Array.isArray(row.captured_plates) ? row.captured_plates.filter((plate): plate is string => typeof plate === "string") : [],
     isCommercial: row.is_commercial,
     companyName: row.company_name || undefined,

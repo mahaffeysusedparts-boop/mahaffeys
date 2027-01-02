@@ -200,7 +200,7 @@ export const Navbar: React.FC = () => {
   return (
     <>
       <Sheet open={mobileMenuOpen} onOpenChange={handleMobileMenuChange}>
-      <header className="sticky top-0 z-40 border-b border-slate-800 bg-slate-900 text-white shadow-xl">
+      <header className="staff-navbar sticky top-0 z-40 border-b border-slate-800 bg-slate-900 text-white shadow-xl">
         <div className="mx-auto w-full max-w-[1600px] px-3 sm:px-4 xl:px-4">
           <div className="flex h-16 items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2 sm:gap-3">

@@ -45,6 +45,7 @@ describe('EVIDENCE_PHOTOS', () => {
       '03_vehicle',
       '04_plate',
       '05_load',
+      '06_permit',
     ]);
   });
 });

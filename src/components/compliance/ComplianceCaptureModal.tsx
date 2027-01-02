@@ -27,6 +27,7 @@ import {
   Loader2,
   FileText,
   Hand,
+  ScrollText,
 } from "lucide-react";
 import { ComplianceCaptures, IpCamera } from "@/types/scrap";
 import { storageService } from "@/services/storageService";
@@ -35,6 +36,7 @@ import { compressLicenseImage, optimizeImageDataUrl, uploadDataUrl } from "@/ser
 import { LicensePhotoReader } from './LicensePhotoReader';
 import type { DLScanResult } from '@/utils/complianceUtils';
 import { isPdfLicenseFile, scanLicenseFile } from '@/services/licenseScanService';
+import { capturePermitImage } from '@/services/permitCapture';
 import { publishLicensePhotoScan, startLicensePhotoScan, subscribeLicensePhotoScan } from '@/services/licenseScanSession';
 import { toast } from "sonner";
 
@@ -58,6 +60,7 @@ export const ComplianceCaptureModal: React.FC<ComplianceCaptureModalProps> = ({
   intakeType,
 }) => {
   const isCarSalvage = intakeType === 'CAR_SALVAGE';
+  const isDocumentPhoto = (key: keyof ComplianceCaptures | null) => key === 'idPhotoUrl' || key === 'scrapPermitPhotoUrl';
 
   const [captures, setCaptures] = useState<ComplianceCaptures>(() => {
     const paperSignatureCaptures = { ...(initialCaptures || {}) };
@@ -191,7 +194,7 @@ export const ComplianceCaptureModal: React.FC<ComplianceCaptureModalProps> = ({
       if (!context || !canvas.width || !canvas.height) throw new Error('Could not decode the snapshot');
       context.drawImage(image,0,0);
       const raw = canvas.toDataURL('image/jpeg',0.85);
-      const dataUrl = targetKey === 'idPhotoUrl' ? await compressLicenseImage(raw) : await optimizeImageDataUrl(raw);
+      const dataUrl = isDocumentPhoto(targetKey) ? await compressLicenseImage(raw) : await optimizeImageDataUrl(raw);
       if (controller.signal.aborted) return;
       setCaptures(previous => ({...previous,[targetKey]:dataUrl}));
       if (targetKey === 'idPhotoUrl') void startLicensePhotoScan(dataUrl);
@@ -239,7 +242,7 @@ export const ComplianceCaptureModal: React.FC<ComplianceCaptureModalProps> = ({
       if (ctx) {
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         const raw = canvas.toDataURL("image/jpeg", 0.85);
-        const dataUrl = currentUploadTarget === 'idPhotoUrl' ? await compressLicenseImage(raw) : raw;
+        const dataUrl = isDocumentPhoto(currentUploadTarget) ? await compressLicenseImage(raw) : raw;
 
         setCaptures((prev) => ({
           ...prev,
@@ -284,13 +287,19 @@ export const ComplianceCaptureModal: React.FC<ComplianceCaptureModalProps> = ({
         });
         return;
       }
-      const optimizedImage = target === 'idPhotoUrl' ? await compressLicenseImage(file) : await optimizeImageDataUrl(file);
+      if (target === 'scrapPermitPhotoUrl') {
+        const permitImage = await capturePermitImage(file);
+        setCaptures((prev) => ({ ...prev, scrapPermitPhotoUrl: permitImage }));
+        toast.success(isPdfLicenseFile(file) ? 'Scrap permit PDF saved as an image.' : 'Scrap permit saved with this intake.');
+        return;
+      }
+      const optimizedImage = isDocumentPhoto(target) ? await compressLicenseImage(file) : await optimizeImageDataUrl(file);
       setCaptures((prev) => ({
         ...prev,
         [target]: optimizedImage,
       }));
       if (target === 'idPhotoUrl') void startLicensePhotoScan(optimizedImage);
-      toast.success(target === 'idPhotoUrl' ? 'ID photo captured. Seller fields will fill in the background.' : 'Photo uploaded successfully!');
+      toast.success(target === 'idPhotoUrl' ? 'ID photo captured. Seller fields will fill in the background.' : target === 'scrapPermitPhotoUrl' ? 'Scrap permit saved with this intake.' : 'Photo uploaded successfully!');
     } catch (error) {
       toast.error("Could not process this image", {
         description: error instanceof Error ? error.message : "Choose a different image and try again.",
@@ -349,7 +358,7 @@ export const ComplianceCaptureModal: React.FC<ComplianceCaptureModalProps> = ({
           ref={fileInputRef}
           data-testid="compliance-photo-upload"
           onChange={handleFileUpload}
-          accept={currentUploadTarget === 'idPhotoUrl' ? 'image/*,application/pdf' : 'image/*'}
+          accept={currentUploadTarget === 'idPhotoUrl' || currentUploadTarget === 'scrapPermitPhotoUrl' ? 'image/*,application/pdf' : 'image/*'}
           className="hidden"
         />
 
@@ -420,9 +429,10 @@ export const ComplianceCaptureModal: React.FC<ComplianceCaptureModalProps> = ({
         )}
 
         {/* Live Thumbnails Bar */}
-        <div className={`grid grid-cols-2 ${isCarSalvage ? 'sm:grid-cols-4' : 'sm:grid-cols-5'} gap-2 my-3 p-2.5 bg-slate-900 rounded-xl border border-slate-800`}>
+        <div className={`grid grid-cols-2 ${isCarSalvage ? 'sm:grid-cols-4' : 'sm:grid-cols-6'} gap-2 my-3 p-2.5 bg-slate-900 rounded-xl border border-slate-800`}>
           {[
             ...(!isCarSalvage ? [{ id: 'idPhotoUrl', title: 'DL / State ID', icon: CreditCard, val: captures.idPhotoUrl, tab: 'id' }] : []),
+            ...(!isCarSalvage ? [{ id: 'scrapPermitPhotoUrl', title: 'Scrap Permit', icon: ScrollText, val: captures.scrapPermitPhotoUrl, tab: 'permit' }] : []),
             { id: 'personPhotoUrl', title: 'Seller Face', icon: UserCheck, val: captures.personPhotoUrl, tab: 'person' },
             { id: 'vehiclePhotoUrl', title: 'Vehicle 45°', icon: Car, val: captures.vehiclePhotoUrl, tab: 'vehicle' },
             { id: 'licensePlatePhotoUrl', title: 'License Plate', icon: FileText, val: captures.licensePlatePhotoUrl, tab: 'plate' },
@@ -454,7 +464,7 @@ export const ComplianceCaptureModal: React.FC<ComplianceCaptureModalProps> = ({
                 </div>
                 <div className="text-[11px] font-bold text-slate-200 truncate">{item.title}</div>
                 <div className="text-[9px] font-semibold text-slate-500">
-                  {isDone ? "VERIFIED" : "TAP TO CAPTURE"}
+                  {isDone ? "VERIFIED" : item.id === 'scrapPermitPhotoUrl' ? "OPTIONAL" : "TAP TO CAPTURE"}
                 </div>
               </div>
             );
@@ -474,10 +484,15 @@ export const ComplianceCaptureModal: React.FC<ComplianceCaptureModalProps> = ({
 
         {/* Workspace Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className={`grid grid-cols-2 ${isCarSalvage ? 'sm:grid-cols-4' : 'sm:grid-cols-5'} bg-slate-900 border border-slate-800 p-1 rounded-xl h-auto`}>
+          <TabsList className={`grid grid-cols-2 ${isCarSalvage ? 'sm:grid-cols-4' : 'sm:grid-cols-6'} bg-slate-900 border border-slate-800 p-1 rounded-xl h-auto`}>
             {!isCarSalvage && (
               <TabsTrigger value="id" className="data-[state=active]:bg-blue-600 data-[state=active]:text-white text-xs gap-1.5 h-10 font-bold">
                 <CreditCard className="w-4 h-4" /> ID Photo
+              </TabsTrigger>
+            )}
+            {!isCarSalvage && (
+              <TabsTrigger value="permit" className="data-[state=active]:bg-blue-600 data-[state=active]:text-white text-xs gap-1.5 h-10 font-bold">
+                <ScrollText className="w-4 h-4" /> Permit
               </TabsTrigger>
             )}
             <TabsTrigger value="person" className="data-[state=active]:bg-blue-600 data-[state=active]:text-white text-xs gap-1.5 h-10 font-bold">
@@ -593,6 +608,99 @@ export const ComplianceCaptureModal: React.FC<ComplianceCaptureModalProps> = ({
                 onStatus={(status, warning) => setCaptures(previous => ({ ...previous, idReadStatus: status, idReadWarning: warning }))}
               />}
               {captures.idReadWarning && <p role="alert" className="rounded-xl border border-amber-700 bg-amber-950 p-3 text-xs text-amber-100">{captures.idReadWarning}</p>}
+            </TabsContent>
+          )}
+
+          {!isCarSalvage && (
+            <TabsContent value="permit" className="mt-3 space-y-4">
+              <Card className="bg-slate-900 border-slate-800 text-slate-100">
+                <CardHeader className="pb-3 border-b border-slate-800">
+                  <CardTitle className="text-sm font-semibold flex items-center justify-between">
+                    <span className="flex items-center gap-2 text-blue-400">
+                      <ScrollText className="w-4 h-4" /> Scrap Permit Photo
+                    </span>
+                    {captures.scrapPermitPhotoUrl ? (
+                      <Badge className="bg-emerald-500/20 text-emerald-400 border-emerald-500/30">Permit Captured</Badge>
+                    ) : (
+                      <Badge className="bg-slate-800 text-slate-300 border-slate-700">Optional</Badge>
+                    )}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="pt-4 space-y-4">
+                  <div className="grid md:grid-cols-2 gap-6 items-center">
+                    <div className="relative aspect-video bg-slate-950 rounded-xl border-2 border-dashed border-slate-800 flex flex-col items-center justify-center p-4 overflow-hidden group">
+                      {captures.scrapPermitPhotoUrl ? (
+                        <>
+                          <img src={captures.scrapPermitPhotoUrl} alt="Scrap permit" className="w-full h-full object-contain rounded" />
+                          <div className="absolute inset-0 bg-slate-950/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                            <Button size="sm" variant="secondary" onClick={() => handleTriggerCameraInput('scrapPermitPhotoUrl')}>
+                              <Camera className="w-3.5 h-3.5 mr-1" /> Re-Snap
+                            </Button>
+                            <Button size="sm" variant="destructive" onClick={() => handleClearCapture('scrapPermitPhotoUrl')}>
+                              <Trash2 className="w-3.5 h-3.5 mr-1" /> Clear
+                            </Button>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="text-center space-y-2">
+                          <div className="w-12 h-12 mx-auto rounded-full bg-blue-500/10 border border-blue-500/30 flex items-center justify-center text-blue-400">
+                            <ScrollText className="w-6 h-6" />
+                          </div>
+                          <p className="text-xs text-slate-400">Optional: capture the seller scrap permit if they have one</p>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-3">
+                      <Button
+                        onClick={() => handleTriggerCameraInput('scrapPermitPhotoUrl')}
+                        className="w-full h-11 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs gap-1.5"
+                      >
+                        <Camera className="w-4 h-4" /> Device Camera
+                      </Button>
+
+                      {ipCameras.length > 0 && (
+                        <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-2">
+                          <span className="text-[11px] font-bold text-sky-400 flex items-center gap-1.5">
+                            <Radio className="w-3.5 h-3.5 animate-pulse" /> Snap from IP Camera:
+                          </span>
+                          <div className="grid grid-cols-1 gap-1.5">
+                            {ipCameras.map((cam) => (
+                              <Button
+                                key={cam.id}
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleCaptureFromIpCamera(cam, 'scrapPermitPhotoUrl')}
+                                className="w-full justify-start text-xs border-slate-800 bg-slate-900 text-slate-200 hover:text-white h-9"
+                              >
+                                {cam.provider === 'ALARM_COM'
+                                  ? <Cloud className="w-3.5 h-3.5 mr-2 text-sky-400" />
+                                  : <Camera className="w-3.5 h-3.5 mr-2 text-sky-400" />}
+                                <span className="truncate">{cam.name} ({cam.provider === 'ALARM_COM' ? 'Alarm.com' : cam.ipAddress})</span>
+                              </Button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <Button
+                        onClick={() => handleStartLiveCamera('scrapPermitPhotoUrl')}
+                        className="w-full h-10 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs gap-1.5"
+                      >
+                        <Video className="w-4 h-4" /> Live Video Stream
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={() => handleTriggerUpload('scrapPermitPhotoUrl')}
+                        className="w-full h-10 border-slate-700 bg-slate-800 text-slate-200 font-semibold text-xs gap-1.5"
+                      >
+                        <Upload className="w-4 h-4" /> Upload Image or PDF
+                      </Button>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
             </TabsContent>
           )}
 
