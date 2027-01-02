@@ -26,7 +26,7 @@ export default defineHandler(async (event) => {
     const everyone = await client.query<CustomerRow>('SELECT * FROM customers');
     const sameGroup = findCustomerDuplicateGroups(everyone.rows).some((group) => body.customerIds.every((id) => group.customers.some((customer) => customer.id === id)));
     if (!sameGroup) throw createError({ statusCode: 409, statusMessage: 'Merge one duplicate group at a time' });
-    const completeness = (row: CustomerRow) => [row.id_number, row.phone, row.address, row.id_photo_url, row.vehicle_license_plate, row.notes, row.is_commercial && row.company_name, row.is_commercial && row.business_address].filter(Boolean).length;
+    const completeness = (row: CustomerRow) => [row.id_number, row.phone, row.address, row.id_photo_url, row.scrap_permit_url, row.vehicle_license_plate, row.notes, row.is_commercial && row.company_name, row.is_commercial && row.business_address].filter(Boolean).length;
     const ordered = [...selected.rows].sort((a, b) => completeness(b) - completeness(a) || new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
     const keep = ordered[0];
     const merged = {
@@ -40,6 +40,7 @@ export default defineHandler(async (event) => {
       vehicleState: ordered.find(row => row.vehicle_state)?.vehicle_state ?? null,
       notes: ordered.find(row => row.notes)?.notes ?? null,
       idPhotoUrl: ordered.find(row => row.id_photo_url)?.id_photo_url ?? null,
+      scrapPermitUrl: ordered.find(row => row.scrap_permit_url)?.scrap_permit_url ?? null,
       isCommercial: ordered.some(row => row.is_commercial),
       companyName: ordered.find(row => row.company_name)?.company_name ?? null,
       businessAddress: ordered.find(row => row.business_address)?.business_address ?? null,
@@ -49,13 +50,13 @@ export default defineHandler(async (event) => {
     };
     await client.query(`UPDATE customers SET
       full_name=$2, phone=$3, id_type=$4, id_number=$5, id_state=$6, address=$7,
-      vehicle_license_plate=$8, vehicle_state=$9, notes=$10, id_photo_url=$11,
+      vehicle_license_plate=$8, vehicle_state=$9, notes=$10, id_photo_url=$11, scrap_permit_url=$19,
       captured_plates=$12::jsonb, is_commercial=$13, company_name=$14,
       business_address=$15, total_payouts=$16, total_weight_lbs=$17, phone_digits=$18, updated_at=NOW()
       WHERE id=$1`, [keep.id, merged.fullName, merged.phone, merged.idType, merged.idNumber, merged.idState, merged.address,
       merged.vehicleLicensePlate, merged.vehicleState, merged.notes, merged.idPhotoUrl, JSON.stringify(merged.capturedPlates),
       merged.isCommercial, merged.companyName, merged.businessAddress, merged.totalPayouts, merged.totalWeightLbs,
-      String(merged.phone || '').replace(/\D/g, '')]);
+      String(merged.phone || '').replace(/\D/g, ''), merged.scrapPermitUrl]);
 
     const ids = selected.rows.map(row => row.id);
     const openForPayment = (ticket: Record<string, unknown>) => {

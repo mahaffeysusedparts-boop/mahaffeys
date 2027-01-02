@@ -1135,9 +1135,10 @@ export const CompliancePage: React.FC = () => {
                   <p className="text-xs font-bold text-slate-300 uppercase tracking-wider">
                     Attached Studio Photos:
                   </p>
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     {[
                       { label: "DL / State ID", url: selectedTicketForModal.complianceCaptures?.idPhotoUrl },
+                      { label: "Scrap Permit", url: selectedTicketForModal.complianceCaptures?.scrapPermitPhotoUrl },
                       { label: "Seller Headshot", url: selectedTicketForModal.complianceCaptures?.personPhotoUrl },
                       { label: "Vehicle Snapshot", url: selectedTicketForModal.complianceCaptures?.vehiclePhotoUrl },
                       { label: "License Plate OCR", url: selectedTicketForModal.complianceCaptures?.licensePlatePhotoUrl },

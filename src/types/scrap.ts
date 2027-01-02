@@ -302,6 +302,8 @@ export interface Customer {
   totalPayouts: number;
   totalWeightLbs: number;
   idPhotoUrl?: string;
+  /** Optional scrap-metal seller/dealer permit image. Never required for intake. */
+  scrapPermitUrl?: string;
   capturedPlates?: string[];
   isCommercial: boolean;
   companyName?: string;
@@ -309,11 +311,14 @@ export interface Customer {
   customerCode?: string;
   hasAccount?: boolean;
   hasIdPhoto?: boolean;
+  hasScrapPermit?: boolean;
 }
 
 export interface ComplianceCaptures {
   personPhotoUrl?: string;
   idPhotoUrl?: string;
+  /** Optional scrap permit photo. Intake succeeds without it. */
+  scrapPermitPhotoUrl?: string;
   idReadStatus?: 'READ' | 'PARTIAL' | 'UNREADABLE' | 'REVIEWED' | 'MANUAL';
   idReadWarning?: string;
   vehiclePhotoUrl?: string;

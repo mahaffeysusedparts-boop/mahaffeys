@@ -96,7 +96,7 @@ Open **Scrap Metal Scale** in the menu. The screen says **What are you starting?
 2. If this person has sold here before, use **Find Registered Customer** and search their name.
 3. Type **Seller Name**. The load will not save without a name.
 4. Fill in **Required before payment**. Depending on yard settings, that can include phone, driver license or ID number, **Actual ID type**, **Actual ID issuing state / jurisdiction**, **Vehicle License Plate**, and **Seller address**. The screen tells you what can wait until payment.
-5. Photos are **ID / License**, **Seller Face**, **Vehicle 45°**, **License Plate**, and **Cargo Load**. Tap **Open Photo Compliance Studio** to take them.
+5. Photos are **ID / License**, **Seller Face**, **Vehicle 45°**, **License Plate**, and **Cargo Load**. Tap **Open Photo Compliance Studio** to take them. A **Scrap Permit** photo is optional and can be captured in the same studio. Intake continues without it.
 6. The receipt number is **Receipt #**. Tap **New #** if you need a different one.
 7. Tap **Continue to Scale**.
 
@@ -271,7 +271,7 @@ That starts on **Scrap Metal Scale**, not on the public list.
 
 1. Tap **New vehicle**. The card says **Vehicle intake · no scale**.
 2. The form title is **Fast Tow Driver Vehicle Intake**.
-3. Fill in the vehicle and the seller. **Find Returning Seller** searches people already on file.
+3. Fill in the vehicle and the seller. **Find Returning Seller** searches people already on file. Photograph the front of the seller ID as usual. A scrap permit photo is optional and saved with the seller the same way.
 4. Tap **Save to Pending Group**. It is saved as pending.
 5. **Print Sticker After Saving** becomes **Print Saved Vehicle Sticker** once it has saved.
 

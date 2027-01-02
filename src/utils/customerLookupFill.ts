@@ -23,10 +23,12 @@ export function instantCustomerFill(customer: CustomerLookupHit) {
     idState: customer.idState || '',
     idType: customer.idType,
     idPhotoUrl: customer.idPhotoUrl || '',
+    scrapPermitUrl: customer.scrapPermitUrl || '',
     vehicleLicensePlate: customer.vehicleLicensePlate || '',
     customerCode: customer.customerCode || '',
     hasAccount: Boolean(customer.hasAccount),
     hasIdPhoto: Boolean(customer.idPhotoUrl || customer.hasIdPhoto),
+    hasScrapPermit: Boolean(customer.scrapPermitUrl || customer.hasScrapPermit),
   };
 }
 

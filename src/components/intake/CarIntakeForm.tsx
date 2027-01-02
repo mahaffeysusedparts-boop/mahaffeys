@@ -18,6 +18,7 @@ import { licenseAutofillSummary, mergeLicenseFields } from '@/utils/licenseAutof
 import { findReturningSellerByLicense, returningSellerFill } from '@/utils/sellerLicenseMatch';
 import { ReturningSellerBanner } from './ReturningSellerBanner';
 import { CounterCustomerLookup } from '@/components/customers/CounterCustomerLookup';
+import { SellerPermitCapture } from '@/components/customers/SellerPermitCapture';
 import type { DLScanResult } from '@/utils/complianceUtils';
 import { PrintStickerModal } from '@/components/vehicle/PrintStickerModal';
 import { VehicleStickerData } from '@/components/vehicle/VehicleSticker';
@@ -133,6 +134,7 @@ const compressVehiclePhoto = (file: File): Promise<string> => new Promise((resol
   const [sellerSearchLoading, setSellerSearchLoading] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [sellerIdPhotoUrl, setSellerIdPhotoUrl] = useState<string>('');
+  const [sellerPermitUrl, setSellerPermitUrl] = useState<string>('');
   const idPhotoInputRef = useRef<HTMLInputElement>(null);
 
   // Vehicle Details
@@ -191,6 +193,7 @@ const compressVehiclePhoto = (file: File): Promise<string> => new Promise((resol
     selectedCustomer: { value: selectedCustomer, restore: setSelectedCustomer },
 
     sellerIdPhotoUrl: { value: sellerIdPhotoUrl, restore: setSellerIdPhotoUrl },
+    sellerPermitUrl: { value: sellerPermitUrl, restore: setSellerPermitUrl },
     licensePlate: { value: licensePlate, restore: setLicensePlate },
     photoUrl: { value: photoUrl, restore: setPhotoUrl },
     doorJambPhotoUrl: { value: doorJambPhotoUrl, restore: setDoorJambPhotoUrl },
@@ -212,7 +215,7 @@ const compressVehiclePhoto = (file: File): Promise<string> => new Promise((resol
     hasAluminumRims: { value: hasAluminumRims, restore: setHasAluminumRims },
     fluidsDrained: { value: fluidsDrained, restore: setFluidsDrained },
     payoutMethod: { value: payoutMethod, restore: setPayoutMethod }, checkNumber: { value: checkNumber, restore: setCheckNumber },
-  }, !!(sellerName || sellerPhone || sellerIdNumber || sellerAddress || licensePlate || vin || photoUrl || doorJambPhotoUrl || sellerIdPhotoUrl || notes || make || model || trim || color || titleNumber || originSource || purchasePrice || mileage || engineSizeLiters || engineCylinders || engineModel || fuelType)
+  }, !!(sellerName || sellerPhone || sellerIdNumber || sellerAddress || licensePlate || vin || photoUrl || doorJambPhotoUrl || sellerIdPhotoUrl || sellerPermitUrl || notes || make || model || trim || color || titleNumber || originSource || purchasePrice || mileage || engineSizeLiters || engineCylinders || engineModel || fuelType)
     || year !== new Date().getFullYear() || titleStatus !== 'Salvage Title' || !hasCatalyticConverter || catCondition !== 'Original OEM'
     || !hasEngineAndTrans || !hasBattery || !hasAluminumRims || fluidsDrained || payoutMethod !== 'Cash'
     || customReceiptNumber !== initialReceiptRef.current || checkNumber !== initialCheckRef.current);
@@ -297,6 +300,7 @@ const compressVehiclePhoto = (file: File): Promise<string> => new Promise((resol
     setSellerPhone(current => current.trim() || fill.phone);
     setSellerAddress(current => current.trim() || fill.address);
     setSellerIdPhotoUrl(current => current || fill.idPhotoUrl);
+    setSellerPermitUrl(current => current || fill.scrapPermitUrl);
     setIdPhotoForReading('');
     draft.markEdited();
   };
@@ -314,12 +318,16 @@ const compressVehiclePhoto = (file: File): Promise<string> => new Promise((resol
     setSellerAddress(customer.address || '');
     setLicensePlate(plate);
     setSellerIdPhotoUrl(customer.idPhotoUrl || '');
+    setSellerPermitUrl(customer.scrapPermitUrl || '');
     if (customer.idPhotoUrl) {
       toast.success('Seller found — ID photo pulled from their customer record');
     } else {
       toast.info(`Seller found — ${customer.fullName}'s details pre-filled`, {
         description: 'No ID photo on file yet. Capture one below to save it for next time.',
       });
+    }
+    if (customer.scrapPermitUrl) {
+      toast.success('Scrap permit pulled from their customer record');
     }
     setSellerSearchOpen(false);
     setMatchedSeller(customer);
@@ -553,6 +561,7 @@ const compressVehiclePhoto = (file: File): Promise<string> => new Promise((resol
         vehiclePhotoUrl: photoUrl,
         ...(doorJambPhotoUrl ? { doorJambVinPhotoUrl: doorJambPhotoUrl } : {}),
         ...(sellerIdPhotoUrl ? { idPhotoUrl: sellerIdPhotoUrl, idReadStatus, idReadWarning } : {}),
+        ...(sellerPermitUrl ? { scrapPermitPhotoUrl: sellerPermitUrl } : {}),
       },
 
       grossTotal: purchasePrice,
@@ -577,6 +586,7 @@ const compressVehiclePhoto = (file: File): Promise<string> => new Promise((resol
         vehicleState: selectedCustomer?.vehicleState,
         notes: selectedCustomer?.notes,
         idPhotoUrl: sellerIdPhotoUrl || undefined,
+        scrapPermitUrl: sellerPermitUrl || undefined,
         isCommercial: selectedCustomer?.isCommercial ?? false,
         companyName: selectedCustomer?.companyName,
         businessAddress: selectedCustomer?.businessAddress,
@@ -620,6 +630,7 @@ const compressVehiclePhoto = (file: File): Promise<string> => new Promise((resol
       setDoorJambPhotoUrl('');
       setSelectedCustomer(null);
       setSellerIdPhotoUrl('');
+      setSellerPermitUrl('');
       setSellerSearch('');
 
       setNotes('');
@@ -1039,6 +1050,7 @@ const compressVehiclePhoto = (file: File): Promise<string> => new Promise((resol
                 onSelect={(customer) => handleSellerSelect(customer, customer.vehicleLicensePlate || licensePlate)}
                 onCreate={(draft) => {
                   setSelectedCustomer(null);
+                  setSellerPermitUrl('');
                   setSellerName(draft.fullName);
                   if (draft.phone) setSellerPhone(draft.phone);
                 }}
@@ -1153,6 +1165,11 @@ const compressVehiclePhoto = (file: File): Promise<string> => new Promise((resol
                   </Button>
                 </div>
               </div>
+              <SellerPermitCapture
+                permitUrl={sellerPermitUrl}
+                pulledFromRecord={!!selectedCustomer?.scrapPermitUrl && sellerPermitUrl === selectedCustomer.scrapPermitUrl}
+                onChange={setSellerPermitUrl}
+              />
               <div><Label htmlFor="car-seller-state" className="text-xs text-slate-200">ID issuing state</Label><Input id="car-seller-state" value={sellerIdState} onChange={event => setSellerIdState(event.target.value.toUpperCase())} maxLength={40} placeholder="State shown on the ID" className="mt-1 h-11 rounded-xl border-slate-700 bg-slate-950 text-white"/></div>
               <LicenseScanStatus state={idScanState}/>
               {idPhotoForReading && <LicensePhotoReader imageUrl={idPhotoForReading}

@@ -42,6 +42,7 @@ describe('EVIDENCE_PHOTOS', () => {
     expect(EVIDENCE_PHOTOS.map((p) => p.name)).toEqual([
       '01_seller',
       '02_id',
+      '02b_scrap_permit',
       '03_vehicle',
       '04_plate',
       '05_load',

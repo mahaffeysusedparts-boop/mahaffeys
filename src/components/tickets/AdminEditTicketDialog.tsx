@@ -37,6 +37,7 @@ export function AdminEditTicketDialog({ ticket, open, onOpenChange, onSaved }: P
   const [car, setCar] = useState<Partial<CarIntakeRecord>>({});
   const [settleCashDifference, setSettleCashDifference] = useState(false);
   const [addedPhoto, setAddedPhoto] = useState('');
+  const [addedPermit, setAddedPermit] = useState('');
 
   useEffect(() => {
     if (!ticket || !open) return;
@@ -54,6 +55,7 @@ export function AdminEditTicketDialog({ ticket, open, onOpenChange, onSaved }: P
     setCar(ticket.carRecord ?? {});
     setSettleCashDifference(false);
     setAddedPhoto('');
+    setAddedPermit('');
   }, [ticket, open]);
 
   if (!ticket) return null;
@@ -75,7 +77,10 @@ export function AdminEditTicketDialog({ ticket, open, onOpenChange, onSaved }: P
         checkNumber,
         scrapLines: ticket.ticketType === 'SCRAP_METAL' ? lines : undefined,
         carRecord: ticket.ticketType === 'CAR_SALVAGE' ? { ...car, purchasePrice: Number(car.purchasePrice ?? ticket.finalPayout) } : undefined,
-        addedCaptures: addedPhoto && !ticket.complianceCaptures?.idPhotoUrl ? { idPhotoUrl: addedPhoto } : undefined,
+        addedCaptures: {
+          ...(addedPhoto && !ticket.complianceCaptures?.idPhotoUrl ? { idPhotoUrl: addedPhoto } : {}),
+          ...(addedPermit && !ticket.complianceCaptures?.scrapPermitPhotoUrl ? { scrapPermitPhotoUrl: addedPermit } : {}),
+        },
         settleCashDifference,
       });
       toast.success(`Ticket #${ticket.id} updated`, { description: payoutDifferenceLabel(saved.payoutSettlement) ?? 'Edit history recorded' });
@@ -152,6 +157,9 @@ export function AdminEditTicketDialog({ ticket, open, onOpenChange, onSaved }: P
 
         {!ticket.complianceCaptures?.idPhotoUrl && (
           <div><Label>Add missing ID photo URL</Label><Input className={fieldClass} value={addedPhoto} onChange={(e) => setAddedPhoto(e.target.value)} placeholder="/api/uploads/..." /></div>
+        )}
+        {!ticket.complianceCaptures?.scrapPermitPhotoUrl && (
+          <div><Label>Add missing scrap permit URL (optional)</Label><Input className={fieldClass} value={addedPermit} onChange={(e) => setAddedPermit(e.target.value)} placeholder="/api/uploads/..." /></div>
         )}
 
         {(ticket.buying?.payment || ticket.ticketType === 'CAR_SALVAGE' || ticket.status === 'COMPLETED') && (

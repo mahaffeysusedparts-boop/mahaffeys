@@ -32,6 +32,7 @@ export interface CustomerInput {
   vehicleState?: string;
   notes?: string;
   idPhotoUrl?: string;
+  scrapPermitUrl?: string;
   isCommercial: boolean;
   companyName?: string;
   businessAddress?: string;

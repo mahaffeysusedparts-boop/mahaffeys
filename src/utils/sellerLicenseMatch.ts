@@ -22,5 +22,6 @@ export function returningSellerFill(customer: Customer) {
     idState: customer.idState,
     idType: customer.idType,
     idPhotoUrl: customer.idPhotoUrl || '',
+    scrapPermitUrl: customer.scrapPermitUrl || '',
   };
 }

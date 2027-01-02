@@ -27,18 +27,20 @@ interface ReceiptModalProps {
 export const ReceiptModal: React.FC<ReceiptModalProps> = ({ ticket, open, onOpenChange }) => {
   const [checkOpen, setCheckOpen] = useState(false);
   const [preparingPrint, setPreparingPrint] = useState(false);
-  const [profilePhoto, setProfilePhoto] = useState<{ key: string; url?: string; error?: string } | null>(null);
+  const [profilePhoto, setProfilePhoto] = useState<{ key: string; url?: string; permitUrl?: string; error?: string } | null>(null);
   const [photoRetry, setPhotoRetry] = useState(0);
   const customerId = ticket?.customerId;
   const idNumber = ticket?.customerIdNumber || ticket?.buying?.sellerIdentity?.idNumber;
   const ticketPhoto = ticket?.complianceCaptures?.idPhotoUrl || ticket?.carRecord?.complianceCaptures?.idPhotoUrl;
+  const ticketPermit = ticket?.complianceCaptures?.scrapPermitPhotoUrl || ticket?.carRecord?.complianceCaptures?.scrapPermitPhotoUrl;
   const photoKey = `${ticket?.id}:${customerId || ''}:${idNumber || ''}`;
   const needsProfilePhoto = !ticketPhoto && Boolean(customerId || idNumber);
+  const needsProfilePermit = !ticketPermit && Boolean(customerId || idNumber);
   const photoPending = open && needsProfilePhoto && profilePhoto?.key !== photoKey;
   const photoError = needsProfilePhoto && profilePhoto?.key === photoKey ? profilePhoto.error : undefined;
 
   useEffect(() => {
-    if (!open || !needsProfilePhoto) {
+    if (!open || (!needsProfilePhoto && !needsProfilePermit)) {
       setProfilePhoto(null);
       return;
     }
@@ -47,28 +49,35 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ ticket, open, onOpen
     const load = async () => {
       try {
         let url: string | undefined;
+        let permitUrl: string | undefined;
         if (customerId) {
-          url = (await customerService.get(customerId)).idPhotoUrl;
+          const profile = await customerService.get(customerId);
+          url = profile.idPhotoUrl;
+          permitUrl = profile.scrapPermitUrl;
         } else if (idNumber) {
           const result = await customerService.list({ search: idNumber, pageSize: 100 });
           const matches = result.customers.filter(customer => customer.idNumber.trim().toUpperCase() === idNumber.trim().toUpperCase());
           // Never infer an ID photo from a name or an ambiguous registry match.
-          if (matches.length === 1 && result.totalPages <= 1) url = matches[0].idPhotoUrl;
+          if (matches.length === 1 && result.totalPages <= 1) {
+            url = matches[0].idPhotoUrl;
+            permitUrl = matches[0].scrapPermitUrl;
+          }
         }
-        if (active) setProfilePhoto({ key: photoKey, url });
+        if (active) setProfilePhoto({ key: photoKey, url, permitUrl });
       } catch {
-        if (active) setProfilePhoto({ key: photoKey, error: 'Could not load the seller ID photo. Retry before printing.' });
+        if (active) setProfilePhoto({ key: photoKey, error: needsProfilePhoto ? 'Could not load the seller ID photo. Retry before printing.' : undefined });
       }
     };
     void load();
     return () => { active = false; };
-  }, [open, needsProfilePhoto, customerId, idNumber, photoKey, photoRetry]);
+  }, [open, needsProfilePhoto, needsProfilePermit, customerId, idNumber, photoKey, photoRetry]);
 
   if (!ticket) return null;
 
   const settings: YardSettings = storageService.getSettings();
   const caps = { ...ticket.carRecord?.complianceCaptures, ...ticket.complianceCaptures,
-    idPhotoUrl: ticketPhoto || (profilePhoto?.key === photoKey ? profilePhoto.url : undefined) };
+    idPhotoUrl: ticketPhoto || (profilePhoto?.key === photoKey ? profilePhoto.url : undefined),
+    scrapPermitPhotoUrl: ticketPermit || (profilePhoto?.key === photoKey ? profilePhoto.permitUrl : undefined) };
   const paymentMethod = ticket.buying?.payment?.method ?? ticket.payoutMethod;
   const checkNumber = ticket.buying?.payment?.checkReference ?? ticket.checkNumber;
 
@@ -267,9 +276,10 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ ticket, open, onOpen
               <span className="text-[8px] font-bold text-emerald-800">STATE ANTI-THEFT AUDIT SEAL</span>
             </div>
             
-            <div className="grid grid-cols-5 gap-1 text-center">
+            <div className={`grid gap-1 text-center ${caps.scrapPermitPhotoUrl ? 'grid-cols-6' : 'grid-cols-5'}`}>
               {[
                 { label: "ID SCAN", url: caps.idPhotoUrl },
+                ...(caps.scrapPermitPhotoUrl ? [{ label: "SCRAP PERMIT", url: caps.scrapPermitPhotoUrl }] : []),
                 { label: "SELLER FACE", url: caps.personPhotoUrl },
                 { label: "VEHICLE", url: caps.vehiclePhotoUrl },
                 { label: "PLATE OCR", url: caps.licensePlatePhotoUrl },
@@ -281,7 +291,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ ticket, open, onOpen
                       item.label === 'VEHICLE' || item.label === 'CARGO LOAD' ? (
                         <ReceiptScalePhoto url={item.url} label={item.label} className="w-full h-full object-cover" />
                       ) : (
-                        <img src={item.url} alt={item.label} className={`w-full h-full ${item.label === 'ID SCAN' ? 'object-contain bg-white' : 'object-cover'}`} />
+                        <img src={item.url} alt={item.label} className={`w-full h-full ${item.label === 'ID SCAN' || item.label === 'SCRAP PERMIT' ? 'object-contain bg-white' : 'object-cover'}`} />
                       )
                     ) : (
                       <span className="text-[7px] text-slate-500">N/A</span>

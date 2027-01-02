@@ -38,6 +38,7 @@ import {
   CheckCircle2,
   ChevronsUpDown,
   CreditCard,
+  FileBadge,
   Loader2,
   Package,
   Phone,
@@ -62,6 +63,7 @@ const MAX_ACTIVE_LOADS = MAX_ACTIVE_INTAKES;
 const emptyCaptures: ComplianceCaptures = {
   personPhotoUrl: undefined,
   idPhotoUrl: undefined,
+  scrapPermitPhotoUrl: undefined,
   vehiclePhotoUrl: undefined,
   licensePlatePhotoUrl: undefined,
   loadPhotoUrl: undefined,
@@ -204,7 +206,7 @@ export const IntakeCollectionForm: React.FC<IntakeCollectionFormProps> = ({ onBa
     setCustomerIdNumber(current => current.trim() || fill.idNumber);
     setCustomerIdState(current => current.trim() || fill.idState);
     setCustomerIdType(current => current || fill.idType);
-    setCaptures(prev => ({ ...prev, idPhotoUrl: prev.idPhotoUrl || fill.idPhotoUrl || undefined }));
+    setCaptures(prev => ({ ...prev, idPhotoUrl: prev.idPhotoUrl || fill.idPhotoUrl || undefined, scrapPermitPhotoUrl: prev.scrapPermitPhotoUrl || fill.scrapPermitUrl || undefined }));
     draft.markEdited();
   };
 
@@ -226,9 +228,12 @@ export const IntakeCollectionForm: React.FC<IntakeCollectionFormProps> = ({ onBa
     if (materials.length) setNotes(previous => [previous, `Expected materials (unweighed): ${materials.join(', ')}`].filter(Boolean).join('; '));
     // The selected customer's registry photo always wins — freshly retaking it
     // in the compliance studio below will overwrite this again.
-    setCaptures((prev) => ({ ...prev, idPhotoUrl: customer.idPhotoUrl, idReadStatus: undefined, idReadWarning: undefined }));
+    setCaptures((prev) => ({ ...prev, idPhotoUrl: customer.idPhotoUrl, scrapPermitPhotoUrl: customer.scrapPermitUrl, idReadStatus: undefined, idReadWarning: undefined }));
     if (customer.idPhotoUrl) {
       toast.success('ID photo pulled from their customer record');
+    }
+    if (customer.scrapPermitUrl) {
+      toast.success('Scrap permit pulled from their customer record');
     }
     setCustomerSearchOpen(false);
     setMatchedSeller(customer);
@@ -264,6 +269,7 @@ export const IntakeCollectionForm: React.FC<IntakeCollectionFormProps> = ({ onBa
         vehicleState: selectedCustomer?.vehicleState,
         notes: selectedCustomer?.notes,
         idPhotoUrl: captures.idPhotoUrl,
+        scrapPermitUrl: captures.scrapPermitPhotoUrl,
         isCommercial: selectedCustomer?.isCommercial ?? false,
         companyName: selectedCustomer?.companyName,
         businessAddress: selectedCustomer?.businessAddress,
@@ -319,6 +325,7 @@ export const IntakeCollectionForm: React.FC<IntakeCollectionFormProps> = ({ onBa
 
   const photoSlots = [
     { title: 'ID / License', icon: CreditCard, val: captures.idPhotoUrl },
+    { title: 'Scrap Permit', icon: FileBadge, val: captures.scrapPermitPhotoUrl, optional: true },
     { title: 'Seller Face', icon: UserCheck, val: captures.personPhotoUrl },
     { title: 'Vehicle 45°', icon: Truck, val: captures.vehiclePhotoUrl },
     { title: 'License Plate', icon: Scan, val: captures.licensePlatePhotoUrl },
@@ -525,7 +532,7 @@ export const IntakeCollectionForm: React.FC<IntakeCollectionFormProps> = ({ onBa
             </CardHeader>
 
             <CardContent className="space-y-4 p-4">
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {photoSlots.map((slot) => {
                   const Icon = slot.icon;
                   return (
@@ -553,13 +560,14 @@ export const IntakeCollectionForm: React.FC<IntakeCollectionFormProps> = ({ onBa
                       </div>
                       <span className="block truncate text-[11px] font-semibold text-slate-200">{slot.title}</span>
                       <span className="text-[9px] font-semibold text-slate-500">
-                        {slot.val ? 'CAPTURED' : 'TAP TO ADD'}
+                        {slot.val ? 'CAPTURED' : slot.optional ? 'OPTIONAL' : 'TAP TO ADD'}
                       </span>
                     </button>
                   );
                 })}
               </div>
 
+              <p className="text-[11px] text-slate-400">Scrap permit is optional. Continue without it if the seller does not have one. The front of the ID is still photographed as usual.</p>
               <Button
                 onClick={() => setCaptureOpen(true)}
                 className="h-11 w-full gap-2 bg-blue-600 text-xs font-bold text-white hover:bg-blue-500"

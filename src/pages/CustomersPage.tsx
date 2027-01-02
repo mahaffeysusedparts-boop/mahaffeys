@@ -8,6 +8,7 @@ import { publishLicensePhotoScan, startLicensePhotoScan } from '@/services/licen
 import { mergeLicenseFields } from '@/utils/licenseAutofill';
 import type { DLScanResult } from '@/utils/complianceUtils';
 import { compressLicenseImage, uploadDataUrl } from '@/services/mediaService';
+import { SellerPermitCapture } from '@/components/customers/SellerPermitCapture';
 import { LicenseScanStatus } from '@/components/compliance/LicenseScanStatus';
 import { useLicensePhotoScan } from '@/hooks/useLicensePhotoScan';
 import { Navbar } from '@/components/layout/Navbar';
@@ -59,6 +60,7 @@ export default function CustomersPage() {
   const [merging, setMerging] = useState(false);
   const idFileRef = useRef<HTMLInputElement>(null);
   const [idPreview, setIdPreview] = useState('');
+  const [permitPreview, setPermitPreview] = useState('');
 
   const applyLicenseFields = (fields: DLScanResult, overwrite = false) => {
     setForm(current => {
@@ -112,6 +114,7 @@ export default function CustomersPage() {
     setEditingCustomer(null);
     setForm({ ...emptyForm });
     setIdPreview('');
+    setPermitPreview('');
     setModalOpen(true);
   };
 
@@ -128,11 +131,13 @@ export default function CustomersPage() {
       vehicleState: customer.vehicleState || '',
       notes: customer.notes || '',
       idPhotoUrl: customer.idPhotoUrl,
+      scrapPermitUrl: customer.scrapPermitUrl,
       isCommercial: customer.isCommercial,
       companyName: customer.companyName || '',
       businessAddress: customer.businessAddress || '',
     });
     setIdPreview(customer.idPhotoUrl || '');
+    setPermitPreview(customer.scrapPermitUrl || '');
     setModalOpen(true);
   };
 
@@ -308,8 +313,15 @@ export default function CustomersPage() {
                     {customers.map((customer) => (
                       <TableRow key={customer.id} className="border-slate-800 text-xs hover:bg-slate-800/50">
                         <TableCell>
-                          <div className="flex h-8 w-11 items-center justify-center overflow-hidden rounded-lg border border-slate-800 bg-slate-950">
-                            {customer.idPhotoUrl ? <img src={customer.idPhotoUrl} alt="Customer ID" className="h-full w-full object-cover" /> : <CreditCard className="h-4 w-4 text-slate-600" />}
+                          <div className="flex items-center gap-1">
+                            <div className="flex h-8 w-11 items-center justify-center overflow-hidden rounded-lg border border-slate-800 bg-slate-950">
+                              {customer.idPhotoUrl ? <img src={customer.idPhotoUrl} alt="Customer ID" className="h-full w-full object-cover" /> : <CreditCard className="h-4 w-4 text-slate-600" />}
+                            </div>
+                            {customer.scrapPermitUrl && (
+                              <div className="flex h-8 w-11 items-center justify-center overflow-hidden rounded-lg border border-amber-800 bg-slate-950">
+                                <img src={customer.scrapPermitUrl} alt="Scrap permit" className="h-full w-full object-cover" />
+                              </div>
+                            )}
                           </div>
                         </TableCell>
                         <TableCell>
@@ -408,6 +420,11 @@ export default function CustomersPage() {
             </div>
             <LicenseScanStatus state={idScanState}/>
             {idPreview && <LicensePhotoReader imageUrl={idPreview} currentFields={form} onAutoFill={fields => applyLicenseFields(fields, false)} onApply={fields => applyLicenseFields(fields, true)} onStatus={() => undefined}/>}
+            <SellerPermitCapture
+              permitUrl={permitPreview}
+              pulledFromRecord={!!editingCustomer?.scrapPermitUrl && permitPreview === editingCustomer.scrapPermitUrl}
+              onChange={(url) => { setPermitPreview(url); updateForm('scrapPermitUrl', url); }}
+            />
             <div><Label className="text-slate-300">{form.isCommercial ? 'Authorized Contact Name *' : 'Full Name *'}</Label><Input value={form.fullName} onChange={(event) => updateForm('fullName', event.target.value)} placeholder="e.g. Marcus Vance" className="mt-1 border-slate-800 bg-slate-950 text-white" /></div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div><Label className="text-slate-300">ID Type</Label><select value={form.idType} onChange={(event) => updateForm('idType', event.target.value as Customer['idType'])} className="mt-1 h-10 w-full rounded-lg border border-slate-800 bg-slate-950 px-3 text-xs text-white"><option>Driver License</option><option>State ID</option><option>Passport</option><option>Military ID</option></select></div>

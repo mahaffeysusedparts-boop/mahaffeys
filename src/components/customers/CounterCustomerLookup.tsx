@@ -138,6 +138,9 @@ export function CounterCustomerLookup({
                 <Badge className={`text-[9px] ${customer.idPhotoUrl || customer.hasIdPhoto ? 'bg-emerald-950 text-emerald-200' : 'bg-slate-800 text-slate-400'}`}>
                   {customer.idPhotoUrl || customer.hasIdPhoto ? 'ID photo on file' : 'No ID photo'}
                 </Badge>
+                {(customer.scrapPermitUrl || customer.hasScrapPermit) && (
+                  <Badge className="bg-amber-950 text-[9px] text-amber-200">Scrap permit on file</Badge>
+                )}
                 <Badge className={`text-[9px] ${customer.hasAccount ? 'bg-sky-950 text-sky-200' : 'bg-slate-800 text-slate-400'}`}>
                   {customer.hasAccount ? 'Self-registered' : 'Counter profile'}
                 </Badge>

@@ -496,28 +496,30 @@ export async function executeBuyingCommand(command: z.infer<typeof buyingCommand
         if (seller.idNumber && !seller.idState) fail('Confirm the ID issuing jurisdiction',400);
         let customerId = previous.customerId;
         if (customerId) {
-          const current = (await client.query('SELECT phone,address,id_number,id_state,id_type,vehicle_license_plate,id_photo_url FROM customers WHERE id=$1 FOR UPDATE',[customerId])).rows[0];
+          const current = (await client.query('SELECT phone,address,id_number,id_state,id_type,vehicle_license_plate,id_photo_url,scrap_permit_url FROM customers WHERE id=$1 FOR UPDATE',[customerId])).rows[0];
           if (!current) fail('Seller profile no longer exists',404);
           const nextPhoto = seller.captures.idPhotoUrl || current.id_photo_url || null;
+          const nextPermit = seller.captures.scrapPermitPhotoUrl || current.scrap_permit_url || null;
           const unchanged = (current.phone ?? '') === seller.phone
             && (current.address ?? '') === seller.address
             && (current.id_number ?? '') === seller.idNumber
             && (current.id_state ?? '') === seller.idState.toUpperCase()
             && (current.id_type ?? '') === seller.idType
             && (current.vehicle_license_plate ?? '') === seller.plate.toUpperCase()
-            && (current.id_photo_url ?? '') === (nextPhoto ?? '');
+            && (current.id_photo_url ?? '') === (nextPhoto ?? '')
+            && (current.scrap_permit_url ?? '') === (nextPermit ?? '');
           if (!unchanged) {
             const updated = await client.query(`UPDATE customers SET phone=$2,address=$3,id_number=$4,id_state=$5,id_type=$6,
-            vehicle_license_plate=$7,id_photo_url=COALESCE($8,id_photo_url),phone_digits=REGEXP_REPLACE(COALESCE($2, ''), '[^0-9]', '', 'g'),updated_at=NOW() WHERE id=$1 RETURNING id`,
-            [customerId,seller.phone,seller.address,seller.idNumber,seller.idState.toUpperCase(),seller.idType,seller.plate.toUpperCase(),seller.captures.idPhotoUrl ?? null]);
+            vehicle_license_plate=$7,id_photo_url=COALESCE($8,id_photo_url),scrap_permit_url=COALESCE($9,scrap_permit_url),phone_digits=REGEXP_REPLACE(COALESCE($2, ''), '[^0-9]', '', 'g'),updated_at=NOW() WHERE id=$1 RETURNING id`,
+            [customerId,seller.phone,seller.address,seller.idNumber,seller.idState.toUpperCase(),seller.idType,seller.plate.toUpperCase(),seller.captures.idPhotoUrl ?? null,seller.captures.scrapPermitPhotoUrl ?? null]);
             if (!updated.rows[0]) fail('Seller profile no longer exists',404);
           }
           await ensureCustomerAccount(customerId, seller.phone, client.query.bind(client));
         } else {
           customerId = `cust-${randomUUID()}`;
-          await client.query(`INSERT INTO customers(id,full_name,phone,address,id_number,id_state,id_type,vehicle_license_plate,id_photo_url,customer_code,phone_digits)
-            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'MUP-' || UPPER(SUBSTRING(MD5($1) FROM 1 FOR 8)), REGEXP_REPLACE(COALESCE($3, ''), '[^0-9]', '', 'g'))`,
-          [customerId,previous.customerName,seller.phone,seller.address,seller.idNumber,seller.idState.toUpperCase(),seller.idType,seller.plate.toUpperCase(),seller.captures.idPhotoUrl ?? null]);
+          await client.query(`INSERT INTO customers(id,full_name,phone,address,id_number,id_state,id_type,vehicle_license_plate,id_photo_url,scrap_permit_url,customer_code,phone_digits)
+            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'MUP-' || UPPER(SUBSTRING(MD5($1) FROM 1 FOR 8)), REGEXP_REPLACE(COALESCE($3, ''), '[^0-9]', '', 'g'))`,
+          [customerId,previous.customerName,seller.phone,seller.address,seller.idNumber,seller.idState.toUpperCase(),seller.idType,seller.plate.toUpperCase(),seller.captures.idPhotoUrl ?? null,seller.captures.scrapPermitPhotoUrl ?? null]);
           await ensureCustomerAccount(customerId, seller.phone, client.query.bind(client));
         }
         next = { ...previous, customerId, customerPhone:seller.phone, customerAddress:seller.address,

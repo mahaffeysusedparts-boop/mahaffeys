@@ -565,15 +565,17 @@ export default function TicketsPage() {
               )}
               {isAdmin && <TicketEditHistory ticket={inspectionTicket} />}
 
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {(inspectionTicket.ticketType === 'CAR_SALVAGE' ? [
                   { label: "Seller Face", url: inspectionTicket.complianceCaptures?.personPhotoUrl || inspectionTicket.carRecord?.complianceCaptures?.personPhotoUrl },
                   { label: "Vehicle", url: inspectionTicket.complianceCaptures?.vehiclePhotoUrl || inspectionTicket.carRecord?.complianceCaptures?.vehiclePhotoUrl },
                   { label: "License Plate", url: inspectionTicket.complianceCaptures?.licensePlatePhotoUrl || inspectionTicket.carRecord?.complianceCaptures?.licensePlatePhotoUrl },
                   { label: "Cargo Load", url: inspectionTicket.complianceCaptures?.loadPhotoUrl || inspectionTicket.carRecord?.complianceCaptures?.loadPhotoUrl },
                   { label: "DL Scan", url: inspectionTicket.complianceCaptures?.idPhotoUrl || inspectionTicket.carRecord?.complianceCaptures?.idPhotoUrl },
+                  { label: "Scrap Permit", url: inspectionTicket.complianceCaptures?.scrapPermitPhotoUrl || inspectionTicket.carRecord?.complianceCaptures?.scrapPermitPhotoUrl },
                 ] : [
                   { label: "DL Scan", url: inspectionTicket.complianceCaptures?.idPhotoUrl },
+                  { label: "Scrap Permit", url: inspectionTicket.complianceCaptures?.scrapPermitPhotoUrl },
                   { label: "Seller Face", url: inspectionTicket.complianceCaptures?.personPhotoUrl },
                   { label: "Vehicle", url: inspectionTicket.complianceCaptures?.vehiclePhotoUrl },
                   { label: "License Plate", url: inspectionTicket.complianceCaptures?.licensePlatePhotoUrl },
