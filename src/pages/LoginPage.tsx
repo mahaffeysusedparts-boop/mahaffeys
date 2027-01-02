@@ -163,7 +163,7 @@ export default function LoginPage() {
 
   if (isLoading || serverError) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 grid place-items-center p-4">
+      <div className="app-safe-screen min-h-screen bg-slate-950 text-slate-100 grid place-items-center p-4">
         <Card className="w-full max-w-md rounded-3xl border-slate-800 bg-slate-900 text-white shadow-2xl">
           <CardContent className="p-8 text-center space-y-4">
             <div className={`mx-auto grid h-14 w-14 place-items-center rounded-2xl ${serverError ? "bg-red-500/15 text-red-400" : "bg-emerald-500/15 text-emerald-400"}`}>
@@ -180,7 +180,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center items-center p-4 relative font-sans overflow-hidden">
+    <div className="app-safe-screen min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center items-center p-4 relative font-sans overflow-hidden">
       
       {/* Subtle Background Glows */}
       <div className="absolute -top-32 -left-32 w-96 h-96 bg-emerald-600/10 rounded-full blur-3xl pointer-events-none" />

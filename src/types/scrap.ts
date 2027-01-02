@@ -302,6 +302,7 @@ export interface Customer {
   totalPayouts: number;
   totalWeightLbs: number;
   idPhotoUrl?: string;
+  scrapPermitPhotoUrl?: string;
   capturedPlates?: string[];
   isCommercial: boolean;
   companyName?: string;
@@ -314,6 +315,7 @@ export interface Customer {
 export interface ComplianceCaptures {
   personPhotoUrl?: string;
   idPhotoUrl?: string;
+  scrapPermitPhotoUrl?: string;
   idReadStatus?: 'READ' | 'PARTIAL' | 'UNREADABLE' | 'REVIEWED' | 'MANUAL';
   idReadWarning?: string;
   vehiclePhotoUrl?: string;

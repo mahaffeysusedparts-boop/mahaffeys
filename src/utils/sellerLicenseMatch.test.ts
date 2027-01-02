@@ -6,7 +6,7 @@ vi.mock('@/services/customerService', () => ({
     list: vi.fn(async () => ({
       customers: [
         { id: 'a', fullName: 'Other', idNumber: 'XX', idState: 'SC', idType: 'Driver License', phone: '', address: '' },
-        { id: 'b', fullName: 'Jane Seller', idNumber: 'DL-100', idState: 'SC', idType: 'Driver License', phone: '555', address: '1 Main', idPhotoUrl: '/api/uploads/jane' },
+        { id: 'b', fullName: 'Jane Seller', idNumber: 'DL-100', idState: 'SC', idType: 'Driver License', phone: '555', address: '1 Main', idPhotoUrl: '/api/uploads/jane', scrapPermitPhotoUrl: '/api/uploads/jane-permit' },
       ],
     })),
   },
@@ -17,7 +17,7 @@ describe('returning seller match', () => {
     const match = await findReturningSellerByLicense('dl-100');
     expect(match?.id).toBe('b');
     expect(returningSellerFill(match!)).toMatchObject({
-      fullName: 'Jane Seller', idNumber: 'DL-100', phone: '555', address: '1 Main', idPhotoUrl: '/api/uploads/jane',
+      fullName: 'Jane Seller', idNumber: 'DL-100', phone: '555', address: '1 Main', idPhotoUrl: '/api/uploads/jane', scrapPermitPhotoUrl: '/api/uploads/jane-permit',
     });
   });
 });

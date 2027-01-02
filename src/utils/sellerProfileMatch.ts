@@ -1,6 +1,6 @@
 import type { Customer } from '@/types/scrap';
 
-const PROFILE_KEYS = ['fullName', 'phone', 'idType', 'idNumber', 'idState', 'address', 'vehicleLicensePlate', 'idPhotoUrl'] as const;
+const PROFILE_KEYS = ['fullName', 'phone', 'idType', 'idNumber', 'idState', 'address', 'vehicleLicensePlate', 'idPhotoUrl', 'scrapPermitPhotoUrl'] as const;
 
 export function sellerProfileChanged(
   saved: Pick<Customer, typeof PROFILE_KEYS[number]> | null | undefined,

@@ -73,11 +73,11 @@ export default function CustomerPortalPage() {
   };
 
   if (loading || !profile) {
-    return <div className="grid min-h-screen place-items-center bg-slate-950 text-slate-300"><Loader2 className="h-6 w-6 animate-spin" /></div>;
+    return <div className="app-safe-screen grid min-h-screen place-items-center bg-slate-950 text-slate-300"><Loader2 className="h-6 w-6 animate-spin" /></div>;
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 px-4 py-6 text-slate-100">
+    <div className="min-h-screen bg-slate-950 px-4 pb-6 pt-[calc(1.5rem+var(--app-safe-area-top))] text-slate-100">
       <div className="mx-auto w-full max-w-lg space-y-5 md:max-w-4xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2"><Scale className="h-5 w-5 text-emerald-400" /><h1 className="text-xl font-black">Your yard account</h1></div>

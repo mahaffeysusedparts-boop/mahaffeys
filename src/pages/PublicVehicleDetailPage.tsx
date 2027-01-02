@@ -97,7 +97,7 @@ export default function PublicVehicleDetailPage() {
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <PublicInventoryAnalytics pathname={`/inventory/vehicle/${vin}`} vehicle={vehicle} />
       {staffNav ? <Navbar /> : (
-      <header className="sticky top-0 z-40 border-b border-slate-800 bg-slate-950/95 backdrop-blur">
+      <header className="app-safe-top sticky top-0 z-40 border-b border-slate-800 bg-slate-950/95 backdrop-blur">
         <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Link to="/inventory" className="flex items-center gap-3 rounded-xl text-slate-200 transition hover:text-amber-300">
             <span className="flex size-9 items-center justify-center rounded-xl border border-slate-700 bg-slate-900">

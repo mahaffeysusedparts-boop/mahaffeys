@@ -38,8 +38,7 @@ export function OfflineBanner() {
   return (
     <div
       role="status"
-      className="z-50 border-b border-amber-700 bg-amber-500 px-4 py-2.5 text-slate-950 shadow-lg"
-      style={{ paddingTop: "max(0.625rem, env(safe-area-inset-top))" }}
+      className="offline-banner z-50 border-b border-amber-700 bg-amber-500 px-4 py-2.5 text-slate-950 shadow-lg"
     >
       <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 sm:flex-row">
         <p className="flex items-center gap-2 text-center text-xs font-bold sm:text-sm">

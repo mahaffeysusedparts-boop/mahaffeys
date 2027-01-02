@@ -5,6 +5,7 @@
 export const customerPortalSchemaSql = `
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS customer_code TEXT;
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS phone_digits TEXT NOT NULL DEFAULT '';
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS scrap_permit_photo_url TEXT;
 
 UPDATE customers
 SET phone_digits = REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g')

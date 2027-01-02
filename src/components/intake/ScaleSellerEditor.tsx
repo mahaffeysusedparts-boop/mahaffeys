@@ -100,7 +100,7 @@ export const ScaleSellerEditor = forwardRef<ScaleSellerEditorHandle, {
         setIdNumber(current => current.trim() || fill.idNumber);
         setIdState(current => current.trim() || fill.idState);
         setIdType(current => current || fill.idType);
-        setCaptures(prev => ({ ...prev, idPhotoUrl: prev.idPhotoUrl || fill.idPhotoUrl || undefined }));
+        setCaptures(prev => ({ ...prev, idPhotoUrl: prev.idPhotoUrl || fill.idPhotoUrl || undefined, scrapPermitPhotoUrl: prev.scrapPermitPhotoUrl || fill.scrapPermitPhotoUrl || undefined }));
         markEdited({
           address: fieldsRef.current.address.trim() || fill.address,
           idNumber: fieldsRef.current.idNumber.trim() || fill.idNumber,
@@ -183,7 +183,7 @@ export const ScaleSellerEditor = forwardRef<ScaleSellerEditorHandle, {
           setIdState(next.idState);
           setIdType(next.idType);
           if (customer.vehicleLicensePlate) setPlate(customer.vehicleLicensePlate);
-          setCaptures(prev => ({ ...prev, idPhotoUrl: customer.idPhotoUrl || prev.idPhotoUrl }));
+          setCaptures(prev => ({ ...prev, idPhotoUrl: customer.idPhotoUrl || prev.idPhotoUrl, scrapPermitPhotoUrl: customer.scrapPermitPhotoUrl || prev.scrapPermitPhotoUrl }));
           markEdited(next);
         }}
         onCreate={(created) => {
@@ -194,14 +194,14 @@ export const ScaleSellerEditor = forwardRef<ScaleSellerEditorHandle, {
       <LicenseBarcodeField onRead={result => applyLicenseFields(result, false)}/>
       <LicenseScanStatus state={idScanState}/>
       <div className="grid gap-3 sm:grid-cols-2">{fields.map(field => <div key={field.id}><Label htmlFor={field.id} className="text-xs text-slate-100">{field.label}</Label><Input id={field.id} maxLength={field.max} value={field.value} onChange={event => { field.set(event.target.value); markEdited({ [field.key]: event.target.value }); }} aria-invalid={!!message(field.id)} className="mt-1 h-11 rounded-xl border-slate-700 bg-slate-950 text-white"/><IntakeFieldError message={message(field.id)}/></div>)}<div><Label className="text-xs text-slate-100">ID type</Label><Select value={idType} onValueChange={value => { setIdType(value as Customer['idType']); markEdited({ idType: value }); }}><SelectTrigger className="mt-1 h-11 rounded-xl border-slate-700 bg-slate-950"><SelectValue placeholder="Confirm ID type"/></SelectTrigger><SelectContent>{(['Driver License','State ID','Passport','Military ID'] as const).map(type => <SelectItem key={type} value={type}>{type}</SelectItem>)}</SelectContent></Select></div></div>
-      <div id="scale-seller-photos" className="space-y-2"><Button onClick={() => setPhotosOpen(true)} variant="outline" className="rounded-xl border-sky-700 bg-sky-950 text-sky-100"><Camera className="mr-2 h-4 w-4"/>Capture missing photos</Button><IntakeFieldError message={message('scale-seller-photos')}/><div className="flex flex-wrap gap-2">{INTAKE_PHOTO_FIELDS.map(field => captures[field] && <img key={field} src={captures[field]} alt={field.replace('PhotoUrl','')} className="h-16 w-20 rounded-lg object-cover"/>)}</div></div>
+      <div id="scale-seller-photos" className="space-y-2"><Button onClick={() => setPhotosOpen(true)} variant="outline" className="rounded-xl border-sky-700 bg-sky-950 text-sky-100"><Camera className="mr-2 h-4 w-4"/>Capture missing photos</Button><IntakeFieldError message={message('scale-seller-photos')}/><div className="flex flex-wrap gap-2">{INTAKE_PHOTO_FIELDS.map(field => captures[field] && <img key={field} src={captures[field]} alt={field.replace('PhotoUrl','')} className="h-16 w-20 rounded-lg object-cover"/>)}{captures.scrapPermitPhotoUrl && <img src={captures.scrapPermitPhotoUrl} alt="Scrap permit" className="h-16 w-20 rounded-lg object-cover"/>}</div></div>
       <p role="status" className="text-xs text-sky-100">{saving ? 'Keeping seller details with this load…' : dirty ? 'Seller edits will be kept automatically.' : savedNote || 'Seller details match this load.'}</p>
     </fieldset>
     </details>
     {dirty && <p className="text-xs text-amber-200">Seller edits are being kept with this load. Payment waits until that finishes.</p>}
     {captures.idReadWarning && <p role="alert" className="text-xs text-amber-200">{captures.idReadWarning}</p>}
     {error && <p role="alert" className="text-sm text-amber-200">{error}</p>}
-    <ComplianceCaptureModal isOpen={photosOpen} onClose={() => setPhotosOpen(false)} initialCaptures={captures} intakeType="SCRAP_METAL" onSaveCaptures={value => { setCaptures(value); markEdited({ idPhotoUrl: value.idPhotoUrl }); }}
+    <ComplianceCaptureModal isOpen={photosOpen} onClose={() => setPhotosOpen(false)} initialCaptures={captures} intakeType="SCRAP_METAL" onSaveCaptures={value => { setCaptures(value); markEdited({ idPhotoUrl: value.idPhotoUrl }); setDirty(true); }}
       licenseFields={{ fullName: ticket.customerName, idNumber, idState, idType: idType || 'Driver License', address }}
       onLicenseRead={(fields, options) => applyLicenseFields(fields, options?.overwrite === true)}/>
   </section>;

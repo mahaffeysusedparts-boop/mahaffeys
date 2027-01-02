@@ -154,11 +154,11 @@ export default function MaterialBinPage() {
   };
 
   if (loading) {
-    return <div className="grid min-h-screen place-items-center bg-slate-950 text-slate-300">Opening bin…</div>;
+    return <div className="app-safe-screen grid min-h-screen place-items-center bg-slate-950 text-slate-300">Opening bin…</div>;
   }
   if (!bin) {
     return (
-      <div className="grid min-h-screen place-items-center bg-slate-950 px-4 text-center text-slate-200">
+      <div className="app-safe-screen grid min-h-screen place-items-center bg-slate-950 px-4 text-center text-slate-200">
         <div>
           <p className="text-xl font-bold">This bin QR code is not in the yard app.</p>
           <Link to="/bins" className="mt-4 inline-block text-emerald-400">Back to bins</Link>
@@ -171,7 +171,7 @@ export default function MaterialBinPage() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/95 px-4 py-3 backdrop-blur">
+      <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/95 px-4 pb-3 pt-[calc(0.75rem+var(--app-safe-area-top))] backdrop-blur">
         <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
           <Link to="/bins" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-300">
             <ArrowLeft className="h-5 w-5" />Bins

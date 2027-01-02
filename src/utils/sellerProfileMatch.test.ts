@@ -6,6 +6,7 @@ describe('known seller matching', () => {
     const saved = { fullName: 'Pat Returning', phone: '8645550101', idType: 'Driver License' as const, idNumber: 'D1234567', idState: 'SC', address: '100 Yard Rd', vehicleLicensePlate: 'ABC123', idPhotoUrl: '/api/uploads/id' };
     expect(sellerProfileChanged(saved, saved)).toBe(false);
     expect(sellerProfileChanged(saved, { ...saved, phone: '8645550199' })).toBe(true);
+    expect(sellerProfileChanged(saved, { ...saved, scrapPermitPhotoUrl: '/api/uploads/permit' })).toBe(true);
   });
 
   it('does not treat re-selecting the same scale seller as a correction', () => {

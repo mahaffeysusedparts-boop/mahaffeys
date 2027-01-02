@@ -66,7 +66,7 @@ export default function CustomerClaimPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 px-4 py-8 text-slate-100">
+    <div className="min-h-screen bg-slate-950 px-4 pb-8 pt-[calc(2rem+var(--app-safe-area-top))] text-slate-100">
       <div className="mx-auto w-full max-w-md space-y-6 md:max-w-lg">
         <div className="text-center">
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-600"><Scale className="h-6 w-6" /></div>

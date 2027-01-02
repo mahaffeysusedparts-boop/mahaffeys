@@ -12,7 +12,7 @@ const NotFound = () => {
   }, [location.pathname]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-950 text-slate-100 px-6">
+    <div className="app-safe-screen min-h-screen flex items-center justify-center bg-slate-950 text-slate-100 px-6">
       <div className="text-center">
         <h1 className="text-4xl font-bold mb-4">Page not found</h1>
         <p className="text-lg text-slate-300 mb-6">That page is not part of the yard app.</p>

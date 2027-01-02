@@ -97,7 +97,7 @@ export class AppErrorBoundary extends Component<Props, State> {
       }
 
       return (
-        <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
+        <div className="app-safe-screen min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
           <Card className="w-full max-w-lg bg-slate-900 border-slate-800 shadow-xl">
             <CardHeader className="pb-4">
               <div className="flex items-center gap-3">

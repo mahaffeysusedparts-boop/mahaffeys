@@ -10,12 +10,13 @@ import { generateNMVTISCsv, generateLawEnforcementLogCsv, isLawEnforcementEligib
 export const EVIDENCE_MAX_TICKETS = 200;
 
 /** Ordered photo slots and their canonical evidence filenames. */
-export const EVIDENCE_PHOTOS: Array<{ key: keyof Pick<ComplianceCaptures, 'personPhotoUrl' | 'idPhotoUrl' | 'vehiclePhotoUrl' | 'licensePlatePhotoUrl' | 'loadPhotoUrl'>; name: string; label: string }> = [
+export const EVIDENCE_PHOTOS: Array<{ key: keyof Pick<ComplianceCaptures, 'personPhotoUrl' | 'idPhotoUrl' | 'scrapPermitPhotoUrl' | 'vehiclePhotoUrl' | 'licensePlatePhotoUrl' | 'loadPhotoUrl'>; name: string; label: string }> = [
   { key: 'personPhotoUrl', name: '01_seller', label: 'Seller photo' },
   { key: 'idPhotoUrl', name: '02_id', label: 'ID scan' },
   { key: 'vehiclePhotoUrl', name: '03_vehicle', label: 'Vehicle photo' },
   { key: 'licensePlatePhotoUrl', name: '04_plate', label: 'License plate' },
   { key: 'loadPhotoUrl', name: '05_load', label: 'Load photo' },
+  { key: 'scrapPermitPhotoUrl', name: '06_permit', label: 'Scrap permit' },
 ];
 
 export interface EvidenceManifest {

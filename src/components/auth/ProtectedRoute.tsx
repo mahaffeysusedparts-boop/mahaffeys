@@ -19,7 +19,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-300 grid place-items-center">
+      <div className="app-safe-screen min-h-screen bg-slate-950 text-slate-300 grid place-items-center">
         <div className="rounded-2xl border border-slate-800 bg-slate-900 px-6 py-4 text-sm font-semibold shadow-xl">
           Connecting to the Mahaffeys database…
         </div>
@@ -43,7 +43,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
   // Role page permissions — friendly deny, never a redirect loop.
   if (page && user && !hasPageAccess(user.role, page, storageService.getSettings().rolePageAccess)) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 grid place-items-center px-4">
+      <div className="app-safe-screen min-h-screen bg-slate-950 text-slate-100 grid place-items-center px-4">
         <div className="max-w-md w-full rounded-2xl border border-slate-800 bg-slate-900 p-8 text-center shadow-xl space-y-4">
           <div className="mx-auto grid place-items-center h-14 w-14 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400">
             <Lock className="h-7 w-7" />

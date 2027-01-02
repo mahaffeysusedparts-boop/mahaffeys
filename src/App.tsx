@@ -67,10 +67,10 @@ function StaffChrome() {
   const location = useLocation();
   if (location.pathname === "/tv") return null;
   return (
-    <>
+    <div className="staff-chrome">
       <LocalPreviewBanner />
       <OfflineBanner />
-    </>
+    </div>
   );
 }
 
@@ -98,6 +98,7 @@ const App = () => (
         <Toaster />
         <Sonner position="top-right" />
         <BrowserRouter>
+          <div className="app-status-bar-fill" aria-hidden="true" />
           <StaffChrome />
           <Suspense fallback={<LoadingSpinner />}>
             <Routes>

@@ -17,6 +17,7 @@ interface UpdateCustomerBody {
   vehicleState?: unknown;
   notes?: unknown;
   idPhotoUrl?: unknown;
+  scrapPermitPhotoUrl?: unknown;
   isCommercial?: unknown;
   companyName?: unknown;
   businessAddress?: unknown;
@@ -55,6 +56,7 @@ export default defineHandler(async (event) => {
       vehicle_state = NULLIF($9, ''),
       notes = NULLIF($10, ''),
       id_photo_url = CASE WHEN $15::boolean THEN NULLIF($11, '') ELSE id_photo_url END,
+      scrap_permit_photo_url = CASE WHEN $17::boolean THEN NULLIF($18, '') ELSE scrap_permit_photo_url END,
       captured_plates = CASE
         WHEN $8 = '' OR captured_plates ? $8 THEN captured_plates
         ELSE captured_plates || jsonb_build_array($8::text)
@@ -83,6 +85,8 @@ export default defineHandler(async (event) => {
     isCommercial ? businessAddress : "",
     body.idPhotoUrl !== undefined,
     phoneDigits(text(body.phone, 40)),
+    body.scrapPermitPhotoUrl !== undefined,
+    text(body.scrapPermitPhotoUrl, 2048),
   ]);
 
   if (!result.rows[0]) throw createError({ statusCode: 404, statusMessage: "Customer not found" });
