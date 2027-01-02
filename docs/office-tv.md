@@ -25,7 +25,7 @@ Today uses the America/New_York business day:
 - People-counter totals when that data is stored
 - Fullest material bins
 - Recent finalized tickets with time, material, and weight
-- Shelly switch state, with a tap-to-confirm on/off control
+- Scale light status from the existing stoplight relay, with Red / Green / Off buttons
 
 Seller names, ID numbers, phone numbers, plates, and per-ticket dollar amounts are not shown. The public inventory pages are unchanged.
 
@@ -47,28 +47,15 @@ Pictures are snapshots, which is lighter on the server than five live video play
 
 `NITRO_GO2RTC_URL` and `NITRO_GO2RTC_STREAMS` must already be set for live pictures. See the camera notes in `.env.example`.
 
-## Shelly switches
+## Scale light
 
-The browser never talks to a Shelly. The app server calls the device on the yard LAN.
+The scale stoplight is the relay already configured in Server Admin. The TV does not use a separate device list.
 
-Set `SHELLY_DEVICES` to a JSON list. There is no default IP.
+The board polls `GET /api/stoplight/status` about every 3 seconds, the same read-only path the intake desks use. It shows RED, GREEN, OFF, UNKNOWN, or CONFLICT from the relay readback, not from the last button press.
 
-```ini
-SHELLY_DEVICES=[{"id":"scale-light","name":"Scale light","host":"192.168.1.80","channel":0}]
+Red, Green, and Off ask for a confirm tap, then call `POST /api/stoplight/command`. That route uses the same signed-in permission check, same-origin check, and readback confirmation as the desks. The TV does not light a color until the relay reports it. If the stoplight is not configured, the panel says Not set up and hides the buttons.
 
-`port` is optional and defaults to 80.
-```
-
-Optional `username` and `password` are sent as HTTP Basic auth. `channel` is the Shelly switch id, usually `0`.
-
-The server asks `GET /shelly` and then uses:
-
-- Gen1: `GET /relay/0` and `GET /relay/0?turn=on|off`
-- Gen2 / Plus: `GET /rpc/Switch.GetStatus?id=0` and `GET /rpc/Switch.Set?id=0&on=true|false`
-
-Only a signed-in staff or admin session can change a switch, and the TV asks for a confirm tap first. Each change is written to the audit log with who, what, and when. An unreachable device shows Offline.
-
-Docker Compose passes `SHELLY_DEVICES` into the app container. After editing `.env`, recreate the app container so it picks up the list.
+See `docs/stoplight-feedback.md` for the relay feedback rules.
 
 ## Privacy on the TV
 

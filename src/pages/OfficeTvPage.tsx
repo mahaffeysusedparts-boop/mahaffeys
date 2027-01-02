@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError } from '@/services/apiClient';
-import { officeTvService, type OfficeTvScaleReading, type OfficeTvShellyDevice } from '@/services/officeTvService';
+import { officeTvService, type OfficeTvScaleReading } from '@/services/officeTvService';
+import { stoplightService, type StoplightState, type StoplightStatus } from '@/services/stoplightService';
+import { officeTvStoplightLabel, officeTvStoplightShortState } from '@/utils/officeTvStoplight';
 import { sharedStorage } from '@/services/sharedStorage';
 import { syncService } from '@/services/syncService';
 import { formatUsd } from '@/utils/money';
@@ -62,7 +64,7 @@ export default function OfficeTvPage() {
   const [summary, setSummary] = useState<OfficeTvSummary | null>(null);
   const [weather, setWeather] = useState<OfficeTvWeather | null>(null);
   const [scale, setScale] = useState<OfficeTvScaleReading | null>(null);
-  const [devices, setDevices] = useState<OfficeTvShellyDevice[]>([]);
+  const [stoplight, setStoplight] = useState<StoplightStatus>(stoplightService.getStatus());
   const [error, setError] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
@@ -70,8 +72,9 @@ export default function OfficeTvPage() {
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [cameraNonce, setCameraNonce] = useState(() => Date.now());
   const [cameraFailed, setCameraFailed] = useState<Record<string, boolean>>({});
-  const [pendingSwitch, setPendingSwitch] = useState<OfficeTvShellyDevice | null>(null);
-  const [switchBusy, setSwitchBusy] = useState(false);
+  const [pendingLight, setPendingLight] = useState<StoplightState | null>(null);
+  const [lightBusy, setLightBusy] = useState(false);
+  const [lightError, setLightError] = useState<string | null>(null);
 
   useEffect(() => {
     sessionStorage.setItem('office-tv-kiosk', '1');
@@ -146,22 +149,11 @@ export default function OfficeTvPage() {
         // Keep the last weather reading. The panel itself shows unavailable.
       }
     };
-    const loadShelly = async () => {
-      try {
-        const next = await officeTvService.shelly();
-        if (!cancelled) setDevices(next.devices);
-      } catch {
-        if (!cancelled) setDevices((current) => current.map((device) => ({ ...device, online: false, error: 'offline' })));
-      }
-    };
     void loadWeather();
-    void loadShelly();
     const weatherTimer = window.setInterval(() => void loadWeather(), 12 * 60 * 1000);
-    const shellyTimer = window.setInterval(() => void loadShelly(), 5000);
     return () => {
       cancelled = true;
       window.clearInterval(weatherTimer);
-      window.clearInterval(shellyTimer);
     };
   }, []);
 
@@ -196,6 +188,8 @@ export default function OfficeTvPage() {
     return () => window.clearInterval(timer);
   }, []);
 
+  useEffect(() => stoplightService.subscribe(setStoplight), []);
+
   const maxCategory = useMemo(
     () => Math.max(1, ...(summary?.categories.map((row) => row.pounds) ?? [1])),
     [summary],
@@ -207,18 +201,18 @@ export default function OfficeTvPage() {
   const scaleCamera = OFFICE_TV_CAMERAS.find((camera) => camera.src === 'h-shed')!;
   const otherCameras = OFFICE_TV_CAMERAS.filter((camera) => camera.src !== 'h-shed');
 
-  const confirmSwitch = async () => {
-    if (!pendingSwitch || pendingSwitch.on == null) return;
-    setSwitchBusy(true);
+  const confirmLight = async () => {
+    if (!pendingLight) return;
+    setLightBusy(true);
+    setLightError(null);
     try {
-      const next = await officeTvService.setShelly(pendingSwitch.id, !pendingSwitch.on);
-      setDevices((current) => current.map((device) => device.id === next.id ? next : device));
-      setPendingSwitch(null);
-    } catch {
-      setDevices((current) => current.map((device) => device.id === pendingSwitch.id ? { ...device, online: false, error: 'offline' } : device));
-      setPendingSwitch(null);
+      await stoplightService.setState(pendingLight);
+      setPendingLight(null);
+    } catch (caught) {
+      setLightError(caught instanceof Error ? caught.message : 'The stoplight relay did not respond');
+      setPendingLight(null);
     } finally {
-      setSwitchBusy(false);
+      setLightBusy(false);
     }
   };
 
@@ -391,26 +385,22 @@ export default function OfficeTvPage() {
                   <span className="text-xl font-black tabular-nums text-emerald-300">{counter.forward}</span>
                 </div>
               ))}
-              <h2 className="text-sm font-black mt-2 mb-1">Scale switches</h2>
-              {devices.length === 0 && <p className="text-slate-400 text-xs">No Shelly devices configured.</p>}
-              {devices.map((device) => (
-                <div key={device.id} className="flex items-center justify-between gap-2 py-1">
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold truncate">{device.name}</p>
-                    <p className={`text-xs ${device.online ? 'text-slate-300' : 'text-amber-300'}`}>
-                      {device.online ? (device.on ? 'On' : 'Off') : 'Offline'}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={!device.online || device.on == null}
-                    onClick={() => setPendingSwitch(device)}
-                    className={`h-9 min-w-[4.5rem] rounded-xl px-3 text-sm font-black ${device.on ? 'bg-emerald-600' : 'bg-slate-700'} disabled:opacity-40`}
-                  >
-                    {device.on ? 'Turn off' : 'Turn on'}
-                  </button>
+              <h2 className="text-sm font-black mt-2 mb-1">Scale light</h2>
+              <p className={`text-xs font-black ${
+                stoplight.state === 'red' || stoplight.state === 'conflict' ? 'text-red-400'
+                  : stoplight.state === 'green' ? 'text-emerald-400' : 'text-amber-300'
+              }`}>
+                {officeTvStoplightShortState(stoplight)}
+              </p>
+              <p className="text-[11px] text-slate-300 leading-tight">{officeTvStoplightLabel(stoplight)}</p>
+              {stoplight.configured && (
+                <div className="grid grid-cols-3 gap-1 mt-1.5">
+                  <button type="button" disabled={lightBusy || stoplight.state === 'red'} onClick={() => setPendingLight('red')} className="h-8 rounded-lg bg-red-600 text-xs font-black disabled:opacity-50">Red</button>
+                  <button type="button" disabled={lightBusy || stoplight.state === 'green'} onClick={() => setPendingLight('green')} className="h-8 rounded-lg bg-emerald-600 text-xs font-black disabled:opacity-50">Green</button>
+                  <button type="button" disabled={lightBusy || stoplight.state === 'off'} onClick={() => setPendingLight('off')} className="h-8 rounded-lg bg-slate-700 text-xs font-black disabled:opacity-50">Off</button>
                 </div>
-              ))}
+              )}
+              {lightError && <p className="text-[10px] text-red-300 mt-1">{lightError}</p>}
             </article>
 
             <article className="col-span-4 rounded-2xl border border-slate-800 bg-slate-900 p-2.5 min-h-0 overflow-hidden">
@@ -432,16 +422,16 @@ export default function OfficeTvPage() {
         <Link to="/" className="underline decoration-slate-600 hover:text-slate-300">Back to dashboard</Link>
       </footer>
 
-      {pendingSwitch && (
+      {pendingLight && (
         <div className="fixed inset-0 z-50 bg-black/70 grid place-items-center px-4">
           <div className="w-full max-w-md rounded-3xl border border-slate-700 bg-slate-900 p-6 space-y-4">
-            <h2 className="text-2xl font-black">Confirm switch</h2>
+            <h2 className="text-2xl font-black">Confirm scale light</h2>
             <p className="text-lg text-slate-200">
-              Turn {pendingSwitch.on ? 'off' : 'on'} {pendingSwitch.name}?
+              Set the scale light to {pendingLight.toUpperCase()}?
             </p>
             <div className="flex gap-3">
-              <button type="button" className="flex-1 h-12 rounded-2xl bg-slate-700 font-bold" onClick={() => setPendingSwitch(null)} disabled={switchBusy}>Cancel</button>
-              <button type="button" className="flex-1 h-12 rounded-2xl bg-emerald-600 font-bold" onClick={() => void confirmSwitch()} disabled={switchBusy}>Confirm</button>
+              <button type="button" className="flex-1 h-12 rounded-2xl bg-slate-700 font-bold" onClick={() => setPendingLight(null)} disabled={lightBusy}>Cancel</button>
+              <button type="button" className="flex-1 h-12 rounded-2xl bg-emerald-600 font-bold" onClick={() => void confirmLight()} disabled={lightBusy}>Confirm</button>
             </div>
           </div>
         </div>
